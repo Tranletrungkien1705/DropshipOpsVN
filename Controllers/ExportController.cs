@@ -1,3 +1,4 @@
+using System.Text;
 using DropshipOpsVN.Data;
 using DropshipOpsVN.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -13,18 +14,22 @@ public class ExportController : ControllerBase
 {
     private const string XlsxMimeType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     private const string PdfMimeType = "application/pdf";
+    private const string XmlMimeType = "application/xml";
 
     private readonly AppDbContext _db;
     private readonly DropshipExportService _export;
+    private readonly Tt78HiloXmlService _tt78Xml;
     private readonly DatabaseReadyState _readyState;
 
     public ExportController(
         AppDbContext db,
         DropshipExportService export,
+        Tt78HiloXmlService tt78Xml,
         DatabaseReadyState readyState)
     {
         _db = db;
         _export = export;
+        _tt78Xml = tt78Xml;
         _readyState = readyState;
     }
 
@@ -92,6 +97,34 @@ public class ExportController : ControllerBase
         return File(bytes, PdfMimeType, $"DropshipOpsVN-QuyetToan-LoHang-{id}.pdf");
     }
 
+    [HttpGet("batches/{id:int}/tt78-hilo.xml")]
+    public async Task<IActionResult> ExportBatchTt78HiloXml(int id, CancellationToken ct = default)
+    {
+        if (!_readyState.IsReady) return DbWarmingUpResponse();
+
+        var result = await _tt78Xml.BuildForBatchAsync(_db, id, ct);
+        if (result == null)
+        {
+            return NotFound(new { message = $"Không tìm thấy lô hàng #{id}." });
+        }
+
+        return File(Encoding.UTF8.GetBytes(result.Xml), XmlMimeType, $"DropshipOpsVN-TT78-Hilo-{result.DocumentCode}.xml");
+    }
+
+    [HttpGet("batches/{id:int}/tt78-hilo-preview")]
+    public async Task<IActionResult> PreviewBatchTt78Hilo(int id, CancellationToken ct = default)
+    {
+        if (!_readyState.IsReady) return DbWarmingUpResponse();
+
+        var result = await _tt78Xml.BuildForBatchAsync(_db, id, ct);
+        if (result == null)
+        {
+            return NotFound(new { message = $"Không tìm thấy lô hàng #{id}." });
+        }
+
+        return Ok(result);
+    }
+
     [HttpGet("orders.xlsx")]
     public async Task<IActionResult> ExportOrdersXlsx(CancellationToken ct = default)
     {
@@ -113,6 +146,34 @@ public class ExportController : ControllerBase
         }
 
         return File(bytes, PdfMimeType, $"DropshipOpsVN-PhieuGiaoHang-Don-{id}.pdf");
+    }
+
+    [HttpGet("orders/{id:int}/tt78-hilo.xml")]
+    public async Task<IActionResult> ExportOrderTt78HiloXml(int id, CancellationToken ct = default)
+    {
+        if (!_readyState.IsReady) return DbWarmingUpResponse();
+
+        var result = await _tt78Xml.BuildForOrderAsync(_db, id, ct);
+        if (result == null)
+        {
+            return NotFound(new { message = $"Không tìm thấy đơn hàng #{id}." });
+        }
+
+        return File(Encoding.UTF8.GetBytes(result.Xml), XmlMimeType, $"DropshipOpsVN-TT78-Hilo-{result.DocumentCode}.xml");
+    }
+
+    [HttpGet("orders/{id:int}/tt78-hilo-preview")]
+    public async Task<IActionResult> PreviewOrderTt78Hilo(int id, CancellationToken ct = default)
+    {
+        if (!_readyState.IsReady) return DbWarmingUpResponse();
+
+        var result = await _tt78Xml.BuildForOrderAsync(_db, id, ct);
+        if (result == null)
+        {
+            return NotFound(new { message = $"Không tìm thấy đơn hàng #{id}." });
+        }
+
+        return Ok(result);
     }
 
     [HttpGet("koc.xlsx")]

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../Icons';
 import ExportButton from '../ExportButton';
 import KpiCard from '../KpiCard';
+import Tt78XmlPreviewModal from '../Tt78XmlPreviewModal';
 import { api, fmtDate, fmtMoney } from '../../api/client';
 import { safeHttpUrl } from '../../utils/safety';
 
@@ -445,6 +446,7 @@ export default function ShipmentLedgerView({
   const [createOpen, setCreateOpen] = useState(false);
   const [batchForm, setBatchForm] = useState(INITIAL_BATCH_FORM);
   const [creatingBatch, setCreatingBatch] = useState(false);
+  const [tt78ModalOpen, setTt78ModalOpen] = useState(false);
 
   const notifyRef = useRef(notify);
   useEffect(() => {
@@ -1144,6 +1146,15 @@ export default function ShipmentLedgerView({
                       fallbackName={`DropshipOpsVN-QuyetToan-${activeBatch.batchCode || activeBatch.id}.pdf`}
                       notify={notify}
                     />
+                    <button
+                      type="button"
+                      className="btn xs"
+                      onClick={() => setTt78ModalOpen(true)}
+                      title="Xem kiểm định 12 tiêu chí TT78 2.1.0, chữ ký XAdES-BES & JSON đẩy Cổng Hilo CQT"
+                    >
+                      <Icon name="shieldCheck" size={13} />
+                      <span>Xem / Tải XML TT78 (Hilo)</span>
+                    </button>
                     <div style={{ textAlign: 'right' }}>
                       <div className="muted" style={{ fontSize: 11 }}>Lãi ròng sau thuế lô hàng</div>
                       <div
@@ -2834,6 +2845,18 @@ export default function ShipmentLedgerView({
           </div>
         </div>
       )}
+
+      <Tt78XmlPreviewModal
+        open={tt78ModalOpen && !!activeBatch}
+        onClose={() => setTt78ModalOpen(false)}
+        title={`HĐĐT TT78 2.1.0 & Payload Hilo · Lô ${activeBatch?.batchCode || ''}`}
+        subtitle={activeBatch ? `${activeBatch.skuCode} · ${activeBatch.productName}` : ''}
+        previewKey={activeBatch ? `batch-${activeBatch.id}` : 'batch-none'}
+        loadPreview={() => api.export.batchTt78Preview(activeBatch.id)}
+        downloadUrl={() => api.export.batchTt78XmlUrl(activeBatch.id)}
+        fallbackFilename={`DropshipOpsVN-TT78-Hilo-${activeBatch?.batchCode || activeBatch?.id || 'batch'}.xml`}
+        notify={notify}
+      />
     </div>
   );
 }

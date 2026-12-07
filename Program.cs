@@ -36,6 +36,7 @@ builder.Services.AddSingleton<VideoScriptService>();
 builder.Services.AddSingleton<DropshipWorkflowService>();
 builder.Services.AddSingleton<OrderCodService>();
 builder.Services.AddSingleton<DropshipExportService>();
+builder.Services.AddSingleton<Tt78HiloXmlService>();
 
 static SocketsHttpHandler CreateSsrfSafeHttpHandler() => new()
 {

@@ -4,6 +4,7 @@ import Icon from '../components/Icons';
 import ExportButton from '../components/ExportButton';
 import KpiCard from '../components/KpiCard';
 import PaginationBar from '../components/PaginationBar';
+import Tt78XmlPreviewModal from '../components/Tt78XmlPreviewModal';
 import { api, fmtDate, fmtMoney } from '../api/client';
 
 const CHANNELS = [
@@ -386,6 +387,7 @@ export default function OrdersCodPage({ offers = [], notify }) {
 
   // Action busy state
   const [busyId, setBusyId] = useState(null);
+  const [tt78OrderModal, setTt78OrderModal] = useState(null);
 
   // Mail & Zalo ZNS confirmation modal state
   const [znsModalOrder, setZnsModalOrder] = useState(null);
@@ -1604,6 +1606,15 @@ export default function OrdersCodPage({ offers = [], notify }) {
                 fallbackName={`DropshipOpsVN-PhieuGiaoHang-${selectedOrder.orderCode || selectedOrder.id}.pdf`}
                 notify={notifyRef.current}
               />
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => setTt78OrderModal(selectedOrder)}
+                title="Xem kiểm định 12 tiêu chí TT78 2.1.0, chữ ký XAdES-BES & JSON đẩy Cổng Hilo CQT"
+              >
+                <Icon name="shieldCheck" size={14} />
+                <span>Xem / Tải XML TT78 (Hilo)</span>
+              </button>
               {selectedOrder.paymentMethod === 'COD' &&
                 !selectedOrder.znsConfirmed &&
                 selectedOrder.status !== 'Hoàn COD' &&
@@ -1966,6 +1977,18 @@ export default function OrdersCodPage({ offers = [], notify }) {
           </>
         )}
       </DetailDrawer>
+
+      <Tt78XmlPreviewModal
+        open={!!tt78OrderModal}
+        onClose={() => setTt78OrderModal(null)}
+        title={`HĐĐT TT78 2.1.0 & Payload Hilo · Đơn ${tt78OrderModal?.orderCode || ''}`}
+        subtitle={tt78OrderModal ? `${tt78OrderModal.skuCode} · ${tt78OrderModal.productName} · ${tt78OrderModal.customerName}` : ''}
+        previewKey={tt78OrderModal ? `order-${tt78OrderModal.id}` : 'order-none'}
+        loadPreview={() => api.export.orderTt78Preview(tt78OrderModal.id)}
+        downloadUrl={() => api.export.orderTt78XmlUrl(tt78OrderModal.id)}
+        fallbackFilename={`DropshipOpsVN-TT78-Hilo-${tt78OrderModal?.orderCode || tt78OrderModal?.id || 'order'}.xml`}
+        notify={notifyRef.current}
+      />
     </div>
   );
 }

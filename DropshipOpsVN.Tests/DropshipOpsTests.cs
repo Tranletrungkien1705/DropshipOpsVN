@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Xml;
 using ClosedXML.Excel;
 using DropshipOpsVN.Data;
 using DropshipOpsVN.Models;
@@ -1235,5 +1236,95 @@ public class DropshipOpsTests
             SqliteConnection.ClearAllPools();
             if (File.Exists(testDbPath)) File.Delete(testDbPath);
         }
+    }
+
+    [Fact]
+    public void NumberToVietnameseWords_FormatsExactCurrencyText()
+    {
+        Assert.Equal("Bốn trăm bốn mươi chín nghìn đồng chẵn./.", Tt78HiloXmlService.NumberToVietnameseWords(449_000));
+        Assert.Equal("Một triệu không trăm linh năm nghìn đồng chẵn./.", Tt78HiloXmlService.NumberToVietnameseWords(1_005_000));
+        Assert.Equal("Không đồng chẵn./.", Tt78HiloXmlService.NumberToVietnameseWords(0));
+    }
+
+    [Fact]
+    public async Task Tt78HiloEndpoints_GenerateSignedXmlAndPassAll12Checks_ForBatchesAndOrders()
+    {
+        var testDbPath = Path.Combine(Path.GetTempPath(), $"dropship_tt78_{Guid.NewGuid():N}.db");
+        try
+        {
+            await using var factory = CreateTestFactory(testDbPath);
+            using var client = factory.CreateClient();
+
+            using var ledgerDoc = JsonDocument.Parse(await client.GetStringAsync("/api/v1/ledger/batches"));
+            var firstBatchId = ledgerDoc.RootElement.GetProperty("batches")[0].GetProperty("id").GetInt32();
+
+            using var ordersDoc = JsonDocument.Parse(await client.GetStringAsync("/api/v1/orders"));
+            var firstOrderId = ordersDoc.RootElement.GetProperty("items")[0].GetProperty("id").GetInt32();
+
+            // 1. Batch XML
+            var batchXmlResp = await client.GetAsync($"/api/v1/export/batches/{firstBatchId}/tt78-hilo.xml");
+            Assert.Equal(HttpStatusCode.OK, batchXmlResp.StatusCode);
+            Assert.Equal("application/xml", batchXmlResp.Content.Headers.ContentType?.MediaType);
+            var batchXmlStr = await batchXmlResp.Content.ReadAsStringAsync();
+            AssertValidTt78Xml(batchXmlStr);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/v1/export/batches/999999/tt78-hilo.xml")).StatusCode);
+
+            // 2. Batch Preview JSON
+            var batchPreviewResp = await client.GetAsync($"/api/v1/export/batches/{firstBatchId}/tt78-hilo-preview");
+            Assert.Equal(HttpStatusCode.OK, batchPreviewResp.StatusCode);
+            AssertValidTt78PreviewJson(await batchPreviewResp.Content.ReadAsStringAsync());
+
+            // 3. Order XML
+            var orderXmlResp = await client.GetAsync($"/api/v1/export/orders/{firstOrderId}/tt78-hilo.xml");
+            Assert.Equal(HttpStatusCode.OK, orderXmlResp.StatusCode);
+            Assert.Equal("application/xml", orderXmlResp.Content.Headers.ContentType?.MediaType);
+            var orderXmlStr = await orderXmlResp.Content.ReadAsStringAsync();
+            AssertValidTt78Xml(orderXmlStr);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/v1/export/orders/999999/tt78-hilo.xml")).StatusCode);
+
+            // 4. Order Preview JSON
+            var orderPreviewResp = await client.GetAsync($"/api/v1/export/orders/{firstOrderId}/tt78-hilo-preview");
+            Assert.Equal(HttpStatusCode.OK, orderPreviewResp.StatusCode);
+            AssertValidTt78PreviewJson(await orderPreviewResp.Content.ReadAsStringAsync());
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(testDbPath)) File.Delete(testDbPath);
+        }
+    }
+
+    private static void AssertValidTt78Xml(string xml)
+    {
+        var doc = new XmlDocument { PreserveWhitespace = true };
+        doc.LoadXml(xml);
+        Assert.Equal("HDon", doc.DocumentElement?.Name);
+        Assert.Equal("2.1.0", doc.SelectSingleNode("/HDon/DLHDon/TTChung/PBan")?.InnerText);
+        Assert.NotNull(doc.SelectSingleNode("/HDon/DSCKS/NBan/*[local-name()='Signature']"));
+        var words = doc.SelectSingleNode("/HDon/DLHDon/NDHDon/TToan/TgTTTBChu")?.InnerText ?? string.Empty;
+        Assert.Contains("đồng", words, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void AssertValidTt78PreviewJson(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        Assert.True(root.GetProperty("valid").GetBoolean());
+        Assert.True(root.GetProperty("signatureVerified").GetBoolean());
+        Assert.Equal("https://uatapitctn.hilo.com.vn/api/einvoicesolution/send", root.GetProperty("hiloEndpoint").GetString());
+
+        var checks = root.GetProperty("checks");
+        Assert.Equal(12, checks.GetArrayLength());
+        foreach (var check in checks.EnumerateArray())
+        {
+            Assert.True(check.GetProperty("passed").GetBoolean());
+        }
+
+        var env = root.GetProperty("hiloEnvelope");
+        Assert.Equal("2.1.0", env.GetProperty("PBan").GetString());
+        Assert.Equal(200, env.GetProperty("MLTDiep").GetInt32());
+        Assert.Equal(1, env.GetProperty("SLuong").GetInt32());
+        Assert.Equal(1, env.GetProperty("XmlData").GetArrayLength());
+        Assert.False(string.IsNullOrWhiteSpace(env.GetProperty("XmlData")[0].GetProperty("Xml").GetString()));
     }
 }
