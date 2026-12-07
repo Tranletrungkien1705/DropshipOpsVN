@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: dropshipopsvn
+    runtime: docker
+    region: singapore
+    plan: free
+    branch: main
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: DATABASE_URL
+        sync: false

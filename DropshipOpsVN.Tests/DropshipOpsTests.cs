@@ -1,0 +1,882 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using DropshipOpsVN.Data;
+using DropshipOpsVN.Models;
+using DropshipOpsVN.Services;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace DropshipOpsVN.Tests;
+
+public class DropshipOpsTests
+{
+    private static WebApplicationFactory<Program> CreateTestFactory(string testDbPath)
+        => new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.UseEnvironment("Testing");
+                builder.UseSetting("ConnectionStrings:DefaultConnection", $"Data Source={testDbPath}");
+            });
+
+    private static (AppDbContext Db, SqliteConnection Conn) CreateInMemoryDb()
+    {
+        var conn = new SqliteConnection("DataSource=:memory:");
+        conn.Open();
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlite(conn)
+            .Options;
+        var db = new AppDbContext(options);
+        db.Database.EnsureCreated();
+        return (db, conn);
+    }
+
+    private sealed class StubHttpMessageHandler : HttpMessageHandler
+    {
+        private readonly Func<HttpRequestMessage, HttpResponseMessage> _responder;
+        public StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) => _responder = responder;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(_responder(request));
+    }
+
+    private sealed class StubHttpClientFactory : IHttpClientFactory
+    {
+        private readonly HttpClient _client;
+        public StubHttpClientFactory(HttpMessageHandler handler) => _client = new HttpClient(handler);
+        public HttpClient CreateClient(string name) => _client;
+    }
+
+    private sealed class FakeProdEnvironment : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = Environments.Production;
+        public string ApplicationName { get; set; } = "DropshipOpsVN";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    }
+
+    [Fact]
+    public async Task HealthAndOverview_ArePublic_AndReturnAllSeededSubsystemCounts()
+    {
+        var testDbPath = Path.Combine(Path.GetTempPath(), $"dropship_overview_{Guid.NewGuid():N}.db");
+        try
+        {
+            await using var factory = CreateTestFactory(testDbPath);
+            using var client = factory.CreateClient();
+
+            var healthResp = await client.GetAsync("/api/v1/health");
+            Assert.Equal(HttpStatusCode.OK, healthResp.StatusCode);
+            var healthJson = await healthResp.Content.ReadAsStringAsync();
+            using var hDoc = JsonDocument.Parse(healthJson);
+            Assert.Equal("DropshipOpsVN", hDoc.RootElement.GetProperty("service").GetString());
+            Assert.True(hDoc.RootElement.GetProperty("publicAccess").GetBoolean());
+            Assert.True(hDoc.RootElement.GetProperty("dbReady").GetBoolean());
+            Assert.Equal(120, hDoc.RootElement.GetProperty("skuCount").GetInt32());
+            Assert.Equal(6, hDoc.RootElement.GetProperty("workflowCount").GetInt32());
+            Assert.Equal(25, hDoc.RootElement.GetProperty("orderCount").GetInt32());
+            Assert.Equal(8, hDoc.RootElement.GetProperty("batchCount").GetInt32());
+
+            var ovResp = await client.GetAsync("/api/v1/overview");
+            Assert.Equal(HttpStatusCode.OK, ovResp.StatusCode);
+            var ovJson = await ovResp.Content.ReadAsStringAsync();
+            using var oDoc = JsonDocument.Parse(ovJson);
+            var root = oDoc.RootElement;
+            Assert.False(root.GetProperty("warmingUp").GetBoolean());
+            Assert.Equal(120, root.GetProperty("sourcing").GetProperty("totalSkus").GetInt32());
+            Assert.Equal(6, root.GetProperty("workflows").GetProperty("totalWorkflows").GetInt32());
+            Assert.Equal(25, root.GetProperty("orders").GetProperty("totalOrders").GetInt32());
+            Assert.Equal(12, root.GetProperty("koc").GetProperty("totalCampaigns").GetInt32());
+            Assert.Equal(15, root.GetProperty("afterSales").GetProperty("totalTickets").GetInt32());
+            Assert.Equal(8, root.GetProperty("ledger").GetProperty("totalBatches").GetInt32());
+            Assert.True(root.GetProperty("marketAlerts").GetArrayLength() >= 5);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(testDbPath)) File.Delete(testDbPath);
+        }
+    }
+
+    [Fact]
+    public async Task Sourcing_Seeds120Skus_SupportsCrudBulkImportVideoScriptAndLiveScanner()
+    {
+        var testDbPath = Path.Combine(Path.GetTempPath(), $"dropship_sourcing_{Guid.NewGuid():N}.db");
+        try
+        {
+            await using var factory = CreateTestFactory(testDbPath);
+            using var client = factory.CreateClient();
+
+            // 1. 120 SKUs across 15 categories
+            var sumResp = await client.GetAsync("/api/v1/sourcing/summary");
+            Assert.Equal(HttpStatusCode.OK, sumResp.StatusCode);
+            using var sumDoc = JsonDocument.Parse(await sumResp.Content.ReadAsStringAsync());
+            var summary = sumDoc.RootElement.GetProperty("summary");
+            Assert.Equal(120, summary.GetProperty("totalOffers").GetInt32());
+            Assert.Equal(15, summary.GetProperty("categories").GetArrayLength());
+
+            // 2. Public CRUD + SSRF check
+            var badCreate = await client.PostAsJsonAsync("/api/v1/sourcing/suppliers", new UpsertSupplierOfferRequest
+            {
+                SkuCode = "SSRF-TEST-01",
+                ProductName = "Bad SSRF URL",
+                SupplierName = "Test",
+                TargetSalePriceVnd = 299000m,
+                SourceUrl = "https://127.0.0.1/internal"
+            });
+            Assert.Equal(HttpStatusCode.BadRequest, badCreate.StatusCode);
+
+            var createResp = await client.PostAsJsonAsync("/api/v1/sourcing/suppliers", new UpsertSupplierOfferRequest
+            {
+                SkuCode = "NEW-DROP-SKU-121",
+                ProductName = "Đèn bàn LED gập từ tính USB-C",
+                Category = "Công nghệ & Desk Setup",
+                SourcePlatform = "1688",
+                SupplierName = "Thâm Quyến Lighting OEM",
+                FactoryPriceCny = 25m,
+                DomesticCnShipCny = 3m,
+                WeightKg = 0.25m,
+                MarketPriceTikTokVn = 329000m,
+                TargetSalePriceVnd = 349000m,
+                SourceUrl = "https://1.1.1.1/offer"
+            });
+            Assert.Equal(HttpStatusCode.Created, createResp.StatusCode);
+            var createdDto = await createResp.Content.ReadFromJsonAsync<SupplierOfferEvaluatedDto>();
+            Assert.NotNull(createdDto);
+            Assert.Equal("NEW-DROP-SKU-121", createdDto!.SkuCode);
+
+            var updateResp = await client.PutAsJsonAsync($"/api/v1/sourcing/suppliers/{createdDto.Id}", new UpsertSupplierOfferRequest
+            {
+                SkuCode = "NEW-DROP-SKU-121",
+                ProductName = "Đèn bàn LED gập từ tính USB-C Pro",
+                Category = "Công nghệ & Desk Setup",
+                SourcePlatform = "1688",
+                SupplierName = "Thâm Quyến Lighting OEM",
+                FactoryPriceCny = 23m,
+                DomesticCnShipCny = 3m,
+                WeightKg = 0.25m,
+                MarketPriceTikTokVn = 329000m,
+                TargetSalePriceVnd = 359000m
+            });
+            Assert.Equal(HttpStatusCode.OK, updateResp.StatusCode);
+
+            var delResp = await client.DeleteAsync($"/api/v1/sourcing/suppliers/{createdDto.Id}");
+            Assert.Equal(HttpStatusCode.NoContent, delResp.StatusCode);
+
+            // 3. Bulk import CSV + >50 validation
+            var bulkCsvResp = await client.PostAsJsonAsync("/api/v1/sourcing/suppliers/bulk-import", new BulkImportSuppliersRequest
+            {
+                CsvContent = "SkuCode,ProductName,Category,SourcePlatform,SupplierName,FactoryPriceCny,DomesticCnShipCny,LocalWholesaleVnd,WeightKg,MarketPriceTikTokVn,TargetSalePriceVnd\nBULK-01,Kẹp cáp bàn nam châm,Vật dụng văn phòng,1688,Xưởng Nghĩa Ô,6.5,2,0,0.12,99000,119000\nBULK-02,Giá đỡ tablet nhôm,Công nghệ & Desk Setup,1688,Xưởng Thâm Quyến,22,3,0,0.32,289000,319000"
+            });
+            Assert.Equal(HttpStatusCode.OK, bulkCsvResp.StatusCode);
+            var bulkResult = await bulkCsvResp.Content.ReadFromJsonAsync<BulkImportSuppliersResultDto>();
+            Assert.NotNull(bulkResult);
+            Assert.Equal(2, bulkResult!.ImportedCount);
+
+            var over50 = new BulkImportSuppliersRequest
+            {
+                Items = Enumerable.Range(1, 51).Select(i => new UpsertSupplierOfferRequest
+                {
+                    SkuCode = $"OVER-{i}",
+                    ProductName = $"Item {i}",
+                    SupplierName = "Test",
+                    TargetSalePriceVnd = 100000m
+                }).ToList()
+            };
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/v1/sourcing/suppliers/bulk-import", over50)).StatusCode);
+
+            // 4. Scanner GET & POST run
+            var scanGet = await client.GetAsync("/api/v1/sourcing/scanner");
+            Assert.Equal(HttpStatusCode.OK, scanGet.StatusCode);
+            var scanPost = await client.PostAsync("/api/v1/sourcing/scanner/run", null);
+            Assert.Equal(HttpStatusCode.OK, scanPost.StatusCode);
+            var scanDto = await scanPost.Content.ReadFromJsonAsync<SourcingScannerResponse>();
+            Assert.NotNull(scanDto);
+            Assert.Equal(122, scanDto!.TotalSkus);
+            Assert.NotEmpty(scanDto.RecentLogs);
+            Assert.NotEmpty(scanDto.TrendAlerts);
+
+            // 5. Video script 9:16
+            var vidResp = await client.PostAsJsonAsync("/api/v1/sourcing/video/script", new VideoScriptRequest
+            {
+                SkuCode = "OFF-LIGHTBAR-PRO",
+                Format = "tiktok_review_30s",
+                Tone = "honest_deal"
+            });
+            Assert.Equal(HttpStatusCode.OK, vidResp.StatusCode);
+            var vid = await vidResp.Content.ReadFromJsonAsync<VideoScriptResponse>();
+            Assert.NotNull(vid);
+            Assert.Contains("00:00:00,000 -->", vid!.SrtContent);
+            Assert.Contains("ffmpeg", vid.DockerPipelineScript);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(testDbPath)) File.Delete(testDbPath);
+        }
+    }
+
+    [Fact]
+    public async Task LiveMarketCrawler_ParsesRealGoogleNewsRssAndPersistsAlertsSafely()
+    {
+        var (db, conn) = CreateInMemoryDb();
+        await using var _ = conn;
+        var codSvc = new OrderCodService();
+        await DropshipOpsSeeder.SeedAsync(db, codSvc);
+
+        var rssXml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0">
+          <channel>
+            <title>Google News VN TMĐT</title>
+            <item>
+              <title>TikTok Shop Việt Nam bùng nổ doanh số ngành Gia dụng thông minh quý 4</title>
+              <link>https://vnexpress.net/tiktok-shop-gia-dung-12345.html</link>
+              <pubDate>Mon, 07 Dec 2026 08:00:00 GMT</pubDate>
+              <source url="https://vnexpress.net">VnExpress</source>
+            </item>
+            <item>
+              <title>Hải quan Lạng Sơn tăng tốc thông quan C/O Form E hàng nhập khẩu 1688</title>
+              <link>https://tuoitre.vn/hai-quan-lang-son-co-form-e-999.html</link>
+              <pubDate>Mon, 07 Dec 2026 07:30:00 GMT</pubDate>
+              <source url="https://tuoitre.vn">Tuổi Trẻ</source>
+            </item>
+          </channel>
+        </rss>
+        """;
+
+        var fxJson = """{"result":"success","rates":{"VND":3592,"USD":0.138}}""";
+
+        var httpFactory = new StubHttpClientFactory(new StubHttpMessageHandler(req =>
+        {
+            if (req.RequestUri!.Host.Contains("open.er-api.com"))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(fxJson, Encoding.UTF8, "application/json")
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(rssXml, Encoding.UTF8, "application/rss+xml")
+            };
+        }));
+
+        var prodEnv = new FakeProdEnvironment();
+        var fxSvc = new LiveFxRateService(httpFactory, prodEnv, NullLogger<LiveFxRateService>.Instance);
+        var crawler = new LiveMarketCrawlerService(httpFactory, prodEnv, NullLogger<LiveMarketCrawlerService>.Instance);
+        var calc = new SourcingCalculatorService();
+        var ready = new DatabaseReadyState();
+        ready.MarkReady();
+
+        var result = await crawler.RunLiveScanAsync(db, calc, fxSvc, ready);
+
+        Assert.False(result.WarmingUp);
+        Assert.True(result.LiveFx!.IsLive);
+        Assert.Equal(3592m, result.LiveFx.CnyToVnd);
+        Assert.Equal(120, result.TotalSkus);
+        Assert.Contains(result.TrendAlerts, a => a.IsLiveFeed && a.Title.Contains("TikTok Shop Việt Nam"));
+        Assert.Contains(result.TrendAlerts, a => a.IsLiveFeed && a.SignalCategory == "Nhập hàng 1688 & Hải quan");
+
+        // Verify XXE/DTD protection rejects malicious DTD
+        var xxeRss = "<?xml version=\"1.0\"?><!DOCTYPE foo [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]><rss><channel><item><title>&xxe;</title></item></channel></rss>";
+        Assert.Throws<System.Xml.XmlException>(() => LiveMarketCrawlerService.ParseRssXmlSafely(xxeRss, DateTime.UtcNow));
+    }
+
+    [Fact]
+    public async Task WorkflowsController_CrudToggleAndLiveExecution_WorkEndToEnd()
+    {
+        var testDbPath = Path.Combine(Path.GetTempPath(), $"dropship_wf_{Guid.NewGuid():N}.db");
+        try
+        {
+            await using var factory = CreateTestFactory(testDbPath);
+            using var client = factory.CreateClient();
+
+            // 1. Seeded 6 workflows
+            var listResp = await client.GetAsync("/api/v1/workflows");
+            Assert.Equal(HttpStatusCode.OK, listResp.StatusCode);
+            using var listDoc = JsonDocument.Parse(await listResp.Content.ReadAsStringAsync());
+            Assert.Equal(6, listDoc.RootElement.GetProperty("total").GetInt32());
+
+            // 2. Create custom workflow
+            var createResp = await client.PostAsJsonAsync("/api/v1/workflows", new UpsertDropshipWorkflowRequest
+            {
+                Code = "DS-WF-CUSTOM-99",
+                Name = "Quy trình Test Flash Sale TikTok",
+                TriggerEvent = "Khung giờ vàng 20:00",
+                Channel = "TikTok Shop",
+                TargetSkuCode = "TECH-QI2-3IN1",
+                DefaultMonthlyOrders = 300,
+                ThresholdRule = "Biên ròng >= 18%",
+                Description = "Test tạo mới quy trình",
+                Steps = new List<WorkflowStepConfigDto>
+                {
+                    new() { StepOrder = 1, Title = "Kiểm tra tồn kho Flash Sale", OwnerRole = "Kho", ActionType = "PO_STOCK_CHECK", RuleHint = "Tồn >= 50", SlaHours = 1 },
+                    new() { StepOrder = 2, Title = "Chốt thuế & đối soát sau phiên live", OwnerRole = "Kế toán", ActionType = "TAX_RECONCILE", RuleHint = "NĐ 117/2025", SlaHours = 12 }
+                }
+            });
+            Assert.Equal(HttpStatusCode.Created, createResp.StatusCode);
+            var created = await createResp.Content.ReadFromJsonAsync<DropshipWorkflowDto>();
+            Assert.NotNull(created);
+            Assert.Equal(2, created!.Steps.Count);
+
+            // 3. Edit workflow + reorder/add step
+            var updateResp = await client.PutAsJsonAsync($"/api/v1/workflows/{created.Id}", new UpsertDropshipWorkflowRequest
+            {
+                Code = "DS-WF-CUSTOM-99",
+                Name = "Quy trình Flash Sale Đã Cập Nhật",
+                TriggerEvent = "20:00 hàng ngày",
+                Channel = "TikTok Shop Live",
+                TargetSkuCode = "OFF-LIGHTBAR-PRO",
+                DefaultMonthlyOrders = 250,
+                ThresholdRule = "Biên ròng >= 20%",
+                Steps = new List<WorkflowStepConfigDto>
+                {
+                    new() { StepOrder = 1, Title = "Lọc đơn COD rủi ro cao", OwnerRole = "CSKH", ActionType = "COD_RISK_SCORE", RuleHint = "Score > 60 => ZNS", SlaHours = 1 },
+                    new() { StepOrder = 2, Title = "Kiểm tra tồn kho", OwnerRole = "Kho", ActionType = "PO_STOCK_CHECK", RuleHint = "Tồn >= 30", SlaHours = 2 },
+                    new() { StepOrder = 3, Title = "Đối soát thuế NĐ 70/2025", OwnerRole = "Kế toán", ActionType = "TAX_RECONCILE", RuleHint = "HĐĐT", SlaHours = 8 }
+                }
+            });
+            Assert.Equal(HttpStatusCode.OK, updateResp.StatusCode);
+            var updated = await updateResp.Content.ReadFromJsonAsync<DropshipWorkflowDto>();
+            Assert.Equal(3, updated!.Steps.Count);
+
+            // 4. Toggle pause/activate
+            var toggleResp = await client.PostAsync($"/api/v1/workflows/{created.Id}/toggle", null);
+            Assert.Equal(HttpStatusCode.OK, toggleResp.StatusCode);
+            var toggled = await toggleResp.Content.ReadFromJsonAsync<DropshipWorkflowDto>();
+            Assert.False(toggled!.IsActive);
+
+            // 5. Run live against SKU
+            var runResp = await client.PostAsJsonAsync($"/api/v1/workflows/{created.Id}/run", new RunDropshipWorkflowRequest
+            {
+                SkuCode = "OFF-LIGHTBAR-PRO",
+                MonthlyOrders = 400
+            });
+            Assert.Equal(HttpStatusCode.OK, runResp.StatusCode);
+            var runResult = await runResp.Content.ReadFromJsonAsync<DropshipWorkflowRunResultDto>();
+            Assert.NotNull(runResult);
+            Assert.Equal(3, runResult!.RunLog.StepTrace.Count);
+            Assert.True(runResult.RunLog.EstimatedRevenueVnd > 0);
+            Assert.Equal(1, runResult.Workflow.TotalRuns);
+
+            // 6. Delete workflow
+            var delResp = await client.DeleteAsync($"/api/v1/workflows/{created.Id}");
+            Assert.Equal(HttpStatusCode.NoContent, delResp.StatusCode);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(testDbPath)) File.Delete(testDbPath);
+        }
+    }
+
+    [Fact]
+    public async Task OrdersController_CodRiskScorerAndStatusSwitchToVietQr_WorkCorrectly()
+    {
+        var testDbPath = Path.Combine(Path.GetTempPath(), $"dropship_orders_{Guid.NewGuid():N}.db");
+        try
+        {
+            await using var factory = CreateTestFactory(testDbPath);
+            using var client = factory.CreateClient();
+
+            // 1. Seeded 25 orders
+            var listResp = await client.GetAsync("/api/v1/orders");
+            Assert.Equal(HttpStatusCode.OK, listResp.StatusCode);
+            var list = await listResp.Content.ReadFromJsonAsync<OrdersListResponse>();
+            Assert.NotNull(list);
+            Assert.Equal(25, list!.Summary.TotalOrders);
+
+            // 2. High-risk COD order: COD(+35) + >500k(+20) + FB Ads(+20) + PriorReturn=1(+25) + Cà Mau(+10) = 100
+            var createResp = await client.PostAsJsonAsync("/api/v1/orders", new CreateDropshipOrderRequest
+            {
+                Channel = "Facebook Ads",
+                CustomerName = "Nguyễn Văn Bom",
+                CustomerPhone = "0909888777",
+                Province = "Cà Mau",
+                SkuCode = "TECH-QI2-3IN1",
+                Quantity = 2,
+                PaymentMethod = "COD",
+                PriorReturnCount = 1,
+                Notes = "Test đơn rủi ro cao"
+            });
+            Assert.Equal(HttpStatusCode.Created, createResp.StatusCode);
+            using var cDoc = JsonDocument.Parse(await createResp.Content.ReadAsStringAsync());
+            var orderEl = cDoc.RootElement.GetProperty("order");
+            var orderId = orderEl.GetProperty("id").GetInt32();
+            Assert.Equal(100, orderEl.GetProperty("riskScore").GetInt32());
+            Assert.Equal("Cao", orderEl.GetProperty("riskLevel").GetString());
+            Assert.Equal("Chờ xác nhận ZNS", orderEl.GetProperty("status").GetString());
+            Assert.Equal("090***777", orderEl.GetProperty("maskedPhone").GetString());
+
+            // 3. Switch to VietQR -> risk drops sharply
+            var patchResp = await client.PatchAsJsonAsync($"/api/v1/orders/{orderId}/status", new UpdateDropshipOrderStatusRequest
+            {
+                Status = "Đã đóng gói",
+                SwitchToVietQr = true,
+                ConfirmZns = true,
+                Notes = "Khách đã chuyển VietQR nhận voucher 15k"
+            });
+            Assert.Equal(HttpStatusCode.OK, patchResp.StatusCode);
+            var updated = await patchResp.Content.ReadFromJsonAsync<DropshipOrder>();
+            Assert.NotNull(updated);
+            Assert.Equal("VietQR", updated!.PaymentMethod);
+            Assert.True(updated.ZnsConfirmed);
+            Assert.True(updated.RiskScore < 100);
+            Assert.Equal("Đã đóng gói", updated.Status);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(testDbPath)) File.Delete(testDbPath);
+        }
+    }
+
+    [Fact]
+    public async Task KocController_Calculates7PctAffiliateAnd10PctPitThresholdCorrectly()
+    {
+        var testDbPath = Path.Combine(Path.GetTempPath(), $"dropship_koc_{Guid.NewGuid():N}.db");
+        try
+        {
+            await using var factory = CreateTestFactory(testDbPath);
+            using var client = factory.CreateClient();
+
+            var listResp = await client.GetAsync("/api/v1/koc");
+            Assert.Equal(HttpStatusCode.OK, listResp.StatusCode);
+            var list = await listResp.Content.ReadFromJsonAsync<KocListResponse>();
+            Assert.NotNull(list);
+            Assert.Equal(12, list!.Summary.TotalCampaigns);
+
+            // Case A: Booking 3,000,000 (>= 2M => 10% PIT = 300,000) + GMV 20,000,000 * 15% = 3,000,000 comm => 7% = 210,000
+            var createHighBooking = await client.PostAsJsonAsync("/api/v1/koc", new CreateKocCampaignRequest
+            {
+                KocName = "KOC Test Thuế >=2M",
+                KocHandle = "@koctest2m",
+                Platform = "TikTok Shop",
+                SkuCode = "OFF-LIGHTBAR-PRO",
+                BookingFeeVnd = 3_000_000m,
+                SampleCostVnd = 200_000m,
+                CommissionPct = 15m,
+                GmvVnd = 20_000_000m,
+                OrdersGenerated = 45
+            });
+            Assert.Equal(HttpStatusCode.Created, createHighBooking.StatusCode);
+            var highCamp = await createHighBooking.Content.ReadFromJsonAsync<KocCampaign>();
+            Assert.NotNull(highCamp);
+            Assert.Equal(3_000_000m, highCamp!.CommissionVnd);
+            Assert.Equal(210_000m, highCamp.AffiliateTax7PctVnd);
+            Assert.Equal(300_000m, highCamp.BookingPit10PctVnd);
+            Assert.Equal(5_490_000m, highCamp.NetPayoutToKocVnd);
+
+            // Case B: Booking 1,500,000 (< 2M => 0 PIT)
+            var createLowBooking = await client.PostAsJsonAsync("/api/v1/koc", new CreateKocCampaignRequest
+            {
+                KocName = "KOC Test <2M",
+                KocHandle = "@koctestlow",
+                Platform = "Shopee Live",
+                SkuCode = "PET-STEAM-BRUSH",
+                BookingFeeVnd = 1_500_000m,
+                SampleCostVnd = 100_000m,
+                CommissionPct = 10m,
+                GmvVnd = 10_000_000m,
+                OrdersGenerated = 60
+            });
+            Assert.Equal(HttpStatusCode.Created, createLowBooking.StatusCode);
+            var lowCamp = await createLowBooking.Content.ReadFromJsonAsync<KocCampaign>();
+            Assert.Equal(0m, lowCamp!.BookingPit10PctVnd);
+            Assert.Equal(70_000m, lowCamp.AffiliateTax7PctVnd);
+            Assert.Equal(2_430_000m, lowCamp.NetPayoutToKocVnd);
+
+            // PATCH status & DELETE
+            var patchResp = await client.PatchAsJsonAsync($"/api/v1/koc/{lowCamp.Id}/status", new UpdateKocStatusRequest
+            {
+                Status = "Đã đối soát",
+                GmvVnd = 15_000_000m,
+                OrdersGenerated = 90
+            });
+            Assert.Equal(HttpStatusCode.OK, patchResp.StatusCode);
+            var patched = await patchResp.Content.ReadFromJsonAsync<KocCampaign>();
+            Assert.Equal(1_500_000m, patched!.CommissionVnd);
+            Assert.Equal(105_000m, patched.AffiliateTax7PctVnd);
+
+            Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/v1/koc/{highCamp.Id}")).StatusCode);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(testDbPath)) File.Delete(testDbPath);
+        }
+    }
+
+    [Fact]
+    public async Task AfterSalesController_TicketsAndNd43SubLabel_WorkCorrectly()
+    {
+        var testDbPath = Path.Combine(Path.GetTempPath(), $"dropship_aftersales_{Guid.NewGuid():N}.db");
+        try
+        {
+            await using var factory = CreateTestFactory(testDbPath);
+            using var client = factory.CreateClient();
+
+            var listResp = await client.GetAsync("/api/v1/after-sales/tickets");
+            Assert.Equal(HttpStatusCode.OK, listResp.StatusCode);
+            var list = await listResp.Content.ReadFromJsonAsync<AfterSalesListResponse>();
+            Assert.NotNull(list);
+            Assert.Equal(15, list!.Summary.TotalTickets);
+
+            var createResp = await client.PostAsJsonAsync("/api/v1/after-sales/tickets", new CreateAfterSalesTicketRequest
+            {
+                OrderCode = "DH-2612-001",
+                SkuCode = "OFF-LIGHTBAR-PRO",
+                CustomerName = "Khách Test Bảo Hành",
+                IssueType = "Bảo hành điện tử 12T",
+                Priority = "Cao",
+                RefundOrClaimVnd = 449000m,
+                Description = "Test tạo phiếu bảo hành"
+            });
+            Assert.Equal(HttpStatusCode.Created, createResp.StatusCode);
+            var ticket = await createResp.Content.ReadFromJsonAsync<AfterSalesTicket>();
+            Assert.NotNull(ticket);
+
+            var patchResp = await client.PatchAsJsonAsync($"/api/v1/after-sales/tickets/{ticket!.Id}/status", new UpdateAfterSalesTicketStatusRequest
+            {
+                Status = "Đã hoàn tất",
+                ResolutionHours = 6,
+                ResolutionNote = "Đã đổi đèn mới trong ngày"
+            });
+            Assert.Equal(HttpStatusCode.OK, patchResp.StatusCode);
+
+            // Generate NĐ 43 Vietnamese Sub-label
+            var labelResp = await client.PostAsJsonAsync("/api/v1/after-sales/sub-label", new SubLabelRequest
+            {
+                SkuCode = "OFF-LIGHTBAR-PRO",
+                ManufactureYear = 2026
+            });
+            Assert.Equal(HttpStatusCode.OK, labelResp.StatusCode);
+            var label = await labelResp.Content.ReadFromJsonAsync<SubLabelResponse>();
+            Assert.NotNull(label);
+            Assert.Equal("OFF-LIGHTBAR-PRO", label!.MaSku);
+            Assert.Contains("43/2017", label.LegalComplianceNote);
+            Assert.Contains("ministamp.onrender.com/Verify", label.VerifyUrl);
+            Assert.Contains("NHÃN PHỤ TIẾNG VIỆT", label.PrintableText);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(testDbPath)) File.Delete(testDbPath);
+        }
+    }
+
+    [Fact]
+    public async Task ShipmentLedger_7TaxRegimes_12Playbooks_35Apps_14Cases_AndRegressions_Pass()
+    {
+        var testDbPath = Path.Combine(Path.GetTempPath(), $"dropship_ledger_{Guid.NewGuid():N}.db");
+        try
+        {
+            await using var factory = CreateTestFactory(testDbPath);
+            using var client = factory.CreateClient();
+
+            // 1. 8 seeded batches
+            var batchesResp = await client.GetAsync("/api/v1/ledger/batches");
+            Assert.Equal(HttpStatusCode.OK, batchesResp.StatusCode);
+            var overview = await batchesResp.Content.ReadFromJsonAsync<LedgerOverviewResponse>();
+            Assert.NotNull(overview);
+            Assert.Equal(8, overview!.TotalBatches);
+
+            // 2. 7 Vietnam 2026 Tax Regimes + extreme overflow regression
+            var extremeReq = new SimulateTaxPnlRequest
+            {
+                SkuCode = "SIM-EXTREME-01",
+                ProductName = "Extreme BreakEven Clamp Test",
+                TaxEntityType = "CORP_SMALL_17",
+                HasCoFormE = true,
+                QuantityOrdered = 1,
+                FactoryUnitPriceCny = 1m,
+                CnyRate = 3550m,
+                ExpectedUnitSalePriceVnd = 1m,
+                PlatformFeePct = 0m,
+                AdsBudgetVnd = 10_000_000_000m,
+                ReturnRatePct = 0m,
+                IncidentalExpensesVnd = 1_080_000m,
+                IncidentalExpensesHasVat = true,
+                ActivityType = "GOODS",
+                IncludeForeignAdsFct = true
+            };
+
+            var sim = await (await client.PostAsJsonAsync("/api/v1/ledger/simulate-tax-pnl", extremeReq))
+                .Content.ReadFromJsonAsync<SimulateTaxPnlResponse>();
+            Assert.NotNull(sim);
+            Assert.InRange(sim!.Breakdown.BreakEvenUnits, 0, int.MaxValue);
+            Assert.Equal(80000m, sim.Breakdown.ExpenseInputVatVnd);
+
+            var cmp = await (await client.PostAsJsonAsync("/api/v1/ledger/compare-regimes", extremeReq))
+                .Content.ReadFromJsonAsync<CompareTaxRegimesResponse>();
+            Assert.NotNull(cmp);
+            Assert.Equal(7, cmp!.Regimes.Count);
+            Assert.Equal(1, cmp.Regimes.Count(r => r.IsHighestNetProfit));
+
+            // 3. HKD profit regimes deduct FCT before PIT
+            foreach (var regime in new[] { "HKD_1B_3B_PROFIT", "HKD_3B_50B_PROFIT" })
+            {
+                var reqNoFct = new SimulateTaxPnlRequest
+                {
+                    SkuCode = "SIM-HKD-FCT",
+                    TaxEntityType = regime,
+                    HasCoFormE = true,
+                    QuantityOrdered = 200,
+                    FactoryUnitPriceCny = 30m,
+                    CnyRate = 3550m,
+                    ExpectedUnitSalePriceVnd = 450000m,
+                    PlatformFeePct = 10m,
+                    AdsBudgetVnd = 10_000_000m,
+                    ReturnRatePct = 5m,
+                    IncludeForeignAdsFct = false
+                };
+
+                var noFct = await (await client.PostAsJsonAsync("/api/v1/ledger/simulate-tax-pnl", reqNoFct))
+                    .Content.ReadFromJsonAsync<SimulateTaxPnlResponse>();
+                reqNoFct.IncludeForeignAdsFct = true;
+                var withFct = await (await client.PostAsJsonAsync("/api/v1/ledger/simulate-tax-pnl", reqNoFct))
+                    .Content.ReadFromJsonAsync<SimulateTaxPnlResponse>();
+
+                Assert.Equal(1_000_000m, withFct!.Breakdown.ForeignAdsFctTaxVnd);
+                Assert.Equal(noFct!.Breakdown.EbitVnd - 1_000_000m, withFct.Breakdown.EbitVnd);
+            }
+
+            // 4. 12 Playbooks & 35 Apps × 14 Business Cases
+            var pb = await (await client.GetAsync("/api/v1/ledger/tax-playbooks"))
+                .Content.ReadFromJsonAsync<TaxPlaybooksResponse>();
+            Assert.Equal(12, pb!.Total);
+
+            var bp = await (await client.GetAsync("/api/v1/ledger/ecosystem-blueprint"))
+                .Content.ReadFromJsonAsync<EcosystemBlueprintResponse>();
+            Assert.Equal(35, bp!.TotalApps);
+            Assert.Equal(14, bp.TotalCases);
+
+            // 5. Public CRUD + COD return exceeding sold quantity -> 400 BadRequest
+            var createBatchResp = await client.PostAsJsonAsync("/api/v1/ledger/batches", new CreateShipmentBatchRequest
+            {
+                BatchCode = "LOT-TEST-999",
+                SkuCode = "OFF-LIGHTBAR-PRO",
+                ProductName = "Lô test công khai",
+                TaxEntityType = "CORP_SMALL_17",
+                QuantityOrdered = 50,
+                FactoryUnitPriceCny = 20m,
+                ExpectedUnitSalePriceVnd = 299000m,
+                CurrentStage = 1
+            });
+            Assert.Equal(HttpStatusCode.Created, createBatchResp.StatusCode);
+            var batch = await createBatchResp.Content.ReadFromJsonAsync<ShipmentBatchEvaluatedDto>();
+
+            var adv4 = await (await client.PostAsJsonAsync($"/api/v1/ledger/batches/{batch!.Id}/advance-stage", new AdvanceStageRequest { TargetStage = 4 }))
+                .Content.ReadFromJsonAsync<ShipmentBatchEvaluatedDto>();
+            Assert.Equal(4, adv4!.CurrentStage);
+            Assert.Equal(50, adv4.StockAvailable);
+
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync($"/api/v1/ledger/batches/{batch.Id}/movements", new AddWarehouseMovementRequest
+            {
+                MovementType = "XUẤT BÁN",
+                Quantity = 10
+            })).StatusCode);
+
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync($"/api/v1/ledger/batches/{batch.Id}/movements", new AddWarehouseMovementRequest
+            {
+                MovementType = "HOÀN COD NHẬP LẠI",
+                Quantity = 15
+            })).StatusCode);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(testDbPath)) File.Delete(testDbPath);
+        }
+    }
+
+    [Fact]
+    public async Task Sourcing_QuotedCsvImportAndPreCapOver50_BehaveCorrectly()
+    {
+        var testDbPath = Path.Combine(Path.GetTempPath(), $"dropship_csv_{Guid.NewGuid():N}.db");
+        try
+        {
+            await using var factory = CreateTestFactory(testDbPath);
+            using var client = factory.CreateClient();
+
+            var quotedCsvResp = await client.PostAsJsonAsync("/api/v1/sourcing/suppliers/bulk-import", new BulkImportSuppliersRequest
+            {
+                CsvContent = "SkuCode,ProductName,Category,SourcePlatform,SupplierName,FactoryPriceCny,DomesticCnShipCny,LocalWholesaleVnd,WeightKg,MarketPriceTikTokVn,TargetSalePriceVnd\nCSV-QUOTE-01,\"Đèn LED, chống chói \"\"Pro\"\"\",Công nghệ & Desk Setup,1688,\"Xưởng Thâm Quyến, TQ\",22,3,0,0.32,289000,329000"
+            });
+            Assert.Equal(HttpStatusCode.OK, quotedCsvResp.StatusCode);
+            var quotedResult = await quotedCsvResp.Content.ReadFromJsonAsync<BulkImportSuppliersResultDto>();
+            Assert.NotNull(quotedResult);
+            Assert.Equal(1, quotedResult!.ImportedCount);
+            Assert.Equal("Đèn LED, chống chói \"Pro\"", quotedResult.ImportedItems[0].ProductName);
+            Assert.Equal("Xưởng Thâm Quyến, TQ", quotedResult.ImportedItems[0].SupplierName);
+            Assert.Equal("1688", quotedResult.ImportedItems[0].SourcePlatform);
+
+            var csvLines = new StringBuilder("SkuCode,ProductName,Category,SourcePlatform,SupplierName,FactoryPriceCny,DomesticCnShipCny,LocalWholesaleVnd,WeightKg,MarketPriceTikTokVn,TargetSalePriceVnd\n");
+            for (var i = 1; i <= 51; i++)
+            {
+                csvLines.AppendLine($"CSV-OVER-{i},Sản phẩm {i},Vật dụng văn phòng,1688,Xưởng {i},10,2,0,0.2,120000,149000");
+            }
+            var csvOver50Resp = await client.PostAsJsonAsync("/api/v1/sourcing/suppliers/bulk-import", new BulkImportSuppliersRequest
+            {
+                CsvContent = csvLines.ToString()
+            });
+            Assert.Equal(HttpStatusCode.BadRequest, csvOver50Resp.StatusCode);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(testDbPath)) File.Delete(testDbPath);
+        }
+    }
+
+    [Fact]
+    public async Task OrdersController_HoanCodIsReversible_AndInvalidStatusesReturn400()
+    {
+        var testDbPath = Path.Combine(Path.GetTempPath(), $"dropship_cod_rev_{Guid.NewGuid():N}.db");
+        try
+        {
+            await using var factory = CreateTestFactory(testDbPath);
+            using var client = factory.CreateClient();
+
+            var createResp = await client.PostAsJsonAsync("/api/v1/orders", new CreateDropshipOrderRequest
+            {
+                Channel = "TikTok Shop",
+                CustomerName = "Trần Minh Đạt",
+                CustomerPhone = "0912345678",
+                Province = "TP. Hồ Chí Minh",
+                SkuCode = "OFF-LIGHTBAR-PRO",
+                Quantity = 1,
+                PaymentMethod = "COD",
+                PriorReturnCount = 0
+            });
+            Assert.Equal(HttpStatusCode.Created, createResp.StatusCode);
+            using var cDoc = JsonDocument.Parse(await createResp.Content.ReadAsStringAsync());
+            var orderEl = cDoc.RootElement.GetProperty("order");
+            var orderId = orderEl.GetProperty("id").GetInt32();
+            var originalNetProfit = orderEl.GetProperty("netProfitVnd").GetDecimal();
+            Assert.True(originalNetProfit > 0);
+
+            var invalidOrderStatus = await client.PatchAsJsonAsync($"/api/v1/orders/{orderId}/status", new UpdateDropshipOrderStatusRequest
+            {
+                Status = "Trạng thái không hợp lệ"
+            });
+            Assert.Equal(HttpStatusCode.BadRequest, invalidOrderStatus.StatusCode);
+
+            var hoanCodResp = await client.PatchAsJsonAsync($"/api/v1/orders/{orderId}/status", new UpdateDropshipOrderStatusRequest
+            {
+                Status = "Hoàn COD"
+            });
+            Assert.Equal(HttpStatusCode.OK, hoanCodResp.StatusCode);
+            var hoanCodOrder = await hoanCodResp.Content.ReadFromJsonAsync<DropshipOrder>();
+            Assert.NotNull(hoanCodOrder);
+            Assert.Equal("Hoàn COD", hoanCodOrder!.Status);
+            Assert.True(hoanCodOrder.NetProfitVnd < 0);
+
+            var restoredResp = await client.PatchAsJsonAsync($"/api/v1/orders/{orderId}/status", new UpdateDropshipOrderStatusRequest
+            {
+                Status = "Đã đóng gói"
+            });
+            Assert.Equal(HttpStatusCode.OK, restoredResp.StatusCode);
+            var restoredOrder = await restoredResp.Content.ReadFromJsonAsync<DropshipOrder>();
+            Assert.NotNull(restoredOrder);
+            Assert.Equal("Đã đóng gói", restoredOrder!.Status);
+            Assert.Equal(originalNetProfit, restoredOrder.NetProfitVnd);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(testDbPath)) File.Delete(testDbPath);
+        }
+    }
+
+    [Fact]
+    public async Task Workflows_CustomActionTypesRunCleanly_AndRunLogsStayCappedAt40()
+    {
+        var testDbPath = Path.Combine(Path.GetTempPath(), $"dropship_wf_cap_{Guid.NewGuid():N}.db");
+        try
+        {
+            await using var factory = CreateTestFactory(testDbPath);
+            using var client = factory.CreateClient();
+
+            var createResp = await client.PostAsJsonAsync("/api/v1/workflows", new UpsertDropshipWorkflowRequest
+            {
+                Code = "DS-WF-UI-ACTIONS",
+                Name = "Quy trình UI ActionTypes",
+                TriggerEvent = "Thủ công",
+                Channel = "TikTok Shop",
+                TargetSkuCode = "OFF-LIGHTBAR-PRO",
+                DefaultMonthlyOrders = 200,
+                ThresholdRule = "Biên ròng >= 15%",
+                Steps = new List<WorkflowStepConfigDto>
+                {
+                    new() { StepOrder = 1, Title = "Bước một", OwnerRole = "Sourcing", ActionType = "SOURCING_SCAN", RuleHint = "Test 1", SlaHours = 2 },
+                    new() { StepOrder = 2, Title = "Bước hai", OwnerRole = "XNK", ActionType = "CUSTOMS_CO_CHECK", RuleHint = "Test 2", SlaHours = 4 },
+                    new() { StepOrder = 3, Title = "Bước ba", OwnerRole = "CSKH", ActionType = "WARRANTY_CSKH", RuleHint = "Test 3", SlaHours = 8 }
+                }
+            });
+            Assert.Equal(HttpStatusCode.Created, createResp.StatusCode);
+            var created = await createResp.Content.ReadFromJsonAsync<DropshipWorkflowDto>();
+            Assert.NotNull(created);
+
+            DropshipWorkflowRunResultDto? lastRun = null;
+            for (var i = 0; i < 45; i++)
+            {
+                var runResp = await client.PostAsJsonAsync($"/api/v1/workflows/{created!.Id}/run", new RunDropshipWorkflowRequest
+                {
+                    SkuCode = "OFF-LIGHTBAR-PRO",
+                    MonthlyOrders = 250,
+                    CnyRate = 3550m
+                });
+                Assert.Equal(HttpStatusCode.OK, runResp.StatusCode);
+                if (i == 0)
+                {
+                    lastRun = await runResp.Content.ReadFromJsonAsync<DropshipWorkflowRunResultDto>();
+                }
+            }
+
+            Assert.NotNull(lastRun);
+            Assert.Equal(3, lastRun!.RunLog.StepTrace.Count);
+            Assert.Contains("Giá vốn lẻ", lastRun.RunLog.StepTrace[0].LiveOutput);
+            Assert.Contains("C/O Form E", lastRun.RunLog.StepTrace[1].LiveOutput);
+            Assert.Contains("phiếu CSKH/Bảo hành", lastRun.RunLog.StepTrace[2].LiveOutput);
+
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var logCount = await db.DropshipWorkflowRunLogs.CountAsync();
+            Assert.True(logCount <= 40, $"Expected <= 40 logs, got {logCount}");
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(testDbPath)) File.Delete(testDbPath);
+        }
+    }
+
+    [Fact]
+    public void SourceCode_ContainsZeroForbiddenBrands_AndZeroAuthorizeAttributes()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
+        var csFiles = Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")
+                     && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
+                     && !f.Contains($"{Path.DirectorySeparatorChar}DropshipOpsVN.Tests{Path.DirectorySeparatorChar}"))
+            .ToList();
+
+        Assert.NotEmpty(csFiles);
+        foreach (var file in csFiles)
+        {
+            var content = File.ReadAllText(file);
+            Assert.DoesNotContain("idocNet", content, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("eCore", content, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("[Authorize", content, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+}

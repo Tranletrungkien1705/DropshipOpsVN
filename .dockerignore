@@ -1,0 +1,13 @@
+bin/
+obj/
+wwwroot/
+*.db
+*.db-shm
+*.db-wal
+*.log
+clientapp/node_modules/
+clientapp/dist/
+DropshipOpsVN.Tests/
+.git/
+.vs/
+.vscode/

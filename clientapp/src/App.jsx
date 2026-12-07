@@ -1,0 +1,550 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Topbar, { TOP_TABS } from './components/Topbar';
+import Sidebar from './components/Sidebar';
+import CommandPalette from './components/CommandPalette';
+import Toast from './components/Toast';
+import Icon from './components/Icons';
+import OverviewPage from './pages/OverviewPage';
+import SourcingHubPage from './pages/SourcingHubPage';
+import WorkflowBuilderPage from './pages/WorkflowBuilderPage';
+import OrdersCodPage from './pages/OrdersCodPage';
+import KocAffiliatePage from './pages/KocAffiliatePage';
+import AfterSalesPage from './pages/AfterSalesPage';
+import ShipmentLedgerView from './components/sourcing/ShipmentLedgerView';
+import PlaybooksEcosystemView from './components/sourcing/PlaybooksEcosystemView';
+import VideoRenderStudioView from './components/sourcing/VideoRenderStudioView';
+import { api } from './api/client';
+
+const MAX_WARMUP_RETRIES = 24;
+const WARMUP_DELAY_MS = 2500;
+
+const TAB_ALIASES = {
+  orders: 'orders-fulfill',
+  warehouse: 'orders-fulfill',
+  video: 'content-koc',
+  koc: 'content-koc',
+  tax: 'finance-law',
+  'pnl-ledger': 'finance-law',
+  aftersales: 'finance-law',
+  catalog: 'sourcing',
+  playbooks: 'finance-law'
+};
+
+const SUB_ALIASES = {
+  orders: 'orders-cod',
+  warehouse: 'warehouse-gps',
+  ledger: 'warehouse-gps',
+  video: 'video-studio',
+  koc: 'koc-affiliate',
+  tax: 'tax-pnl',
+  'pnl-ledger': 'tax-pnl',
+  aftersales: 'after-sales',
+  catalog: 'suppliers'
+};
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState('overview');
+  const [subView, setSubView] = useState('command-center');
+  const [navContext, setNavContext] = useState({
+    ledgerSubTab: 'overview',
+    afterSalesTab: 'tickets',
+    batchId: null,
+    nonce: 0
+  });
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [toasts, setToasts] = useState([]);
+  const [health, setHealth] = useState({
+    provider: 'SQLite',
+    dbConnected: true,
+    dbReady: true,
+    skuCount: 120,
+    workflowCount: 6
+  });
+  const [sharedOffers, setSharedOffers] = useState([]);
+  const [liveCnyRate, setLiveCnyRate] = useState(3550);
+  const [videoSkuCode, setVideoSkuCode] = useState('');
+
+  const notify = useCallback((message, type = 'ok') => {
+    const id = `${Date.now()}-${Math.random()}`;
+    setToasts((prev) => [...prev, { id, message, type }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4500);
+  }, []);
+
+  const dismissToast = useCallback((id) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const refreshHealthAndCatalog = useCallback(async () => {
+    try {
+      const [h, sup] = await Promise.all([
+        api.health().catch(() => null),
+        api.getSourcingSuppliers().catch(() => null)
+      ]);
+      if (h) setHealth(h);
+      if (sup?.options?.cnyRate) {
+        setLiveCnyRate(Number(sup.options.cnyRate) || 3550);
+      }
+      if (Array.isArray(sup?.items) && sup.items.length > 0) {
+        setSharedOffers(sup.items);
+      }
+    } catch {
+      // Non-blocking background sync
+    }
+  }, []);
+
+  // Boot: health check + background 120-SKU catalog cache with 24x warmup retry
+  useEffect(() => {
+    let cancelled = false;
+    let healthTimer = null;
+    let catalogTimer = null;
+
+    async function pollHealth(attempt = 0) {
+      if (cancelled) return;
+      try {
+        const h = await api.health();
+        if (cancelled) return;
+        if (h) setHealth(h);
+        if (h?.dbReady === true) return;
+      } catch {
+        if (cancelled) return;
+      }
+      if (attempt < MAX_WARMUP_RETRIES) {
+        healthTimer = setTimeout(() => pollHealth(attempt + 1), WARMUP_DELAY_MS);
+      }
+    }
+
+    async function fetchCatalog(attempt = 0) {
+      if (cancelled) return;
+      try {
+        const res = await api.getSourcingSuppliers();
+        if (cancelled) return;
+        if (res?.options?.cnyRate) {
+          setLiveCnyRate(Number(res.options.cnyRate) || 3550);
+        }
+        if (Array.isArray(res?.items) && res.items.length > 0) {
+          setSharedOffers(res.items);
+        }
+        if (res?.warmingUp === true && attempt < MAX_WARMUP_RETRIES) {
+          catalogTimer = setTimeout(() => fetchCatalog(attempt + 1), WARMUP_DELAY_MS);
+        }
+      } catch {
+        if (cancelled) return;
+        if (attempt < MAX_WARMUP_RETRIES) {
+          catalogTimer = setTimeout(() => fetchCatalog(attempt + 1), WARMUP_DELAY_MS);
+        }
+      }
+    }
+
+    pollHealth(0);
+    fetchCatalog(0);
+
+    return () => {
+      cancelled = true;
+      if (healthTimer) clearTimeout(healthTimer);
+      if (catalogTimer) clearTimeout(catalogTimer);
+    };
+  }, []);
+
+  // Global Ctrl+K / Cmd+K shortcut for Command Palette
+  useEffect(() => {
+    function onKeyDown(e) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdOpen((v) => !v);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const subMenus = useMemo(() => ({
+    overview: {
+      title: 'Bản đồ Luồng Nghiệp vụ',
+      items: [
+        { id: 'command-center', label: 'Luồng Vận hành 12 Khối', iconName: 'gitBranch' }
+      ]
+    },
+    sourcing: {
+      title: 'Nguồn hàng & Quét Live',
+      items: [
+        { id: 'suppliers', label: 'NCC 1688 & Mạnh/Yếu', iconName: 'store', count: sharedOffers.length || 120 },
+        { id: 'scanner', label: 'Job Quét Live & Tin TMĐT', iconName: 'zap' },
+        { id: 'arbitrage', label: 'Phá vỡ Giá vốn & 15 Ngành', iconName: 'trendingUp' }
+      ]
+    },
+    workflows: {
+      title: 'Workflow Dropshipping',
+      items: [
+        { id: 'builder', label: 'Trình Dựng & Chạy Workflow', iconName: 'gitBranch', count: health.workflowCount || 6 },
+        { id: 'validation-14d', label: 'Kế hoạch Test Mẫu 14 Ngày', iconName: 'listChecks' }
+      ]
+    },
+    'orders-fulfill': {
+      title: 'Đơn hàng, COD & Kho',
+      items: [
+        { id: 'orders-cod', label: 'Đơn hàng & Chống bom COD', iconName: 'shoppingBag' },
+        { id: 'warehouse-gps', label: 'Kho vận, Lô hàng & Bản đồ GPS', iconName: 'package' }
+      ]
+    },
+    'content-koc': {
+      title: 'Video Studio & KOC',
+      items: [
+        { id: 'video-studio', label: 'Kịch bản & Render Video .webm', iconName: 'play' },
+        { id: 'koc-affiliate', label: 'Booking KOC & Thuế 7%/10%', iconName: 'users' }
+      ]
+    },
+    'finance-law': {
+      title: 'Thuế 2026, CSKH & Luật',
+      items: [
+        { id: 'tax-pnl', label: 'P&L, 7 Chế độ Thuế & Kế toán', iconName: 'calculator' },
+        { id: 'after-sales', label: 'CSKH, Bảo hành & Nhãn NĐ 43', iconName: 'award' },
+        { id: 'playbooks', label: '12 Playbook Luật & 35 App', iconName: 'shieldCheck', count: 12 }
+      ]
+    }
+  }), [sharedOffers.length, health.workflowCount]);
+
+  const handleNavigate = useCallback((tabId, subId, opts = {}) => {
+    const rawTab = String(tabId || 'overview');
+    const aliasedTab = TAB_ALIASES[rawTab];
+    const resolvedTab = subMenus[rawTab]
+      ? rawTab
+      : aliasedTab && subMenus[aliasedTab]
+        ? aliasedTab
+        : 'overview';
+
+    const impliedSub = !subId && aliasedTab ? (SUB_ALIASES[rawTab] || (rawTab === 'playbooks' ? 'playbooks' : null)) : null;
+    const rawSub = subId || impliedSub;
+    const mappedSub = rawSub ? (SUB_ALIASES[rawSub] || rawSub) : null;
+    const validItems = subMenus[resolvedTab]?.items || [];
+    const defaultSub = validItems[0]?.id || 'command-center';
+    const resolvedSub = mappedSub && validItems.some((item) => item.id === mappedSub)
+      ? mappedSub
+      : defaultSub;
+
+    setActiveTab(resolvedTab);
+    setSubView(resolvedSub);
+
+    const defaultLedgerSub = resolvedSub === 'tax-pnl' ? 'tax' : 'overview';
+    const rawAfterSalesTab = opts?.afterSalesTab || 'tickets';
+    const normalizedAfterSalesTab = rawAfterSalesTab === 'label' ? 'sublabel' : rawAfterSalesTab;
+
+    setNavContext((prev) => ({
+      ledgerSubTab: opts?.ledgerSubTab || defaultLedgerSub,
+      afterSalesTab: normalizedAfterSalesTab,
+      batchId: opts?.batchId ?? null,
+      nonce: prev.nonce + 1
+    }));
+  }, [subMenus]);
+
+  const handleOpenVideoStudio = useCallback((skuCode) => {
+    setVideoSkuCode(skuCode || '');
+    handleNavigate('content-koc', 'video-studio');
+  }, [handleNavigate]);
+
+  const handleSourcingSubView = useCallback((target) => {
+    if (target === 'workflows') {
+      handleNavigate('workflows', 'builder');
+      return;
+    }
+    if (target === 'validation-14d') {
+      handleNavigate('workflows', 'validation-14d');
+      return;
+    }
+    handleNavigate('sourcing', target);
+  }, [handleNavigate]);
+
+  const handleLedgerSubViewNav = useCallback((target) => {
+    if (target === 'playbooks') {
+      handleNavigate('finance-law', 'playbooks');
+      return;
+    }
+    if (target === 'pnl-ledger' || target === 'tax-pnl') {
+      handleNavigate('finance-law', 'tax-pnl', { ledgerSubTab: 'tax' });
+      return;
+    }
+    if (target === 'warehouse-gps') {
+      handleNavigate('orders-fulfill', 'warehouse-gps', { ledgerSubTab: 'overview' });
+      return;
+    }
+    if (target === 'overview' || target === 'warehouse' || target === 'tax' || target === 'accounting') {
+      handleNavigate(activeTab, subView, { ledgerSubTab: target });
+    }
+  }, [activeTab, subView, handleNavigate]);
+
+  const commands = useMemo(() => [
+    {
+      id: 'cmd-overview',
+      label: 'Luồng Vận hành 12 Khối (Control Tower)',
+      hint: 'Luồng Nghiệp vụ',
+      iconName: 'gitBranch',
+      action: () => handleNavigate('overview', 'command-center')
+    },
+    {
+      id: 'cmd-suppliers',
+      label: 'NCC 1688 & Mạnh/Yếu (120 SKU)',
+      hint: 'Nguồn hàng & Quét Live',
+      iconName: 'store',
+      action: () => handleNavigate('sourcing', 'suppliers')
+    },
+    {
+      id: 'cmd-scanner',
+      label: 'Job Quét Live & Tin TMĐT',
+      hint: 'Nguồn hàng & Quét Live',
+      iconName: 'zap',
+      action: () => handleNavigate('sourcing', 'scanner')
+    },
+    {
+      id: 'cmd-arbitrage',
+      label: 'Phá vỡ Giá vốn & 15 Ngành hàng',
+      hint: 'Nguồn hàng & Quét Live',
+      iconName: 'trendingUp',
+      action: () => handleNavigate('sourcing', 'arbitrage')
+    },
+    {
+      id: 'cmd-wf-builder',
+      label: 'Trình Dựng & Chạy Workflow Dropshipping',
+      hint: 'Workflow Dropship',
+      iconName: 'gitBranch',
+      action: () => handleNavigate('workflows', 'builder')
+    },
+    {
+      id: 'cmd-wf-14d',
+      label: 'Kế hoạch Test Mẫu 14 Ngày',
+      hint: 'Workflow Dropship',
+      iconName: 'listChecks',
+      action: () => handleNavigate('workflows', 'validation-14d')
+    },
+    {
+      id: 'cmd-orders-cod',
+      label: 'Đơn hàng & Chống bom COD',
+      hint: 'Đơn hàng, COD & Kho',
+      iconName: 'shoppingBag',
+      action: () => handleNavigate('orders-fulfill', 'orders-cod')
+    },
+    {
+      id: 'cmd-warehouse-gps',
+      label: 'Kho vận, Lô hàng & Bản đồ GPS TQ-VN',
+      hint: 'Đơn hàng, COD & Kho',
+      iconName: 'package',
+      action: () => handleNavigate('orders-fulfill', 'warehouse-gps')
+    },
+    {
+      id: 'cmd-video-studio',
+      label: 'Studio Kịch bản & Render Video 9:16 (.webm)',
+      hint: 'Video Studio & KOC',
+      iconName: 'play',
+      action: () => handleNavigate('content-koc', 'video-studio')
+    },
+    {
+      id: 'cmd-koc',
+      label: 'Booking KOC & Thuế Khấu trừ 7% / 10%',
+      hint: 'Video Studio & KOC',
+      iconName: 'users',
+      action: () => handleNavigate('content-koc', 'koc-affiliate')
+    },
+    {
+      id: 'cmd-tax-pnl',
+      label: 'P&L, 7 Chế độ Thuế 2026 & Kế toán kép',
+      hint: 'Thuế 2026, CSKH & Luật',
+      iconName: 'calculator',
+      action: () => handleNavigate('finance-law', 'tax-pnl')
+    },
+    {
+      id: 'cmd-after-sales',
+      label: 'CSKH, Bảo hành & Nhãn phụ NĐ 43',
+      hint: 'Thuế 2026, CSKH & Luật',
+      iconName: 'award',
+      action: () => handleNavigate('finance-law', 'after-sales')
+    },
+    {
+      id: 'cmd-playbooks',
+      label: '12 Playbook Luật 2026 & Danh bạ 35 App',
+      hint: 'Thuế 2026, CSKH & Luật',
+      iconName: 'shieldCheck',
+      action: () => handleNavigate('finance-law', 'playbooks')
+    }
+  ], [handleNavigate]);
+
+  const activeMenu = subMenus[activeTab] || subMenus.overview;
+  const activeTabLabel = TOP_TABS.find((t) => t.id === activeTab)?.label || 'Luồng Nghiệp vụ';
+  const activeSubLabel = activeMenu.items.find((i) => i.id === subView)?.label || activeMenu.items[0]?.label;
+  const topbarProvider = String(health.provider || '').includes('Neon') ? 'PostgreSQL (Neon)' : health.provider;
+
+  return (
+    <div className="ops-shell">
+      <Topbar
+        activeTab={activeTab}
+        onSelectTab={(tabId) => handleNavigate(tabId)}
+        onOpenCmd={() => setCmdOpen(true)}
+        dbProvider={topbarProvider}
+      />
+
+      <div className="ops-body">
+        <Sidebar
+          title={activeMenu.title}
+          items={activeMenu.items}
+          activeSub={subView}
+          onSelectSub={(nextSub) => handleNavigate(activeTab, nextSub)}
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+          footerText="DropshipOps VN"
+        />
+
+        <main className="ops-main">
+          <div className="ops-subbar">
+            <div className="breadcrumb">
+              <span>{activeTabLabel}</span>
+              <span>/</span>
+              <strong>{activeSubLabel}</strong>
+            </div>
+            <div className="row">
+              <span className={`badge ${health.dbConnected && health.dbReady !== false ? 'primary' : 'warning'}`}>
+                <span className="dot-live" />
+                <span>{health.dbConnected && health.dbReady !== false ? 'DB Connected' : 'DB Warmup'} ({health.provider})</span>
+              </span>
+              <button type="button" className="btn ghost xs" onClick={refreshHealthAndCatalog}>
+                <Icon name="refresh" size={13} />
+                <span>Đồng bộ 120 SKU</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="content-body">
+            {activeTab === 'overview' && (
+              <OverviewPage
+                subView={subView}
+                onSelectSubView={(nextSub) => handleNavigate('overview', nextSub)}
+                onNavigate={handleNavigate}
+                notify={notify}
+                health={health}
+                sharedOffers={sharedOffers}
+              />
+            )}
+
+            {activeTab === 'sourcing' && (
+              <SourcingHubPage
+                subView={subView}
+                offers={sharedOffers}
+                sharedOffers={sharedOffers}
+                onOffersLoaded={setSharedOffers}
+                cnyRate={liveCnyRate}
+                onSelectSubView={handleSourcingSubView}
+                onNavigate={handleNavigate}
+                onOpenVideoStudio={handleOpenVideoStudio}
+                notify={notify}
+              />
+            )}
+
+            {activeTab === 'workflows' && subView === 'validation-14d' && (
+              <SourcingHubPage
+                subView="validation-14d"
+                offers={sharedOffers}
+                sharedOffers={sharedOffers}
+                onOffersLoaded={setSharedOffers}
+                cnyRate={liveCnyRate}
+                onSelectSubView={handleSourcingSubView}
+                onNavigate={handleNavigate}
+                onOpenVideoStudio={handleOpenVideoStudio}
+                notify={notify}
+              />
+            )}
+
+            {activeTab === 'workflows' && subView !== 'validation-14d' && (
+              <WorkflowBuilderPage
+                subView={subView}
+                offers={sharedOffers}
+                sharedOffers={sharedOffers}
+                cnyRate={liveCnyRate}
+                onSelectSubView={(nextSub) => handleNavigate('workflows', nextSub)}
+                onNavigate={handleNavigate}
+                notify={notify}
+              />
+            )}
+
+            {activeTab === 'orders-fulfill' && subView === 'orders-cod' && (
+              <OrdersCodPage
+                offers={sharedOffers}
+                sharedOffers={sharedOffers}
+                onNavigate={handleNavigate}
+                notify={notify}
+              />
+            )}
+
+            {activeTab === 'orders-fulfill' && subView === 'warehouse-gps' && (
+              <ShipmentLedgerView
+                key={`ledger-warehouse-${navContext.ledgerSubTab || 'overview'}-${navContext.nonce}`}
+                initialSubTab={navContext.ledgerSubTab || 'overview'}
+                initialBatchId={navContext.batchId}
+                notify={notify}
+                onNavigateSubView={handleLedgerSubViewNav}
+                onSelectSubView={handleLedgerSubViewNav}
+                onNavigate={handleNavigate}
+              />
+            )}
+
+            {activeTab === 'content-koc' && subView === 'video-studio' && (
+              <VideoRenderStudioView
+                offers={sharedOffers}
+                initialSkuCode={videoSkuCode}
+                cnyRate={liveCnyRate}
+                notify={notify}
+              />
+            )}
+
+            {activeTab === 'content-koc' && subView === 'koc-affiliate' && (
+              <KocAffiliatePage
+                offers={sharedOffers}
+                sharedOffers={sharedOffers}
+                onNavigate={handleNavigate}
+                notify={notify}
+              />
+            )}
+
+            {activeTab === 'finance-law' && subView === 'tax-pnl' && (
+              <ShipmentLedgerView
+                key={`ledger-tax-${navContext.ledgerSubTab || 'tax'}-${navContext.nonce}`}
+                initialSubTab={subView === 'tax-pnl' ? (navContext.ledgerSubTab || 'tax') : (navContext.ledgerSubTab || 'overview')}
+                initialBatchId={navContext.batchId}
+                notify={notify}
+                onNavigateSubView={handleLedgerSubViewNav}
+                onSelectSubView={handleLedgerSubViewNav}
+                onNavigate={handleNavigate}
+              />
+            )}
+
+            {activeTab === 'finance-law' && subView === 'after-sales' && (
+              <AfterSalesPage
+                key={`aftersales-${navContext.afterSalesTab || 'tickets'}-${navContext.nonce}`}
+                offers={sharedOffers}
+                sharedOffers={sharedOffers}
+                initialTab={navContext.afterSalesTab || 'tickets'}
+                onNavigate={handleNavigate}
+                notify={notify}
+              />
+            )}
+
+            {activeTab === 'finance-law' && subView === 'playbooks' && (
+              <PlaybooksEcosystemView
+                notify={notify}
+                onNavigateSubView={handleLedgerSubViewNav}
+                onSelectSubView={handleLedgerSubViewNav}
+                onNavigate={handleNavigate}
+              />
+            )}
+          </div>
+        </main>
+      </div>
+
+      <CommandPalette
+        open={cmdOpen}
+        onClose={() => setCmdOpen(false)}
+        commands={commands}
+      />
+
+      <Toast toasts={toasts} onDismiss={dismissToast} />
+    </div>
+  );
+}
