@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import DetailDrawer from '../components/DetailDrawer';
 import Icon from '../components/Icons';
 import KpiCard from '../components/KpiCard';
 import { api, fmtMoney } from '../api/client';
@@ -41,6 +42,122 @@ const KOC_STATUSES = [
 ];
 
 const PIT_THRESHOLD_VND = 2_000_000;
+
+const KOC_BENCHMARKS_2026 = [
+  {
+    key: 'electronics',
+    title: 'Điện tử / Gia dụng',
+    badge: 'ROAS 2.5–4.0',
+    badgeClass: 'badge info',
+    line: 'Hoa hồng 5–10%, ROAS GMV Max 2.5–4.0',
+    toneBg: 'linear-gradient(135deg, #f0f9ff 0%, #ffffff 100%)',
+    toneBorder: '#bae6fd'
+  },
+  {
+    key: 'fashion',
+    title: 'Thời trang / Làm đẹp',
+    badge: 'Hoàn 15–35%',
+    badgeClass: 'badge warning',
+    line: 'Hoa hồng 15–30%, hoàn cao 15–35%',
+    toneBg: 'linear-gradient(135deg, #fffbeb 0%, #ffffff 100%)',
+    toneBorder: '#fde68a'
+  },
+  {
+    key: 'tax',
+    title: 'Nghĩa vụ Thuế 2026',
+    badge: '7% & 10% TNCN',
+    badgeClass: 'badge primary',
+    line: 'NĐ 117 khấu trừ 7% Affiliate; TT 111 khấu trừ 10% TNCN khi booking >= 2 triệu',
+    toneBg: 'linear-gradient(135deg, #f0fdfa 0%, #ffffff 100%)',
+    toneBorder: '#99f6e4'
+  }
+];
+
+function computeKoc360Analysis(campaign, offers = []) {
+  if (!campaign) return null;
+  const booking = Math.max(0, Number(campaign.bookingFeeVnd) || 0);
+  const sample = Math.max(0, Number(campaign.sampleCostVnd) || 0);
+  const commPct = Math.max(0, Number(campaign.commissionPct) || 0);
+  const commVnd = Math.max(0, Number(campaign.commissionVnd) || 0);
+  const gmv = Math.max(0, Number(campaign.gmvVnd) || 0);
+  const orders = Math.max(0, Number(campaign.ordersGenerated) || 0);
+  const roiPct = Number(campaign.roiPct) || 0;
+  const affTax7 = Math.max(0, Number(campaign.affiliateTax7PctVnd) || 0);
+  const pit10 = Math.max(0, Number(campaign.bookingPit10PctVnd) || 0);
+  const netPayout = Math.max(0, Number(campaign.netPayoutToKocVnd) || 0);
+
+  const totalCostVnd = booking + sample + commVnd;
+  const roas = totalCostVnd > 0 ? Math.round((gmv / totalCostVnd) * 100) / 100 : 0;
+  const costPerOrderVnd = orders > 0 ? Math.round(totalCostVnd / orders) : totalCostVnd;
+  const avgOrderValueVnd = orders > 0 ? Math.round(gmv / orders) : 0;
+  const sampleBurnPct = gmv > 0 ? Math.round((sample * 1000) / gmv) / 10 : sample > 0 ? 100 : 0;
+
+  const matchedOffer = offers.find(
+    (o) => String(o.skuCode || '').toUpperCase() === String(campaign.skuCode || '').toUpperCase()
+  );
+  const category = String(matchedOffer?.category || '');
+  const isFashionLike =
+    /thời trang|làm đẹp|mỹ phẩm|phụ kiện/i.test(category) || commPct >= 14;
+
+  const benchCommRange = isFashionLike ? '15–30%' : '5–10%';
+  const benchRoasRange = isFashionLike ? '2.0–3.2x (bù hoàn 15–35%)' : '2.5–4.0x (GMV Max)';
+  const benchCategoryLabel = isFashionLike ? 'Thời trang / Làm đẹp (hoặc HH cao >=14%)' : 'Điện tử / Gia dụng / Desk Setup';
+
+  const requiresPit10 = booking >= PIT_THRESHOLD_VND;
+  const totalTaxWithheldVnd = affTax7 + pit10;
+  const grossPayoutVnd = booking + commVnd;
+
+  const bullSignals = [];
+  if (roas >= 2.5) bullSignals.push(`ROAS đạt ${roas.toFixed(2)}x — chạm/vượt ngưỡng GMV Max 2.5–4.0x, đủ biên để bơm Spark Ads.`);
+  if (roiPct >= 100) bullSignals.push(`ROI đạt +${roiPct.toFixed(1)}% — KOC đang tự hoàn vốn & sinh lãi tốt, nên gia hạn hợp đồng.`);
+  if (orders >= 10) bullSignals.push(`Đã ra ${orders} đơn thật (chi phí/đơn ${fmtMoney(costPerOrderVnd)}) — nội dung video có độ chuyển đổi thực.`);
+  if (sampleBurnPct <= 5 && gmv > 0) bullSignals.push(`Tỷ lệ đốt hàng mẫu chỉ ${sampleBurnPct}% GMV — rất tối ưu cho seeding diện rộng.`);
+  if (bullSignals.length === 0) {
+    bullSignals.push('Chiến dịch còn ở giai đoạn đầu — theo dõi 72h đầu sau khi video lên sóng trước khi quyết định bơm Ads.');
+  }
+
+  const bearSignals = [];
+  if (orders === 0) {
+    bearSignals.push('Chưa phát sinh đơn nào (0 đơn) — cảnh báo view ảo / traffic giải trí hoặc hook video không chạm đúng nỗi đau.');
+  }
+  if (roas > 0 && roas < 2.0) {
+    bearSignals.push(`ROAS chỉ ${roas.toFixed(2)}x (< 2.5x benchmark) — không nên bơm thêm Spark Ads khi chưa sửa hook 3 giây đầu.`);
+  }
+  if (String(campaign.platform || '').includes('TikTok') || String(campaign.platform || '').includes('Live')) {
+    bearSignals.push('Traffic livestream/video ngắn dễ phát sinh đơn impulse — cần trừ sẵn 15–35% tỷ lệ hoàn khi tính lãi thực.');
+  }
+  if (booking >= PIT_THRESHOLD_VND && orders < 5) {
+    bearSignals.push(`Booking cố định ${fmtMoney(booking)} (>= 2 triệu) nhưng đơn còn ít — rủi ro chôn vốn booking nếu không có KPI cam kết.`);
+  }
+  bearSignals.push('Rủi ro phụ thuộc 1 KOC duy nhất (single-creator risk) — nên tách ngân sách cho 5–8 micro-KOC song song.');
+
+  return {
+    booking,
+    sample,
+    commPct,
+    commVnd,
+    gmv,
+    orders,
+    roiPct,
+    affTax7,
+    pit10,
+    netPayout,
+    totalCostVnd,
+    roas,
+    costPerOrderVnd,
+    avgOrderValueVnd,
+    sampleBurnPct,
+    benchCommRange,
+    benchRoasRange,
+    benchCategoryLabel,
+    isFashionLike,
+    requiresPit10,
+    totalTaxWithheldVnd,
+    grossPayoutVnd,
+    bullSignals,
+    bearSignals
+  };
+}
 
 const EMPTY_SUMMARY = {
   totalCampaigns: 0,
@@ -150,6 +267,11 @@ export default function KocAffiliatePage({ offers = [], notify }) {
   // Two-step delete confirm
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
+
+  // KOC 360° DetailDrawer state
+  const [selectedCampaignId, setSelectedCampaignId] = useState(null);
+  const [drawerTab, setDrawerTab] = useState('performance');
+  const [drawerBusyId, setDrawerBusyId] = useState(null);
 
   const manualRefreshAbortRef = useRef(null);
   const manualRefreshTimerRef = useRef(null);
@@ -404,6 +526,43 @@ export default function KocAffiliatePage({ offers = [], notify }) {
     (Number(summary.totalAffiliateTax7PctVnd) || 0) +
     (Number(summary.totalBookingPit10PctVnd) || 0);
 
+  const selectedCampaign = useMemo(
+    () => campaigns.find((c) => c.id === selectedCampaignId) || null,
+    [campaigns, selectedCampaignId]
+  );
+
+  const selectedCampaignAnalysis = useMemo(
+    () => computeKoc360Analysis(selectedCampaign, offers),
+    [selectedCampaign, offers]
+  );
+
+  const openKocDrawer = (campaign, initialTab = 'performance') => {
+    setSelectedCampaignId(campaign.id);
+    setDrawerTab(initialTab);
+  };
+
+  const handleQuickDrawerStatus = async (campaign, nextStatus) => {
+    setDrawerBusyId(campaign.id);
+    try {
+      await api.updateKocStatus(campaign.id, {
+        status: nextStatus,
+        gmvVnd: Number(campaign.gmvVnd) || 0,
+        ordersGenerated: Number(campaign.ordersGenerated) || 0,
+        notes: campaign.notes || ''
+      });
+      notify?.(`Đã chuyển ${campaign.campaignCode} → ${nextStatus}.`, 'ok');
+      const res = await loadCampaigns();
+      if (res && !res.warmingUp) {
+        setSummary(res.summary || EMPTY_SUMMARY);
+        setCampaigns(Array.isArray(res.items) ? res.items : []);
+      }
+    } catch (err) {
+      notify?.(err?.message || 'Không thể cập nhật trạng thái KOC.', 'err');
+    } finally {
+      setDrawerBusyId(null);
+    }
+  };
+
   return (
     <div>
       <div className="view-header">
@@ -550,6 +709,59 @@ export default function KocAffiliatePage({ offers = [], notify }) {
         />
       </div>
 
+      {/* Real 2026 KOC Benchmark Strip */}
+      <div
+        className="card"
+        style={{
+          padding: '12px 14px',
+          marginBottom: 14,
+          background: '#fafbfd'
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+          <span className="row" style={{ gap: 6, fontSize: 12.5, fontWeight: 700, color: 'var(--brand)' }}>
+            <Icon name="award" size={15} />
+            Benchmark KOC / Affiliate &amp; Thuế Thực tế 2025–2026
+          </span>
+          <span className="muted" style={{ fontSize: 11.5 }}>
+            Bấm vào từng dòng KOC để mở Drawer Phân tích 360° (GMV/ROAS, Thuế NĐ 117/TT 111, Bull/Bear Traffic)
+          </span>
+        </div>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+            gap: 10
+          }}
+        >
+          {KOC_BENCHMARKS_2026.map((bm) => (
+            <div
+              key={bm.key}
+              style={{
+                border: `1px solid ${bm.toneBorder}`,
+                background: bm.toneBg,
+                borderRadius: 10,
+                padding: '9px 12px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 4,
+                minWidth: 0
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <strong style={{ fontSize: 12.5, color: 'var(--text)' }}>{bm.title}</strong>
+                <span className={bm.badgeClass} style={{ fontSize: 10.5, padding: '1.5px 7px' }}>
+                  {bm.badge}
+                </span>
+              </div>
+              <div style={{ fontSize: 11.8, color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                {bm.line}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
       <div className="filter-bar">
         <div className="f-item" style={{ minWidth: 220, flex: 1.6 }}>
           <label htmlFor="koc-search">Tìm kiếm KOC / SKU</label>
@@ -618,14 +830,14 @@ export default function KocAffiliatePage({ offers = [], notify }) {
           <table style={{ tableLayout: 'fixed', width: '100%' }}>
             <thead>
               <tr>
-                <th style={{ width: '15%' }}>KOC / Kênh</th>
-                <th style={{ width: '13%' }}>SKU sản phẩm</th>
+                <th style={{ width: '14%' }}>KOC / Kênh</th>
+                <th style={{ width: '12%' }}>SKU sản phẩm</th>
                 <th style={{ width: '13%' }} className="right">Booking / Mẫu / %HH</th>
-                <th style={{ width: '13%' }} className="right">GMV / Đơn / ROI%</th>
-                <th style={{ width: '19%' }}>Thuế 7% Aff &amp; 10% TNCN</th>
+                <th style={{ width: '12%' }} className="right">GMV / Đơn / ROI%</th>
+                <th style={{ width: '18%' }}>Thuế 7% Aff &amp; 10% TNCN</th>
                 <th style={{ width: '10%' }} className="right">Thực chi KOC</th>
                 <th style={{ width: '9%' }}>Trạng thái</th>
-                <th style={{ width: '8%' }} className="center">Thao tác</th>
+                <th style={{ width: '12%' }} className="center">Thao tác</th>
               </tr>
             </thead>
             <tbody>
@@ -649,7 +861,12 @@ export default function KocAffiliatePage({ offers = [], notify }) {
                   const roiVal = Number(c.roiPct) || 0;
 
                   return (
-                    <tr key={c.id}>
+                    <tr
+                      key={c.id}
+                      className="row-clickable"
+                      onClick={() => openKocDrawer(c, 'performance')}
+                      title="Bấm để mở Phân tích KOC 360°"
+                    >
                       <td style={{ wordBreak: 'break-word' }}>
                         <div style={{ fontWeight: 700, fontSize: 12.5 }}>{c.kocName}</div>
                         <div className="mono muted" style={{ fontSize: 11 }}>{c.kocHandle}</div>
@@ -737,7 +954,7 @@ export default function KocAffiliatePage({ offers = [], notify }) {
                         <div className="muted" style={{ fontSize: 10.5 }}>Sau thuế</div>
                       </td>
 
-                      <td>
+                      <td onClick={(e) => e.stopPropagation()}>
                         <button
                           type="button"
                           onClick={() => openEditModal(c)}
@@ -756,7 +973,7 @@ export default function KocAffiliatePage({ offers = [], notify }) {
                         </button>
                       </td>
 
-                      <td className="center">
+                      <td className="center" onClick={(e) => e.stopPropagation()}>
                         {isConfirmDelete ? (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'center' }}>
                             <button
@@ -777,7 +994,17 @@ export default function KocAffiliatePage({ offers = [], notify }) {
                             </button>
                           </div>
                         ) : (
-                          <div style={{ display: 'flex', justifyContent: 'center', gap: 4 }}>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 4 }}>
+                            <button
+                              type="button"
+                              className="btn xs"
+                              title="Mở Phân tích KOC 360° (GMV/ROI, Thuế 2026, Bull/Bear)"
+                              onClick={() => openKocDrawer(c, 'performance')}
+                              style={{ background: '#0f172a', borderColor: '#0f172a' }}
+                            >
+                              <Icon name="eye" size={11} />
+                              Phân tích 360°
+                            </button>
                             <button
                               type="button"
                               className="btn ghost xs"
@@ -1150,6 +1377,289 @@ export default function KocAffiliatePage({ offers = [], notify }) {
           </div>
         </div>
       )}
+
+      {/* KOC 360° DetailDrawer */}
+      <DetailDrawer
+        open={Boolean(selectedCampaign)}
+        onClose={() => setSelectedCampaignId(null)}
+        size="lg"
+        eyebrow={selectedCampaign ? `${selectedCampaign.campaignCode} · ${selectedCampaign.platform}` : ''}
+        title={selectedCampaign ? `${selectedCampaign.kocName} (${selectedCampaign.kocHandle})` : ''}
+        subtitle={
+          selectedCampaign
+            ? `SKU: ${selectedCampaign.skuCode} · ${selectedCampaign.productName || 'Sản phẩm DropshipOpsVN'}`
+            : ''
+        }
+        badge={
+          selectedCampaign ? (
+            <div className="row" style={{ gap: 5 }}>
+              <span className={getStatusBadgeClass(selectedCampaign.status)}>{selectedCampaign.status}</span>
+              <span className={(Number(selectedCampaign.roiPct) || 0) >= 100 ? 'badge success' : (Number(selectedCampaign.roiPct) || 0) >= 0 ? 'badge primary' : 'badge danger'}>
+                ROI {Number(selectedCampaign.roiPct || 0).toFixed(1)}%
+              </span>
+            </div>
+          ) : null
+        }
+        subHeader={
+          selectedCampaign ? (
+            <div className="drawer-tabs" role="tablist" aria-label="Phân tích KOC 360 độ">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={drawerTab === 'performance'}
+                className={`drawer-tab ${drawerTab === 'performance' ? 'active' : ''}`}
+                onClick={() => setDrawerTab('performance')}
+              >
+                <Icon name="trendingUp" size={14} />
+                Hiệu quả GMV / ROI vs Benchmark
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={drawerTab === 'tax'}
+                className={`drawer-tab ${drawerTab === 'tax' ? 'active' : ''}`}
+                onClick={() => setDrawerTab('tax')}
+              >
+                <Icon name="calculator" size={14} />
+                Thuế &amp; Dòng tiền 2026 (Đối chiếu Luật)
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={drawerTab === 'traffic'}
+                className={`drawer-tab ${drawerTab === 'traffic' ? 'active' : ''}`}
+                onClick={() => setDrawerTab('traffic')}
+              >
+                <Icon name="target" size={14} />
+                Phản biện Chất lượng Traffic (Bull vs Bear)
+              </button>
+            </div>
+          ) : null
+        }
+        footer={
+          selectedCampaign ? (
+            <>
+              <button
+                type="button"
+                className="btn ghost sm"
+                onClick={() => openEditModal(selectedCampaign)}
+              >
+                <Icon name="edit" size={14} />
+                Cập nhật GMV / Số đơn
+              </button>
+              <button type="button" className="btn gray sm" onClick={() => setSelectedCampaignId(null)}>
+                Đóng
+              </button>
+            </>
+          ) : null
+        }
+      >
+        {selectedCampaign && selectedCampaignAnalysis && (
+          <>
+            {drawerTab === 'performance' && (
+              <>
+                <div className="drawer-section">
+                  <div className="drawer-section-title">Chỉ số Thực chiến KOC vs Benchmark Ngành 2026</div>
+                  <div className="kv-grid">
+                    <div>
+                      <div className="kv-label">Tổng GMV tạo ra</div>
+                      <div className="kv-val mono tnum" style={{ fontSize: 15, color: 'var(--brand)' }}>
+                        {fmtMoney(selectedCampaignAnalysis.gmv)}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="kv-label">ROAS Thực tế vs Benchmark</div>
+                      <div className="kv-val mono tnum">
+                        {selectedCampaignAnalysis.roas.toFixed(2)}x{' '}
+                        <span className="muted" style={{ fontWeight: 500, fontSize: 11.5 }}>
+                          (Chuẩn: {selectedCampaignAnalysis.benchRoasRange})
+                        </span>
+                      </div>
+                    </div>
+                    <div>
+                      <div className="kv-label">ROI Thực tế</div>
+                      <div
+                        className="kv-val mono tnum"
+                        style={{ color: selectedCampaignAnalysis.roiPct >= 0 ? 'var(--ok)' : 'var(--err)' }}
+                      >
+                        {selectedCampaignAnalysis.roiPct >= 0 ? '+' : ''}
+                        {selectedCampaignAnalysis.roiPct.toFixed(1)}%
+                      </div>
+                    </div>
+                    <div>
+                      <div className="kv-label">Chi phí / Đơn (CPO) &amp; AOV</div>
+                      <div className="kv-val mono tnum">
+                        {fmtMoney(selectedCampaignAnalysis.costPerOrderVnd)} / đơn · AOV {fmtMoney(selectedCampaignAnalysis.avgOrderValueVnd)}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="kv-label">% Hoa hồng vs Chuẩn ngành</div>
+                      <div className="kv-val mono tnum">
+                        {selectedCampaignAnalysis.commPct}%{' '}
+                        <span className="muted" style={{ fontWeight: 500, fontSize: 11.5 }}>
+                          (Chuẩn: {selectedCampaignAnalysis.benchCommRange})
+                        </span>
+                      </div>
+                    </div>
+                    <div>
+                      <div className="kv-label">Đốt hàng mẫu (Sample Burn)</div>
+                      <div className="kv-val mono tnum">
+                        {fmtMoney(selectedCampaignAnalysis.sample)} ({selectedCampaignAnalysis.sampleBurnPct}% GMV)
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="angle-grid-2">
+                  <div className="drawer-section" style={{ margin: 0 }}>
+                    <div className="drawer-section-title">Khung tham chiếu: {selectedCampaignAnalysis.benchCategoryLabel}</div>
+                    <div style={{ fontSize: 12.2, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                      <div>• <strong>Điện tử / Gia dụng:</strong> Hoa hồng 5–10%, ROAS GMV Max 2.5–4.0.</div>
+                      <div>• <strong>Thời trang / Làm đẹp:</strong> Hoa hồng 15–30%, hoàn cao 15–35%.</div>
+                      <div style={{ marginTop: 6 }}>
+                        Số đơn phát sinh hiện tại: <strong>{selectedCampaignAnalysis.orders} đơn</strong> · Tổng chi phí KOC:{' '}
+                        <strong className="mono">{fmtMoney(selectedCampaignAnalysis.totalCostVnd)}</strong>.
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="drawer-section" style={{ margin: 0 }}>
+                    <div className="drawer-section-title">Ghi chú hợp đồng &amp; Chứng từ</div>
+                    <div style={{ fontSize: 12.3, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                      {selectedCampaign.notes || 'Chưa có ghi chú hợp đồng — nên lưu mã hợp đồng / biên bản khấu trừ thuế TNCN.'}
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {drawerTab === 'tax' && (
+              <>
+                <div className="angle-grid-2">
+                  <div className="drawer-section" style={{ margin: 0 }}>
+                    <div className="drawer-section-title">Chi phí Gross Booking &amp; Hoa hồng</div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 7, fontSize: 12.6 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <span>Phí Booking cố định</span>
+                        <strong className="mono tnum">{fmtMoney(selectedCampaignAnalysis.booking)}</strong>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <span>Hoa hồng Affiliate ({selectedCampaignAnalysis.commPct}% × GMV)</span>
+                        <strong className="mono tnum">{fmtMoney(selectedCampaignAnalysis.commVnd)}</strong>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <span className="muted">Chi phí hàng mẫu (không trả tiền mặt)</span>
+                        <span className="mono tnum">{fmtMoney(selectedCampaignAnalysis.sample)}</span>
+                      </div>
+                      <div style={{ borderTop: '1px dashed var(--border-strong)', paddingTop: 6, display: 'flex', justifyContent: 'space-between' }}>
+                        <strong>Tổng thu nhập chịu thuế KOC</strong>
+                        <strong className="mono tnum">{fmtMoney(selectedCampaignAnalysis.grossPayoutVnd)}</strong>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="drawer-section" style={{ margin: 0, background: 'var(--brand-soft)', borderColor: 'var(--brand-border)' }}>
+                    <div className="drawer-section-title" style={{ color: 'var(--brand)' }}>
+                      Khấu trừ Thuế NĐ 117 &amp; TT 111 + Thực chi Ròng
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 7, fontSize: 12.6 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <span>(-) Thuế Affiliate 7% (NĐ 117/2025: 5% GTGT + 2% TNCN)</span>
+                        <strong className="mono tnum" style={{ color: 'var(--warn)' }}>
+                          -{fmtMoney(selectedCampaignAnalysis.affTax7)}
+                        </strong>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <span>(-) Khấu trừ 10% TNCN (TT 111 khi Booking &gt;= 2tr)</span>
+                        <strong
+                          className="mono tnum"
+                          style={{ color: selectedCampaignAnalysis.requiresPit10 ? 'var(--err)' : 'var(--text-muted)' }}
+                        >
+                          {selectedCampaignAnalysis.requiresPit10
+                            ? `-${fmtMoney(selectedCampaignAnalysis.pit10)}`
+                            : '0đ (Miễn < 2tr)'}
+                        </strong>
+                      </div>
+                      <div style={{ borderTop: '1px dashed var(--brand-border)', paddingTop: 6, display: 'flex', justifyContent: 'space-between' }}>
+                        <strong>Net Payout chuyển khoản cho KOC</strong>
+                        <strong className="mono tnum" style={{ fontSize: 15, color: 'var(--brand)' }}>
+                          {fmtMoney(selectedCampaignAnalysis.netPayout)}
+                        </strong>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.8 }}>
+                        <span className="muted">Tổng thuế giữ lại kê khai &amp; nộp hộ:</span>
+                        <strong className="mono tnum">{fmtMoney(selectedCampaignAnalysis.totalTaxWithheldVnd)}</strong>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bear-card">
+                  <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--err)', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Icon name="alertTriangle" size={15} />
+                    Cảnh báo Rủi ro Nếu Trả Tiền Mặt / Chuyển Khoản Đủ Không Khấu Trừ Thuế
+                  </div>
+                  <div style={{ fontSize: 12.3, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                    • Theo <strong>NĐ 117/2025/NĐ-CP</strong>, hoa hồng Affiliate áp thuế suất <strong>7%</strong> (5% GTGT + 2% TNCN), không phải mức 1.5% của bán hàng hóa.<br />
+                    • Theo <strong>Điều 25 TT 111/2013/TT-BTC</strong>, mọi khoản chi trả booking cá nhân từ <strong>2.000.000đ/lần trở lên</strong> đều phải khấu trừ tại nguồn <strong>10% TNCN</strong> và cấp chứng từ khấu trừ thuế điện tử.<br />
+                    • Nếu chi tiền mặt/chuyển khoản đủ không giữ lại {fmtMoney(selectedCampaignAnalysis.totalTaxWithheldVnd)}: khoản chi có thể bị <strong>loại khỏi chi phí được trừ TNDN</strong>, truy thu thuế + phạt 20% khai sai + 0.03%/ngày chậm nộp.
+                  </div>
+                </div>
+              </>
+            )}
+
+            {drawerTab === 'traffic' && (
+              <>
+                <div className="angle-grid-2">
+                  <div className="bull-card">
+                    <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--ok)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <Icon name="checkCircle" size={15} />
+                      Khi nào nên Bơm Spark Ads / Gia hạn HĐ (Bull)
+                    </div>
+                    <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.3 }}>
+                      {selectedCampaignAnalysis.bullSignals.map((item, idx) => (
+                        <li key={idx}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="bear-card">
+                    <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--err)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <Icon name="alertTriangle" size={15} />
+                      Cảnh báo View ảo, Hoàn Livestream &amp; Phụ thuộc KOC (Bear)
+                    </div>
+                    <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.3 }}>
+                      {selectedCampaignAnalysis.bearSignals.map((item, idx) => (
+                        <li key={idx}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+
+                <div className="drawer-section">
+                  <div className="drawer-section-title">Cập nhật Nhanh Trạng thái Chiến dịch KOC</div>
+                  <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                    {KOC_STATUSES.filter((st) => st !== 'Tất cả').map((st) => {
+                      const isCurrent = selectedCampaign.status === st;
+                      return (
+                        <button
+                          key={st}
+                          type="button"
+                          className={`btn xs ${isCurrent ? '' : 'ghost'}`}
+                          disabled={drawerBusyId === selectedCampaign.id || isCurrent}
+                          onClick={() => handleQuickDrawerStatus(selectedCampaign, st)}
+                        >
+                          {st}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
+            )}
+          </>
+        )}
+      </DetailDrawer>
     </div>
   );
 }

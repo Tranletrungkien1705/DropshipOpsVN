@@ -7,6 +7,7 @@ using DropshipOpsVN.Data;
 using DropshipOpsVN.Interfaces;
 using DropshipOpsVN.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace DropshipOpsVN.Services;
 
@@ -28,6 +29,7 @@ public sealed class LiveMarketCrawlerService
     private readonly IHttpClientFactory _httpFactory;
     private readonly IHostEnvironment _env;
     private readonly ILogger<LiveMarketCrawlerService> _logger;
+    private readonly SourcingIntelligenceService _intelligence;
     private readonly SemaphoreSlim _scanLock = new(1, 1);
     private DateTime _lastScanUtc = DateTime.MinValue;
 
@@ -35,10 +37,21 @@ public sealed class LiveMarketCrawlerService
         IHttpClientFactory httpFactory,
         IHostEnvironment env,
         ILogger<LiveMarketCrawlerService> logger)
+        : this(httpFactory, env, logger, new SourcingIntelligenceService())
+    {
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public LiveMarketCrawlerService(
+        IHttpClientFactory httpFactory,
+        IHostEnvironment env,
+        ILogger<LiveMarketCrawlerService> logger,
+        SourcingIntelligenceService intelligence)
     {
         _httpFactory = httpFactory;
         _env = env;
         _logger = logger;
+        _intelligence = intelligence;
     }
 
     public async Task<SourcingScannerResponse> GetScannerStatusAsync(
@@ -258,6 +271,132 @@ public sealed class LiveMarketCrawlerService
         }
     }
 
+    public async Task<CompetitorProbeResponseDto> ProbeCompetitorsLiveAsync(
+        string query,
+        string? category,
+        CancellationToken ct = default)
+    {
+        var cleanQuery = (query ?? string.Empty).Trim();
+        if (cleanQuery.Length > 120) cleanQuery = cleanQuery[..120].Trim();
+
+        var nowUtc = DateTime.UtcNow;
+        var (matchedCategory, competitors, baseline, searchLinks) = _intelligence.BuildProbeBaseline(cleanQuery, category);
+
+        if (_env.IsEnvironment("Testing"))
+        {
+            return new CompetitorProbeResponseDto
+            {
+                Query = cleanQuery,
+                MatchedCategory = matchedCategory,
+                FetchedAtUtc = nowUtc,
+                IsLive = false,
+                LiveSourceSummary = "Chế độ kiểm thử (dữ liệu nền 2025–2026 + link tra cứu trực tiếp)",
+                Competitors = competitors,
+                LiveSignals = new()
+                {
+                    new()
+                    {
+                        Title = $"Tổng hợp mặt bằng giá '{cleanQuery}' trên Shopee, TikTok Shop & Lazada (2025–2026)",
+                        Source = "DropshipOpsVN Market Baseline",
+                        Url = searchLinks.FirstOrDefault()?.Url ?? "https://shopee.vn",
+                        PublishedAtUtc = nowUtc.AddHours(-1),
+                        AngleTag = "Giá bán & Đối thủ sàn"
+                    },
+                    new()
+                    {
+                        Title = $"Rà soát lỗi 1–2★, nguồn tổng kho VN và quy chuẩn pháp lý nhóm {matchedCategory}",
+                        Source = "DropshipOpsVN Ops Baseline",
+                        Url = searchLinks.Skip(1).FirstOrDefault()?.Url ?? "https://www.tiktok.com",
+                        PublishedAtUtc = nowUtc.AddHours(-2),
+                        AngleTag = "Chất lượng & Tổng kho"
+                    }
+                },
+                MarketBaseline = baseline,
+                SearchLinks = searchLinks
+            };
+        }
+
+        var priceRssUrl =
+            $"https://news.google.com/rss/search?q={Uri.EscapeDataString($"{cleanQuery} shopee OR tiktok OR lazada OR giá bán")}&hl=vi&gl=VN&ceid=VN:vi";
+        var qualityRssUrl =
+            $"https://news.google.com/rss/search?q={Uri.EscapeDataString($"{cleanQuery} thương hiệu OR đánh giá OR thị trường")}&hl=vi&gl=VN&ceid=VN:vi";
+
+        var priceTask = FetchProbeRssAngleAsync(priceRssUrl, "Giá bán & Đối thủ sàn", nowUtc, ct);
+        var qualityTask = FetchProbeRssAngleAsync(qualityRssUrl, "Chất lượng & Tổng kho", nowUtc, ct);
+        await Task.WhenAll(priceTask, qualityTask);
+
+        var combined = priceTask.Result.Signals
+            .Concat(qualityTask.Result.Signals)
+            .GroupBy(s => s.Title, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.First())
+            .OrderByDescending(s => s.PublishedAtUtc)
+            .Take(12)
+            .ToList();
+
+        var anyLiveSucceeded = priceTask.Result.Succeeded || qualityTask.Result.Succeeded;
+        var summary = combined.Count > 0
+            ? $"Đã quét Google News VN Live ({combined.Count} tín hiệu từ 2 góc độ giá & chất lượng)"
+            : (anyLiveSucceeded
+                ? "Đã kết nối Google News VN Live (chưa có tin mới khớp từ khóa, hiển thị dữ liệu nền 2025–2026)"
+                : "Không thể kết nối Google News VN RSS (hiển thị dữ liệu nền 2025–2026 & link tra cứu trực tiếp)");
+
+        return new CompetitorProbeResponseDto
+        {
+            Query = cleanQuery,
+            MatchedCategory = matchedCategory,
+            FetchedAtUtc = nowUtc,
+            IsLive = combined.Count > 0 || anyLiveSucceeded,
+            LiveSourceSummary = summary,
+            Competitors = competitors,
+            LiveSignals = combined,
+            MarketBaseline = baseline,
+            SearchLinks = searchLinks
+        };
+    }
+
+    private async Task<(List<LiveCompetitorSignalDto> Signals, bool Succeeded)> FetchProbeRssAngleAsync(
+        string rssUrl,
+        string angleTag,
+        DateTime nowUtc,
+        CancellationToken ct)
+    {
+        try
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(4500));
+
+            var client = _httpFactory.CreateClient("ExternalOps");
+            using var resp = await client.GetAsync(rssUrl, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token);
+            if (!resp.IsSuccessStatusCode)
+            {
+                return (new(), false);
+            }
+
+            var xml = await HttpReadHelper.ReadBoundedStringAsync(resp, MaxRssBytes, timeoutCts.Token);
+            var parsed = ParseProbeRssSafely(xml, angleTag, nowUtc);
+            return (parsed, true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể lấy Google News VN RSS cho góc '{AngleTag}'.", angleTag);
+            return (new(), false);
+        }
+    }
+
+    public static List<LiveCompetitorSignalDto> ParseProbeRssSafely(string xmlContent, string angleTag, DateTime nowUtc)
+    {
+        return ParseRssEntriesSafely(xmlContent, 8, nowUtc)
+            .Select(e => new LiveCompetitorSignalDto
+            {
+                Title = e.Title,
+                Source = e.Source,
+                Url = e.Url,
+                PublishedAtUtc = e.PublishedAtUtc,
+                AngleTag = angleTag
+            })
+            .ToList();
+    }
+
     public async Task<(List<MarketTrendAlert> Alerts, string Status)> FetchVietnamEcommerceNewsAsync(CancellationToken ct = default)
     {
         if (_env.IsEnvironment("Testing"))
@@ -295,6 +434,31 @@ public sealed class LiveMarketCrawlerService
 
     public static List<MarketTrendAlert> ParseRssXmlSafely(string xmlContent, DateTime nowUtc)
     {
+        return ParseRssEntriesSafely(xmlContent, 12, nowUtc)
+            .Select(e =>
+            {
+                var (cat, impact, hint) = ClassifyTrendHeadline(e.Title);
+                return new MarketTrendAlert
+                {
+                    Title = e.Title,
+                    SourceName = e.Source,
+                    ArticleUrl = e.Url,
+                    SignalCategory = cat,
+                    ImpactLevel = impact,
+                    ActionHint = hint,
+                    IsLiveFeed = true,
+                    PublishedAtUtc = e.PublishedAtUtc,
+                    FetchedAtUtc = nowUtc
+                };
+            })
+            .ToList();
+    }
+
+    private static List<(string Title, string Source, string Url, DateTime PublishedAtUtc)> ParseRssEntriesSafely(
+        string xmlContent,
+        int maxItems,
+        DateTime nowUtc)
+    {
         if (string.IsNullOrWhiteSpace(xmlContent)) return new();
 
         var settings = new XmlReaderSettings
@@ -311,8 +475,8 @@ public sealed class LiveMarketCrawlerService
         using var xr = XmlReader.Create(sr, settings);
         var doc = XDocument.Load(xr, LoadOptions.None);
 
-        var items = doc.Descendants("item").Take(12).ToList();
-        var results = new List<MarketTrendAlert>(items.Count);
+        var items = doc.Descendants("item").Take(maxItems).ToList();
+        var results = new List<(string, string, string, DateTime)>(items.Count);
 
         foreach (var item in items)
         {
@@ -333,20 +497,7 @@ public sealed class LiveMarketCrawlerService
                 ? dto.UtcDateTime
                 : nowUtc;
 
-            var (cat, impact, hint) = ClassifyTrendHeadline(rawTitle);
-
-            results.Add(new MarketTrendAlert
-            {
-                Title = Truncate(rawTitle, 300),
-                SourceName = Truncate(source, 120),
-                ArticleUrl = Truncate(link, 600),
-                SignalCategory = cat,
-                ImpactLevel = impact,
-                ActionHint = hint,
-                IsLiveFeed = true,
-                PublishedAtUtc = pubUtc,
-                FetchedAtUtc = nowUtc
-            });
+            results.Add((Truncate(rawTitle, 300), Truncate(source, 120), Truncate(link, 600), pubUtc));
         }
 
         return results;

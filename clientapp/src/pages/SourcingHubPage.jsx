@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icons';
-import DetailDrawer from '../components/DetailDrawer';
+import SkuAnalysis360Drawer from '../components/sourcing/SkuAnalysis360Drawer';
 import KpiCard from '../components/KpiCard';
 import { api, fmtDate, fmtMoney } from '../api/client';
 import { safeHttpUrl } from '../utils/safety';
@@ -257,6 +257,13 @@ export default function SourcingHubPage({
   const [scannerWarmupAttempt, setScannerWarmupAttempt] = useState(0);
   const [runningScan, setRunningScan] = useState(false);
   const [cooldownSecondsLeft, setCooldownSecondsLeft] = useState(0);
+
+  // Live Competitor Probe inside Market Scanner
+  const [probeQuery, setProbeQuery] = useState('Đèn kẹp màn hình chống chói');
+  const [probeCategory, setProbeCategory] = useState('Tất cả');
+  const [probeLoading, setProbeLoading] = useState(false);
+  const [probeResult, setProbeResult] = useState(null);
+  const [probeError, setProbeError] = useState('');
 
   // Drawer & Modals
   const [selectedOffer, setSelectedOffer] = useState(null);
@@ -845,6 +852,31 @@ export default function SourcingHubPage({
     }
   }
 
+  async function handleRunScannerProbe(e) {
+    if (e) e.preventDefault();
+    const qTrim = String(probeQuery || '').trim();
+    if (!qTrim) {
+      notifyRef.current?.('Vui lòng nhập từ khóa sản phẩm để quét đối thủ & giá sàn Live.', 'err');
+      return;
+    }
+    setProbeLoading(true);
+    setProbeError('');
+    try {
+      const res = await api.probeCompetitors({
+        q: qTrim,
+        category: probeCategory && probeCategory !== 'Tất cả' ? probeCategory : ''
+      });
+      setProbeResult(res);
+      notifyRef.current?.(`Đã quét đối thủ & giá sàn Live cho "${qTrim}".`, 'ok');
+    } catch (err) {
+      const msg = err?.message || 'Không thể tra cứu đối thủ Live lúc này.';
+      setProbeError(msg);
+      notifyRef.current?.(msg, 'err');
+    } finally {
+      setProbeLoading(false);
+    }
+  }
+
   async function handleCopyText(text, label) {
     if (!text) return;
     try {
@@ -995,6 +1027,7 @@ export default function SourcingHubPage({
           <span className="econ-bar-label">Kênh bán &amp; Chi phí Ads</span>
           <select value={channel} onChange={(e) => setChannel(e.target.value)} aria-label="Kênh bán">
             <option value="tiktok_affiliate">TikTok Shop / Affiliate (14% sàn + 8% Ads)</option>
+            <option value="shopee_search">Shopee VN (Phí 2026 + PiShip)</option>
             <option value="ads_landing">Ads Landing Page (2% cổng TT + 26% Ads)</option>
           </select>
         </div>
@@ -1434,6 +1467,259 @@ export default function SourcingHubPage({
               iconName="zap"
               tone="warn"
             />
+          </div>
+
+          {/* Tra cứu Đối thủ & Giá sàn Live (Đa nguồn) */}
+          <div
+            className="drawer-section"
+            style={{ background: '#ffffff', marginBottom: 20, padding: '16px 18px' }}
+            aria-label="Tra cứu Đối thủ và Giá sàn Live Đa nguồn"
+          >
+            <div className="row" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
+              <div>
+                <strong style={{ fontSize: 14.5, color: 'var(--text)', display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                  <Icon name="search" size={16} />
+                  <span>Tra cứu Đối thủ &amp; Giá sàn Live (Đa nguồn)</span>
+                </strong>
+                <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
+                  Nhập bất kỳ từ khóa sản phẩm nào để quét tín hiệu RSS Live, đối chiếu đối thủ tại VN, biểu phí sàn 2026 và mở 8 sàn TMĐT.
+                </div>
+              </div>
+              <span className="badge primary">8 Nền tảng + Live RSS</span>
+            </div>
+
+            <form onSubmit={handleRunScannerProbe} className="filter-bar" style={{ marginBottom: 12 }}>
+              <div className="f-item" style={{ flex: 2.2, minWidth: 220 }}>
+                <label htmlFor="probe-q">Từ khóa sản phẩm cần tra cứu</label>
+                <input
+                  id="probe-q"
+                  type="text"
+                  placeholder="VD: Đèn kẹp màn hình, Bút gel xóa được, Giá đỡ laptop nhôm..."
+                  value={probeQuery}
+                  onChange={(e) => setProbeQuery(e.target.value)}
+                />
+              </div>
+              <div className="f-item" style={{ flex: 1.2, minWidth: 180 }}>
+                <label htmlFor="probe-cat">Ngành hàng (tùy chọn)</label>
+                <select id="probe-cat" value={probeCategory} onChange={(e) => setProbeCategory(e.target.value)}>
+                  {CATEGORIES.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <button type="submit" className="btn sm" disabled={probeLoading}>
+                  <Icon name={probeLoading ? 'refresh' : 'globe'} size={14} />
+                  <span>{probeLoading ? 'Đang quét...' : 'Quét đa nguồn Live'}</span>
+                </button>
+              </div>
+            </form>
+
+            {probeError && (
+              <div className="login-error-alert" style={{ marginBottom: 12 }}>
+                <Icon name="alertTriangle" size={14} />
+                <span>{probeError}</span>
+              </div>
+            )}
+
+            {/* 8 Direct Platform Search Buttons */}
+            {(() => {
+              const qEncoded = encodeURIComponent(String(probeQuery || '').trim() || 'gia dụng thông minh');
+              const links =
+                Array.isArray(probeResult?.searchLinks) && probeResult.searchLinks.length > 0
+                  ? probeResult.searchLinks
+                  : Array.isArray(probeResult?.liveSearchLinks) && probeResult.liveSearchLinks.length > 0
+                  ? probeResult.liveSearchLinks
+                  : [
+                      { label: 'Shopee VN', url: `https://shopee.vn/search?keyword=${qEncoded}` },
+                      { label: 'TikTok Shop', url: `https://www.tiktok.com/search?q=${qEncoded}` },
+                      { label: 'Lazada VN', url: `https://www.lazada.vn/catalog/?q=${qEncoded}` },
+                      { label: 'Tiki', url: `https://tiki.vn/search?q=${qEncoded}` },
+                      { label: 'Google Shopping', url: `https://www.google.com/search?tbm=shop&q=${qEncoded}` },
+                      { label: '1688 (Xưởng CN)', url: `https://s.1688.com/selloffer/offer_search.htm?keywords=${qEncoded}` },
+                      { label: 'Taobao', url: `https://s.taobao.com/search?q=${qEncoded}` },
+                      { label: 'Metric / Kalodata', url: `https://metric.vn/search?q=${qEncoded}` }
+                    ];
+              return (
+                <div className="row" style={{ gap: 7, flexWrap: 'wrap', marginBottom: probeResult ? 14 : 0 }}>
+                  <span className="muted" style={{ fontSize: 11.5, fontWeight: 600 }}>Mở tìm kiếm trực tiếp:</span>
+                  {links.map((lnk, idx) => {
+                    const href = safeHttpUrl(lnk.url);
+                    if (!href) return null;
+                    return (
+                      <a key={idx} href={href} target="_blank" rel="noopener noreferrer" className="btn ghost xs">
+                        <Icon name="externalLink" size={12} />
+                        <span>{lnk.label || lnk.platform}</span>
+                      </a>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+
+            {probeResult && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                {/* Live RSS Signals */}
+                <div>
+                  <strong style={{ fontSize: 13, display: 'block', marginBottom: 8 }}>
+                    Tín hiệu Tin tức &amp; Thị trường Live ({(probeResult.liveSignals || []).length})
+                    {probeResult.liveSourceSummary && (
+                      <span className="muted" style={{ fontWeight: 400, marginLeft: 8, fontSize: 12 }}>
+                        · {probeResult.liveSourceSummary}
+                      </span>
+                    )}
+                  </strong>
+                  {Array.isArray(probeResult.liveSignals) && probeResult.liveSignals.length > 0 ? (
+                    <div className="angle-grid-2">
+                      {probeResult.liveSignals.map((sig, idx) => {
+                        const sigUrl = safeHttpUrl(sig.articleUrl || sig.url || sig.link);
+                        return (
+                          <div
+                            key={idx}
+                            style={{
+                              border: '1px solid var(--border)',
+                              borderRadius: 9,
+                              padding: '10px 12px',
+                              background: 'var(--surface-subtle)',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              justifyContent: 'space-between',
+                              gap: 6
+                            }}
+                          >
+                            <div>
+                              <div className="row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
+                                <span className="badge primary" style={{ fontSize: 10 }}>
+                                  {sig.sourceName || sig.source || 'Google News VN'}
+                                </span>
+                                <span className="muted mono" style={{ fontSize: 10 }}>
+                                  {fmtDate(sig.publishedAtUtc || sig.publishedAt)}
+                                </span>
+                              </div>
+                              <div style={{ fontWeight: 700, fontSize: 12.5, lineHeight: 1.4 }}>{sig.title}</div>
+                            </div>
+                            {sigUrl && (
+                              <div>
+                                <a href={sigUrl} target="_blank" rel="noopener noreferrer" className="btn ghost xs">
+                                  <Icon name="externalLink" size={11} />
+                                  <span>Đọc bài gốc</span>
+                                </a>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="muted" style={{ fontSize: 12 }}>
+                      Không có bài viết RSS trùng khớp từ khóa — tham khảo bảng đối thủ &amp; biểu phí 2026 bên dưới.
+                    </div>
+                  )}
+                </div>
+
+                {/* VN Competitors + 2026 Platform Fee Table */}
+                <div className="angle-grid-2">
+                  <div>
+                    <strong style={{ fontSize: 13, display: 'block', marginBottom: 8 }}>
+                      Đối thủ &amp; Mặt bằng giá tham chiếu tại VN
+                    </strong>
+                    <div className="comp-table-wrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Đối thủ / Phân khúc</th>
+                            <th>Kênh</th>
+                            <th>Khoảng giá</th>
+                            <th>Khe hở cạnh tranh</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(Array.isArray(probeResult.competitors) && probeResult.competitors.length > 0
+                            ? probeResult.competitors
+                            : [
+                                {
+                                  competitorName: 'Shop Mall / Gian hàng chính hãng',
+                                  channel: 'Shopee Mall',
+                                  priceRangeLabel: '220.000đ – 490.000đ',
+                                  weaknessToExploit: 'Giá thấp hơn 12-18% nhờ đi thẳng xưởng 1688, kèm combo quà tặng.'
+                                },
+                                {
+                                  competitorName: 'Shop Viral KOC TikTok',
+                                  channel: 'TikTok Shop',
+                                  priceRangeLabel: '149.000đ – 299.000đ',
+                                  weaknessToExploit: 'Tối ưu HDSD tiếng Việt + tem QR bảo hành MiniStamp giảm hoàn.'
+                                }
+                              ]
+                          ).map((comp, idx) => (
+                            <tr key={idx}>
+                              <td style={{ fontWeight: 700 }}>{comp.competitorName || comp.name}</td>
+                              <td><span className="badge secondary">{comp.channel || comp.platform}</span></td>
+                              <td className="mono tnum" style={{ whiteSpace: 'nowrap', fontWeight: 700 }}>
+                                {comp.priceRangeLabel || comp.priceRange || comp.priceRangeVnd || '—'}
+                              </td>
+                              <td style={{ color: 'var(--brand-hover)', fontWeight: 600 }}>
+                                {comp.weaknessToExploit || comp.ourAngle || comp.gapToAttack || comp.counterMove || '—'}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  <div>
+                    <strong style={{ fontSize: 13, display: 'block', marginBottom: 8 }}>
+                      Bảng Biểu phí Sàn TMĐT Việt Nam 2026
+                    </strong>
+                    <div className="comp-table-wrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Sàn TMĐT</th>
+                            <th>Phí cố định &amp; DV</th>
+                            <th>Phí hạ tầng</th>
+                            <th>Lưu ý 2026</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(Array.isArray(probeResult.platformFees2026) && probeResult.platformFees2026.length > 0
+                            ? probeResult.platformFees2026
+                            : [
+                                {
+                                  platform: 'Shopee VN',
+                                  commissionNote: probeResult.marketBaseline?.shopeeFee2026 || '12% – 15% (Freeship/Voucher Xtra)',
+                                  infraFee: '3.000đ/đơn',
+                                  note: 'PiShip & phạt đơn <60k'
+                                },
+                                {
+                                  platform: 'TikTok Shop VN',
+                                  commissionNote: probeResult.marketBaseline?.tikTokFee2026 || probeResult.marketBaseline?.tiktokFee2026 || '12.5% – 15% + 6% giao dịch',
+                                  infraFee: '3.000đ/đơn',
+                                  note: 'Khấu trừ thuế 1.5% NĐ 117'
+                                },
+                                {
+                                  platform: 'Lazada VN',
+                                  commissionNote: probeResult.marketBaseline?.lazadaFee2026 || '11% – 14%',
+                                  infraFee: 'Theo gói Max',
+                                  note: 'Ưu thế hàng cồng kềnh'
+                                },
+                                { platform: 'Tiki', commissionNote: '10% – 13% (FBT)', infraFee: 'Phí lưu kho', note: 'Tỷ lệ hoàn COD thấp nhất' }
+                              ]
+                          ).map((pf, idx) => (
+                            <tr key={idx}>
+                              <td style={{ fontWeight: 700 }}>{pf.platform || pf.platformName}</td>
+                              <td className="mono">{pf.commissionNote || pf.feeRate || pf.fee}</td>
+                              <td className="mono" style={{ whiteSpace: 'nowrap' }}>{pf.infraFee || '3.000đ/đơn'}</td>
+                              <td className="muted">{pf.note || '—'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* LIVE Vietnam E-Commerce & Logistics Trend Feed */}
@@ -2168,9 +2454,6 @@ export default function SourcingHubPage({
     );
   }
 
-  const safeSourceLink = safeHttpUrl(selectedOffer?.sourceUrl);
-  const safeTikTokLink = safeHttpUrl(selectedOffer?.tikTokBenchmarkUrl);
-
   const bulkImported = bulkResult?.importedCount ?? bulkResult?.ImportedCount ?? 0;
   const bulkUpdated = bulkResult?.updatedCount ?? bulkResult?.UpdatedCount ?? 0;
   const bulkSkipped = bulkResult?.skippedCount ?? bulkResult?.SkippedCount ?? 0;
@@ -2239,280 +2522,21 @@ export default function SourcingHubPage({
         ? renderValidation14dView()
         : renderSuppliersView()}
 
-      <DetailDrawer
-        open={Boolean(selectedOffer)}
+      <SkuAnalysis360Drawer
+        offer={selectedOffer}
         onClose={() => setSelectedOffer(null)}
-        eyebrow={selectedOffer?.skuCode}
-        title={selectedOffer?.productName}
-        subtitle={selectedOffer ? `${selectedOffer.category} · ${selectedOffer.subNiche}` : ''}
-        badge={
-          selectedOffer ? (
-            <span className={`badge ${getVerdictBadgeClass(selectedOffer.verdict)}`}>{selectedOffer.verdict}</span>
-          ) : null
-        }
-        footer={
-          selectedOffer ? (
-            <>
-              <button
-                type="button"
-                className="btn danger-ghost sm"
-                disabled={deletingId === selectedOffer.id}
-                onClick={() => handleDeleteOffer(selectedOffer)}
-              >
-                <Icon name="trash" size={14} />
-                <span>{deletingId === selectedOffer.id ? 'Đang xóa...' : 'Xóa'}</span>
-              </button>
-              <button type="button" className="btn ghost sm" onClick={() => openEditModal(selectedOffer)}>
-                <Icon name="edit" size={14} />
-                <span>Sửa</span>
-              </button>
-              <button type="button" className="btn sm" onClick={() => openVideoForSku(selectedOffer.skuCode)}>
-                <Icon name="play" size={14} />
-                <span>Tạo Kịch bản Video</span>
-              </button>
-            </>
-          ) : null
-        }
-      >
-        {selectedOffer && (
-          <>
-            <div className="drawer-section">
-              <div className="drawer-section-title">Phân tích Unit Economics (TQ -&gt; VN)</div>
-              <div className="kv-grid">
-                <div>
-                  <div className="kv-label">Landed Cost Lẻ (&lt;50kg)</div>
-                  <div className="kv-val mono">{fmtMoney(selectedOffer.landedCostRetailVnd)}</div>
-                </div>
-                <div>
-                  <div className="kv-label">Landed Cost Lô (&gt;500kg)</div>
-                  <div className="kv-val mono" style={{ color: 'var(--brand)' }}>{fmtMoney(selectedOffer.landedCostBulkVnd)}</div>
-                </div>
-                <div>
-                  <div className="kv-label">Giá vốn đang áp dụng</div>
-                  <div className="kv-val mono">{fmtMoney(selectedOffer.activeLandedCostVnd)}</div>
-                </div>
-                <div>
-                  <div className="kv-label">Giá TikTok VN / Mục tiêu</div>
-                  <div className="kv-val mono">
-                    {fmtMoney(selectedOffer.marketPriceTikTokVn)} / {fmtMoney(selectedOffer.targetSalePriceVnd)}
-                  </div>
-                </div>
-                <div>
-                  <div className="kv-label">Hệ số giá / Biên gộp</div>
-                  <div className="kv-val mono">
-                    {Number(selectedOffer.priceMultiple).toFixed(2)}x · {Number(selectedOffer.grossMarginPct).toFixed(1)}%
-                  </div>
-                </div>
-                <div>
-                  <div className="kv-label">Lãi ròng sau hoàn {getSafeReturnRatePct(returnRatePct)}%</div>
-                  <div className="kv-val mono" style={{ color: selectedOffer.netProfitVnd > 0 ? 'var(--ok)' : 'var(--err)' }}>
-                    {selectedOffer.netProfitVnd > 0 ? '+' : ''}{fmtMoney(selectedOffer.netProfitVnd)} ({Number(selectedOffer.netMarginPct).toFixed(1)}%)
-                  </div>
-                </div>
-                <div>
-                  <div className="kv-label">Tổn thất hoàn COD / đơn</div>
-                  <div className="kv-val mono">{fmtMoney(selectedOffer.returnLossPerOrderVnd)}</div>
-                </div>
-                <div>
-                  <div className="kv-label">Cân nặng / MOQ</div>
-                  <div className="kv-val mono">{selectedOffer.weightKg} kg · MOQ {selectedOffer.moq}</div>
-                </div>
-              </div>
-              <div style={{ marginTop: 8, fontSize: 12, color: 'var(--text-secondary)' }}>
-                <strong>Nhận định:</strong> {selectedOffer.verdictReason}
-              </div>
-            </div>
-
-            <div className="drawer-section">
-              <div className="drawer-section-title">Thông tin Nhà cung cấp &amp; Huy hiệu</div>
-              <div className="kv-grid">
-                <div>
-                  <div className="kv-label">Tên xưởng / Shop</div>
-                  <div className="kv-val">{selectedOffer.supplierName}</div>
-                </div>
-                <div>
-                  <div className="kv-label">Khu vực / Cụm xưởng</div>
-                  <div className="kv-val">{selectedOffer.supplierRegion}</div>
-                </div>
-                <div>
-                  <div className="kv-label">Nền tảng &amp; Huy hiệu</div>
-                  <div className="kv-val">{selectedOffer.sourcePlatform} · {selectedOffer.badgeTier}</div>
-                </div>
-                <div>
-                  <div className="kv-label">Uy tín / Thâm niên / Quay lại</div>
-                  <div className="kv-val mono">
-                    {Number(selectedOffer.trustScore).toFixed(1)} sao · {selectedOffer.yearsInBusiness} năm · {selectedOffer.repeatBuyerRatePct}%
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="drawer-section">
-              <div className="drawer-section-title">Từ khóa 1688 &amp; Liên kết Đối chiếu</div>
-              <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
-                <code className="code-box" style={{ flex: 1 }}>{selectedOffer.searchKeywordCn || 'Chưa có từ khóa'}</code>
-                <button
-                  type="button"
-                  className="btn ghost xs"
-                  onClick={() => handleCopyText(selectedOffer.searchKeywordCn, 'từ khóa 1688')}
-                >
-                  <Icon name="copy" size={13} />
-                  <span>Copy</span>
-                </button>
-              </div>
-              <div className="row">
-                {safeSourceLink && (
-                  <a className="btn ghost xs" href={safeSourceLink} target="_blank" rel="noopener noreferrer">
-                    <Icon name="externalLink" size={13} />
-                    <span>Mở tìm nguồn 1688</span>
-                  </a>
-                )}
-                {safeTikTokLink && (
-                  <a className="btn ghost xs" href={safeTikTokLink} target="_blank" rel="noopener noreferrer">
-                    <Icon name="externalLink" size={13} />
-                    <span>Đối chiếu TikTok VN</span>
-                  </a>
-                )}
-              </div>
-            </div>
-
-            <div className="drawer-section">
-              <div className="drawer-section-title">Điểm mạnh &amp; Điểm yếu Sản phẩm</div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <div style={{ background: 'var(--ok-bg)', border: '1px solid var(--ok-border)', borderRadius: 8, padding: 10, minWidth: 0 }}>
-                  <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--ok)', marginBottom: 6 }}>Điểm mạnh</div>
-                  <ul style={{ margin: 0, paddingLeft: 16, fontSize: 12, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    {(selectedOffer.strengths || []).map((s, idx) => <li key={idx}>{s}</li>)}
-                  </ul>
-                </div>
-                <div style={{ background: 'var(--warn-bg)', border: '1px solid var(--warn-border)', borderRadius: 8, padding: 10, minWidth: 0 }}>
-                  <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--warn)', marginBottom: 6 }}>Điểm yếu &amp; Rủi ro</div>
-                  <ul style={{ margin: 0, paddingLeft: 16, fontSize: 12, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    {(selectedOffer.weaknesses || []).map((w, idx) => <li key={idx}>{w}</li>)}
-                  </ul>
-                </div>
-              </div>
-              {Array.isArray(selectedOffer.bestPlatforms) && selectedOffer.bestPlatforms.length > 0 && (
-                <div className="row" style={{ gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
-                  <span className="muted" style={{ fontSize: 11.5 }}>Kênh tối ưu:</span>
-                  {selectedOffer.bestPlatforms.map((bp) => (
-                    <span key={bp} className="badge primary" style={{ fontSize: 10.5 }}>{bp}</span>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {Array.isArray(selectedOffer.platformBenchmarks) && selectedOffer.platformBenchmarks.length > 0 && (
-              <div className="drawer-section">
-                <div className="drawer-section-title">Đối chiếu Độ uy tín &amp; Giá 5 Nền tảng TMĐT</div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-                  {selectedOffer.platformBenchmarks.map((pb, idx) => (
-                    <div
-                      key={idx}
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'flex-start',
-                        gap: 10,
-                        padding: '8px 10px',
-                        borderRadius: 8,
-                        border: '1px solid var(--border)',
-                        background: 'var(--surface-subtle)',
-                        minWidth: 0
-                      }}
-                    >
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        <div style={{ fontWeight: 700, fontSize: 12, lineHeight: 1.3 }}>{pb.platformName}</div>
-                        <div className="muted" style={{ fontSize: 10.8, lineHeight: 1.3, marginTop: 1 }}>{pb.roleLabel}</div>
-                        <span className="badge info" style={{ fontSize: 10, padding: '1.5px 6px', marginTop: 4, display: 'inline-block' }}>
-                          {pb.trustLevel}
-                        </span>
-                      </div>
-                      <div className="right" style={{ flexShrink: 0 }}>
-                        <div className="mono" style={{ fontWeight: 800, fontSize: 12.2, color: 'var(--text)' }}>
-                          {fmtMoney(pb.estimatedPriceVnd)}
-                        </div>
-                        <div className="muted" style={{ fontSize: 10.6, marginTop: 2 }}>{pb.leadTimeLabel}</div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div className="drawer-section">
-              <div className="drawer-section-title">Thao tác nhanh trên Hệ sinh thái</div>
-              <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className="btn xs"
-                  onClick={() => openVideoForSku(selectedOffer.skuCode)}
-                >
-                  <Icon name="play" size={13} />
-                  <span>Tạo Kịch bản Video 9:16</span>
-                </button>
-                <button
-                  type="button"
-                  className="btn ghost xs"
-                  onClick={() => {
-                    setSelectedOffer(null);
-                    navigateModule('workflows', 'builder');
-                  }}
-                >
-                  <Icon name="gitBranch" size={13} />
-                  <span>Mở Workflow Studio</span>
-                </button>
-                <button
-                  type="button"
-                  className="btn ghost xs"
-                  onClick={() => {
-                    setSelectedOffer(null);
-                    navigateModule('workflows', 'validation-14d');
-                  }}
-                >
-                  <Icon name="listChecks" size={13} />
-                  <span>Checklist Test 14 Ngày</span>
-                </button>
-                <button
-                  type="button"
-                  className="btn ghost xs"
-                  onClick={() => {
-                    setSelectedOffer(null);
-                    navigateModule('finance-law', 'tax-pnl');
-                  }}
-                >
-                  <Icon name="calculator" size={13} />
-                  <span>P&amp;L &amp; Thuế 2026</span>
-                </button>
-                <button
-                  type="button"
-                  className="btn ghost xs"
-                  onClick={() => {
-                    setSelectedOffer(null);
-                    navigateModule('finance-law', 'playbooks');
-                  }}
-                >
-                  <Icon name="shieldCheck" size={13} />
-                  <span>Luật &amp; 35 App</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="drawer-section">
-              <div className="drawer-section-title">Chiến lược Cost-Down &amp; Combo B2B</div>
-              <div style={{ fontSize: 12.5, marginBottom: 8 }}>
-                <strong>Hạ giá vốn:</strong> {selectedOffer.costDownStrategy || '—'}
-              </div>
-              <div style={{ fontSize: 12.5, marginBottom: 8 }}>
-                <strong>Ý tưởng Combo / B2B:</strong> {selectedOffer.comboIdea || '—'}
-              </div>
-              <div className="muted" style={{ fontSize: 12 }}>
-                <strong>Ghi chú thị trường:</strong> {selectedOffer.notes || '—'} · Cập nhật: {fmtDate(selectedOffer.updatedAt)}
-              </div>
-            </div>
-          </>
-        )}
-      </DetailDrawer>
+        cnyRate={cnyRate}
+        mode={mode}
+        channel={channel}
+        returnRatePct={returnRatePct}
+        deletingId={deletingId}
+        onEdit={(item) => openEditModal(item)}
+        onDelete={(item) => handleDeleteOffer(item)}
+        onOpenVideo={(sku) => openVideoForSku(sku)}
+        onNavigateModule={(tabId, targetSub) => navigateModule(tabId, targetSub)}
+        onCopyText={handleCopyText}
+        notify={notifyRef.current}
+      />
 
       {modalOpen && (
         <div className="modal-bg" onClick={() => setModalOpen(false)}>

@@ -879,4 +879,188 @@ public class DropshipOpsTests
             Assert.DoesNotContain("[Authorize", content, StringComparison.OrdinalIgnoreCase);
         }
     }
+
+    [Fact]
+    public async Task Sourcing_OffTrapPen_FixesDomesticShipAndBenchmarks_AndComboFlipsPositive()
+    {
+        var testDbPath = Path.Combine(Path.GetTempPath(), $"dropship_pen_{Guid.NewGuid():N}.db");
+        try
+        {
+            await using var factory = CreateTestFactory(testDbPath);
+            using var client = factory.CreateClient();
+
+            var resp = await client.GetAsync("/api/v1/sourcing/suppliers?q=OFF-TRAP-PEN&cnyRate=3550&mode=retail&channel=tiktok_affiliate&returnRatePct=15");
+            Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+
+            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+            var itemsJson = doc.RootElement.GetProperty("items").GetRawText();
+            var items = JsonSerializer.Deserialize<List<SupplierOfferEvaluatedDto>>(itemsJson, new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true
+            });
+            Assert.NotNull(items);
+            var pen = Assert.Single(items!, x => x.SkuCode == "OFF-TRAP-PEN");
+
+            Assert.Equal(50, pen.SampleOrderQtyUsed);
+            Assert.True(pen.LandedCostRetailVnd < 6000m, $"Expected retail landed < 6000, got {pen.LandedCostRetailVnd}");
+            Assert.True(pen.LandedCostBulkVnd < 4000m, $"Expected bulk landed < 4000, got {pen.LandedCostBulkVnd}");
+            Assert.Equal(20m, pen.PlatformFeePctApplied);
+            Assert.Equal(3000m, pen.FixedOrderFeeVnd);
+            Assert.Equal("LOẠI", pen.Verdict);
+            Assert.True(pen.NetProfitVnd < 0m && pen.NetProfitVnd > -10000m, $"Expected realistic loss, got {pen.NetProfitVnd}");
+
+            var vnWholesale = pen.PlatformBenchmarks.FirstOrDefault(b => b.PlatformName.Contains("Tổng kho VN", StringComparison.OrdinalIgnoreCase));
+            var taobao = pen.PlatformBenchmarks.FirstOrDefault(b => b.PlatformName.Contains("Taobao", StringComparison.OrdinalIgnoreCase));
+            Assert.NotNull(vnWholesale);
+            Assert.NotNull(taobao);
+            Assert.True(vnWholesale!.EstimatedPriceVnd < 5000m, $"Expected Tổng kho VN < 5000, got {vnWholesale.EstimatedPriceVnd}");
+            Assert.True(taobao!.EstimatedPriceVnd < 8000m, $"Expected Taobao < 8000, got {taobao.EstimatedPriceVnd}");
+            Assert.Contains(pen.PlatformBenchmarks, b => b.PlatformName.Contains("Lazada", StringComparison.OrdinalIgnoreCase));
+
+            Assert.False(string.IsNullOrWhiteSpace(pen.MultiAngle.PackSizeWarning));
+            Assert.True(pen.MultiAngle.Competitors.Count >= 3);
+            Assert.Equal(4, pen.MultiAngle.Scenarios.Count);
+            Assert.True(pen.MultiAngle.BullCase.Count >= 3);
+            Assert.True(pen.MultiAngle.BearCase.Count >= 3);
+            Assert.True(pen.MultiAngle.BuyerPainPoints.Count >= 3);
+            Assert.True(pen.MultiAngle.LiveSearchLinks.Count >= 6);
+            Assert.False(string.IsNullOrWhiteSpace(pen.MultiAngle.GoCriteria));
+            Assert.False(string.IsNullOrWhiteSpace(pen.MultiAngle.StopLossCriteria));
+            Assert.False(string.IsNullOrWhiteSpace(pen.MultiAngle.ComplianceOps.ShopeeFee2026));
+
+            var retailScenario = pen.MultiAngle.Scenarios.First(s => s.ScenarioCode == "SC-RETAIL");
+            var comboScenario = pen.MultiAngle.Scenarios.First(s => s.ScenarioCode == "SC-COMBO");
+            Assert.True(retailScenario.NetProfitPerOrderVnd < 0m);
+            Assert.Equal(24, comboScenario.PackSize);
+            Assert.True(comboScenario.NetProfitPerOrderVnd > 0m, $"Expected SC-COMBO positive profit, got {comboScenario.NetProfitPerOrderVnd}");
+            Assert.True(comboScenario.NetMarginPct > 0m);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(testDbPath)) File.Delete(testDbPath);
+        }
+    }
+
+    [Fact]
+    public async Task Sourcing_ShopeeSearchChannel_AppliesRealCategoryFees_AutoLowerThanBeauty()
+    {
+        var testDbPath = Path.Combine(Path.GetTempPath(), $"dropship_shopee_{Guid.NewGuid():N}.db");
+        try
+        {
+            await using var factory = CreateTestFactory(testDbPath);
+            using var client = factory.CreateClient();
+
+            var autoResp = await client.GetAsync("/api/v1/sourcing/suppliers?category=" + Uri.EscapeDataString("Phụ kiện Ô tô & Du lịch") + "&channel=shopee_search");
+            Assert.Equal(HttpStatusCode.OK, autoResp.StatusCode);
+            using var autoDoc = JsonDocument.Parse(await autoResp.Content.ReadAsStringAsync());
+            Assert.Equal("shopee_search", autoDoc.RootElement.GetProperty("options").GetProperty("channel").GetString());
+            var autoItems = JsonSerializer.Deserialize<List<SupplierOfferEvaluatedDto>>(
+                autoDoc.RootElement.GetProperty("items").GetRawText(),
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+            Assert.NotEmpty(autoItems);
+            Assert.All(autoItems, item =>
+            {
+                Assert.Equal(9.5m, item.PlatformFeePctApplied);
+                Assert.Equal(3000m, item.FixedOrderFeeVnd);
+            });
+
+            var beautyResp = await client.GetAsync("/api/v1/sourcing/suppliers?category=" + Uri.EscapeDataString("Chăm sóc cá nhân") + "&channel=shopee_search");
+            Assert.Equal(HttpStatusCode.OK, beautyResp.StatusCode);
+            using var beautyDoc = JsonDocument.Parse(await beautyResp.Content.ReadAsStringAsync());
+            var beautyItems = JsonSerializer.Deserialize<List<SupplierOfferEvaluatedDto>>(
+                beautyDoc.RootElement.GetProperty("items").GetRawText(),
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+            Assert.NotEmpty(beautyItems);
+            Assert.All(beautyItems, item =>
+            {
+                Assert.Equal(21.5m, item.PlatformFeePctApplied);
+                Assert.Equal(3000m, item.FixedOrderFeeVnd);
+            });
+
+            Assert.True(autoItems[0].PlatformFeePctApplied < beautyItems[0].PlatformFeePctApplied);
+
+            var sumResp = await client.GetAsync("/api/v1/sourcing/summary?channel=shopee_search");
+            Assert.Equal(HttpStatusCode.OK, sumResp.StatusCode);
+            using var sumDoc = JsonDocument.Parse(await sumResp.Content.ReadAsStringAsync());
+            Assert.Equal("shopee_search", sumDoc.RootElement.GetProperty("options").GetProperty("channel").GetString());
+
+            var simResp = await client.PostAsJsonAsync("/api/v1/sourcing/workflows/simulate", new WorkflowSimulateRequest
+            {
+                WorkflowCode = "WF-SRC-02",
+                SkuCode = "OFF-LIGHTBAR-PRO",
+                MonthlyOrders = 200,
+                Channel = "shopee_search"
+            });
+            Assert.Equal(HttpStatusCode.OK, simResp.StatusCode);
+            var simDto = await simResp.Content.ReadFromJsonAsync<WorkflowSimulateResponse>();
+            Assert.NotNull(simDto);
+            Assert.Equal("shopee_search", simDto!.OptionsUsed.Channel);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(testDbPath)) File.Delete(testDbPath);
+        }
+    }
+
+    [Fact]
+    public async Task CompetitorProbe_ReturnsBaselineAndLiveRssSignalsSafely()
+    {
+        var testDbPath = Path.Combine(Path.GetTempPath(), $"dropship_probe_{Guid.NewGuid():N}.db");
+        try
+        {
+            await using var factory = CreateTestFactory(testDbPath);
+            using var client = factory.CreateClient();
+
+            var badResp = await client.GetAsync("/api/v1/sourcing/competitor-probe?q=");
+            Assert.Equal(HttpStatusCode.BadRequest, badResp.StatusCode);
+
+            var okResp = await client.GetAsync("/api/v1/sourcing/competitor-probe?q=" + Uri.EscapeDataString("bình giữ nhiệt inox 304"));
+            Assert.Equal(HttpStatusCode.OK, okResp.StatusCode);
+            var probeDto = await okResp.Content.ReadFromJsonAsync<CompetitorProbeResponseDto>();
+            Assert.NotNull(probeDto);
+            Assert.Equal("Gia dụng thông minh", probeDto!.MatchedCategory);
+            Assert.True(probeDto.Competitors.Count >= 3);
+            Assert.True(probeDto.SearchLinks.Count >= 6);
+            Assert.NotEmpty(probeDto.LiveSignals);
+            Assert.False(string.IsNullOrWhiteSpace(probeDto.MarketBaseline.ShopeeFee2026));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(testDbPath)) File.Delete(testDbPath);
+        }
+
+        // Also verify live RSS merge in Production environment using mocked HttpClientFactory
+        var rssXml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0">
+          <channel>
+            <item>
+              <title>Sạc GaN 65W Baseus và Ugreen cạnh tranh giá trên Shopee Mall 2026</title>
+              <link>https://vnexpress.net/sac-gan-65w-2026.html</link>
+              <pubDate>Mon, 07 Dec 2026 09:00:00 GMT</pubDate>
+              <source url="https://vnexpress.net">VnExpress</source>
+            </item>
+          </channel>
+        </rss>
+        """;
+
+        var httpFactory = new StubHttpClientFactory(new StubHttpMessageHandler(_ =>
+            new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(rssXml, Encoding.UTF8, "application/rss+xml")
+            }));
+
+        var prodEnv = new FakeProdEnvironment();
+        var crawler = new LiveMarketCrawlerService(httpFactory, prodEnv, NullLogger<LiveMarketCrawlerService>.Instance);
+        var liveProbe = await crawler.ProbeCompetitorsLiveAsync("củ sạc GaN 65W", null);
+
+        Assert.True(liveProbe.IsLive);
+        Assert.Equal("Công nghệ & Desk Setup", liveProbe.MatchedCategory);
+        Assert.NotEmpty(liveProbe.LiveSignals);
+        Assert.Contains(liveProbe.LiveSignals, s => s.Title.Contains("Baseus") && s.AngleTag == "Giá bán & Đối thủ sàn");
+        Assert.True(liveProbe.Competitors.Count >= 3);
+    }
 }

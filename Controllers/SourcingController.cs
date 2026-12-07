@@ -197,6 +197,22 @@ public class SourcingController : ControllerBase
         return Ok(result);
     }
 
+    [HttpGet("competitor-probe")]
+    [EnableRateLimiting("public-write")]
+    public async Task<IActionResult> ProbeCompetitors(
+        [FromQuery] string? q,
+        [FromQuery] string? category = null,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(q))
+        {
+            return BadRequest(new { message = "Vui lòng nhập từ khóa sản phẩm (q) để dò đối thủ đa nguồn." });
+        }
+
+        var result = await _crawler.ProbeCompetitorsLiveAsync(q, category, ct);
+        return Ok(result);
+    }
+
     [HttpPost("scanner/run")]
     [EnableRateLimiting("public-scan")]
     public async Task<IActionResult> RunPublicMarketScan(CancellationToken ct = default)

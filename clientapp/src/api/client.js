@@ -57,6 +57,8 @@ export const api = {
   getLiveFx: () => request('/api/v1/sourcing/fx-live'),
   getSourcingScanner: (options = {}) => request('/api/v1/sourcing/scanner', options),
   runSourcingScanner: () => request('/api/v1/sourcing/scanner/run', { method: 'POST' }),
+  probeCompetitors: ({ q, category } = {}, opts = {}) =>
+    request(`/api/v1/sourcing/competitor-probe${toQs({ q, category })}`, opts),
   generateVideoScript: (body) =>
     request('/api/v1/sourcing/video/script', { method: 'POST', body: JSON.stringify(body) }),
 

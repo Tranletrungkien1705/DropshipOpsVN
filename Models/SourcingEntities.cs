@@ -150,6 +150,11 @@ public class SupplierOfferEvaluatedDto
     public List<string> Weaknesses { get; set; } = new();
     public List<string> BestPlatforms { get; set; } = new();
     public List<PlatformBenchmarkDto> PlatformBenchmarks { get; set; } = new();
+
+    public decimal PlatformFeePctApplied { get; set; }
+    public decimal FixedOrderFeeVnd { get; set; }
+    public int SampleOrderQtyUsed { get; set; }
+    public MultiAngleAnalysisDto MultiAngle { get; set; } = new();
 }
 
 /// <summary>Đối chiếu giá và độ tin cậy nguồn hàng đa nền tảng.</summary>
@@ -161,6 +166,103 @@ public class PlatformBenchmarkDto
     public string LeadTimeLabel { get; set; } = string.Empty;
     public string TrustLevel { get; set; } = string.Empty;
     public string Note { get; set; } = string.Empty;
+}
+
+/// <summary>Phân tích đa chiều 360°: Đối thủ, 4 kịch bản kinh tế, nỗi đau 1–2 sao, Bull/Bear, Pháp lý &amp; Link tìm kiếm thực tế.</summary>
+public class MultiAngleAnalysisDto
+{
+    public List<CompetitorBenchmarkDto> Competitors { get; set; } = new();
+    public List<EconomicsScenarioDto> Scenarios { get; set; } = new();
+    public List<BuyerPainPointDto> BuyerPainPoints { get; set; } = new();
+    public List<string> BullCase { get; set; } = new();
+    public List<string> BearCase { get; set; } = new();
+    public string GoCriteria { get; set; } = string.Empty;
+    public string StopLossCriteria { get; set; } = string.Empty;
+    public ComplianceOpsPerspectiveDto ComplianceOps { get; set; } = new();
+    public List<ExternalSearchLinkDto> LiveSearchLinks { get; set; } = new();
+    public string PackSizeWarning { get; set; } = string.Empty;
+}
+
+/// <summary>Hồ sơ đối thủ thực tế trên các sàn TMĐT Việt Nam (2025–2026).</summary>
+public class CompetitorBenchmarkDto
+{
+    public string CompetitorName { get; set; } = string.Empty;
+    public string Channel { get; set; } = string.Empty;
+    public string PriceRangeLabel { get; set; } = string.Empty;
+    public string TypicalPackSize { get; set; } = string.Empty;
+    public string MonthlyDemandSignal { get; set; } = string.Empty;
+    public string EdgeOverUs { get; set; } = string.Empty;
+    public string WeaknessToExploit { get; set; } = string.Empty;
+}
+
+/// <summary>Kịch bản Unit Economics so sánh bán lẻ 1 cái, đóng Combo, nhập lô Form E và B2B.</summary>
+public class EconomicsScenarioDto
+{
+    public string ScenarioCode { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public int PackSize { get; set; }
+    public decimal UnitLandedCostVnd { get; set; }
+    public decimal SalePriceVnd { get; set; }
+    public decimal PlatformAndAdsCostVnd { get; set; }
+    public decimal ReturnLossVnd { get; set; }
+    public decimal NetProfitPerOrderVnd { get; set; }
+    public decimal NetMarginPct { get; set; }
+    public string Verdict { get; set; } = string.Empty;
+    public string KeyInsight { get; set; } = string.Empty;
+}
+
+/// <summary>Điểm nghẽn từ đánh giá 1–2 sao thực tế của người mua Việt Nam và cách hóa giải.</summary>
+public class BuyerPainPointDto
+{
+    public string Complaint { get; set; } = string.Empty;
+    public string FrequencyLabel { get; set; } = string.Empty;
+    public string WinningCounterMove { get; set; } = string.Empty;
+}
+
+/// <summary>Góc nhìn Pháp lý, Hải quan C/O Form E, QCVN và Phí sàn 2025–2026.</summary>
+public class ComplianceOpsPerspectiveDto
+{
+    public string HsCodeHint { get; set; } = string.Empty;
+    public string ImportDutyMfnVsFormE { get; set; } = string.Empty;
+    public string SpecializedInspection { get; set; } = string.Empty;
+    public string ShopeeFee2026 { get; set; } = string.Empty;
+    public string TikTokFee2026 { get; set; } = string.Empty;
+    public string LazadaFee2026 { get; set; } = string.Empty;
+    public string TypicalCodReturnBand { get; set; } = string.Empty;
+    public string PackagingAndWarrantyNote { get; set; } = string.Empty;
+}
+
+/// <summary>Liên kết tìm kiếm trực tiếp trên sàn TMĐT và nguồn hàng 1688/Taobao.</summary>
+public class ExternalSearchLinkDto
+{
+    public string Platform { get; set; } = string.Empty;
+    public string Label { get; set; } = string.Empty;
+    public string Url { get; set; } = string.Empty;
+    public string Purpose { get; set; } = string.Empty;
+}
+
+/// <summary>Tín hiệu tin tức/thị trường thu thập trực tiếp từ Google News VN RSS.</summary>
+public class LiveCompetitorSignalDto
+{
+    public string Title { get; set; } = string.Empty;
+    public string Source { get; set; } = string.Empty;
+    public string Url { get; set; } = string.Empty;
+    public DateTime PublishedAtUtc { get; set; }
+    public string AngleTag { get; set; } = string.Empty;
+}
+
+/// <summary>Kết quả dò đối thủ đa nguồn trực tuyến cho một từ khóa sản phẩm bất kỳ.</summary>
+public class CompetitorProbeResponseDto
+{
+    public string Query { get; set; } = string.Empty;
+    public string MatchedCategory { get; set; } = string.Empty;
+    public DateTime FetchedAtUtc { get; set; }
+    public bool IsLive { get; set; }
+    public string LiveSourceSummary { get; set; } = string.Empty;
+    public List<CompetitorBenchmarkDto> Competitors { get; set; } = new();
+    public List<LiveCompetitorSignalDto> LiveSignals { get; set; } = new();
+    public ComplianceOpsPerspectiveDto MarketBaseline { get; set; } = new();
+    public List<ExternalSearchLinkDto> SearchLinks { get; set; } = new();
 }
 
 /// <summary>DTO tạo hoặc cập nhật nguồn hàng nhà cung cấp.</summary>

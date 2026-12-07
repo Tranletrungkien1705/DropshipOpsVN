@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import DetailDrawer from '../components/DetailDrawer';
 import Icon from '../components/Icons';
 import KpiCard from '../components/KpiCard';
 import { api, fmtDate, fmtMoney } from '../api/client';
@@ -110,6 +111,111 @@ function buildVerifyStampUrl(code) {
   return safeHttpUrl(`https://ministamp.onrender.com/Verify?batch=${encodeURIComponent(String(code).trim())}`);
 }
 
+function buildEmpatheticReplyScript(ticket) {
+  if (!ticket) return '';
+  const customer = ticket.customerName || 'anh/chị';
+  const product = ticket.productName || ticket.skuCode || 'sản phẩm';
+  const orderCode = ticket.orderCode || ticket.ticketCode;
+  const issue = String(ticket.issueType || '');
+
+  if (issue.includes('QR')) {
+    return [
+      `Dạ em chào ${customer}, em là CSKH trưởng từ DropshipOpsVN (đơn ${orderCode}).`,
+      `Em đã tiếp nhận phản hồi về mã tem QR MiniStamp trên ${product}. Để bảo vệ quyền lợi bảo hành 12 tháng cho mình, bên em đang đối chiếu trực tiếp mã lô (${ticket.miniStampCode || 'MiniStamp'}) với video đóng gói tại kho xuất.`,
+      `Anh/chị vui lòng gửi giúp em ảnh chụp cận cảnh tem QR trên hộp & sản phẩm để bên em xử lý hoàn tất trong vòng 2 giờ tới mà không làm gián đoạn trải nghiệm của mình ạ.`
+    ].join('\n');
+  }
+
+  if (issue.includes('HDSD')) {
+    return [
+      `Dạ em chào ${customer}, cảm ơn anh/chị đã tin tưởng đặt ${product} (đơn ${orderCode}).`,
+      `Em xin gửi kèm hướng dẫn sử dụng chi tiết bằng tiếng Việt + video thao tác nhanh 30 giây để anh/chị dùng mượt mà nhất ạ. Nếu sau khi thử vẫn chưa ưng ý, bên em sẵn sàng hỗ trợ đổi mới 1-1 miễn phí hoặc hoàn tiền 100% trong 7 ngày.`,
+      `Mong anh/chị phản hồi giúp em để em hỗ trợ ngay nhé!`
+    ].join('\n');
+  }
+
+  return [
+    `Dạ em chào ${customer}, em thành thật xin lỗi anh/chị về trải nghiệm chưa trọn vẹn với ${product} (đơn ${orderCode}).`,
+    `Bên em cam kết ĐỔI MỚI 1-1 HỎA TỐC (miễn phí 100% phí vận chuyển 2 chiều) hoặc tặng voucher hỗ trợ ngay hôm nay để anh/chị không phải chờ đợi lâu ạ.`,
+    `Anh/chị chỉ cần giữ nguyên tem QR MiniStamp (${ticket.miniStampCode || 'trên hộp'}) và nhắn giúp em địa chỉ thuận tiện nhất, bưu tá bên em sẽ mang sản phẩm mới tới đổi trực tiếp ngay ạ. Rất mong nhận được đánh giá 5★ ghi nhận sự hỗ trợ của đội ngũ CSKH!`
+  ].join('\n');
+}
+
+function computeTicket360Analysis(ticket, offers = [], topDefectSkus = []) {
+  if (!ticket) return null;
+  const elapsed = computeElapsedHours(ticket.createdAtUtc);
+  const targetHours = Math.max(1, Number(ticket.slaTargetHours) || (ticket.priority === 'Cao' ? 12 : 24));
+  const isDone = ticket.status === 'Đã hoàn tất';
+  const hoursShown = isDone && ticket.resolutionHours > 0 ? ticket.resolutionHours : elapsed;
+  const remainingHours = Math.max(0, targetHours - hoursShown);
+  const slaBreached = !isDone && hoursShown > targetHours;
+  const slaProgressPct = Math.min(100, Math.round((hoursShown * 100) / targetHours));
+
+  const matchedOffer = offers.find(
+    (o) => String(o.skuCode || '').toUpperCase() === String(ticket.skuCode || '').toUpperCase()
+  );
+  const salePriceVnd = Math.max(
+    0,
+    Number(matchedOffer?.targetSalePriceVnd || matchedOffer?.marketPriceTikTokVn || ticket.refundOrClaimVnd) || 320000
+  );
+  const landedCostVnd = Math.max(
+    0,
+    Number(matchedOffer?.activeLandedCostVnd || matchedOffer?.landedCostRetailVnd) || Math.round(salePriceVnd * 0.42)
+  );
+  const claimVal = Number(ticket.refundOrClaimVnd) || salePriceVnd;
+
+  // Option A: Full Refund
+  const twoWayShipLossVnd = 28000;
+  const platformFeeSunkVnd = Math.round(salePriceVnd * 0.08);
+  const fullRefundTotalCostVnd = claimVal + twoWayShipLossVnd + platformFeeSunkVnd;
+
+  // Option B: 1-for-1 Replacement + keep order & 5* rating
+  const resendShipVnd = 18000;
+  const replacementTotalCostVnd = landedCostVnd + resendShipVnd;
+  const partialVoucherCostVnd = 25000;
+  const savingsVsRefundVnd = fullRefundTotalCostVnd - replacementTotalCostVnd;
+
+  const skuDefectInfo = Array.isArray(topDefectSkus)
+    ? topDefectSkus.find((x) => String(x.skuCode || '').toUpperCase() === String(ticket.skuCode || '').toUpperCase())
+    : null;
+  const skuDefectCount = Number(skuDefectInfo?.ticketCount) || 1;
+  const hasMiniStamp = Boolean(ticket.miniStampCode && String(ticket.miniStampCode).trim());
+  const isQrMismatch = String(ticket.issueType || '').includes('QR');
+  const qualifiesFactoryClaim =
+    !isQrMismatch &&
+    (String(ticket.issueType || '').includes('Bồi hoàn') ||
+      String(ticket.issueType || '').includes('Bảo hành') ||
+      String(ticket.issueType || '').includes('Đổi mới') ||
+      skuDefectCount >= 2);
+  const requiresBatchQuarantine = skuDefectCount >= 3;
+
+  return {
+    elapsed,
+    targetHours,
+    isDone,
+    hoursShown,
+    remainingHours,
+    slaBreached,
+    slaProgressPct,
+    salePriceVnd,
+    landedCostVnd,
+    claimVal,
+    twoWayShipLossVnd,
+    platformFeeSunkVnd,
+    fullRefundTotalCostVnd,
+    resendShipVnd,
+    replacementTotalCostVnd,
+    partialVoucherCostVnd,
+    savingsVsRefundVnd,
+    skuDefectCount,
+    hasMiniStamp,
+    isQrMismatch,
+    qualifiesFactoryClaim,
+    requiresBatchQuarantine,
+    replyScript: buildEmpatheticReplyScript(ticket)
+  };
+}
+
 /**
  * Deterministic thermal QR + 1D barcode graphic derived from the MiniStamp batch code.
  */
@@ -219,6 +325,10 @@ export default function AfterSalesPage({ offers = [], notify, initialTab = 'tick
   const [editTicket, setEditTicket] = useState(null);
   const [editForm, setEditForm] = useState({ status: 'Đã hoàn tất', resolutionHours: '', resolutionNote: '' });
   const [savingEdit, setSavingEdit] = useState(false);
+
+  // Ticket 360° DetailDrawer state
+  const [selectedTicketId, setSelectedTicketId] = useState(null);
+  const [drawerTab, setDrawerTab] = useState('customer');
 
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -542,6 +652,41 @@ export default function AfterSalesPage({ offers = [], notify, initialTab = 'tick
   };
 
   const verifyLabelUrl = safeHttpUrl(subLabel?.verifyUrl || '');
+
+  const selectedTicket = useMemo(
+    () => tickets.find((t) => t.id === selectedTicketId) || null,
+    [tickets, selectedTicketId]
+  );
+
+  const selectedTicketAnalysis = useMemo(
+    () => computeTicket360Analysis(selectedTicket, normalizedOffers, summary?.topDefectSkus),
+    [selectedTicket, normalizedOffers, summary?.topDefectSkus]
+  );
+
+  const openTicketDrawer = (ticket, initialTab = 'customer') => {
+    setSelectedTicketId(ticket.id);
+    setDrawerTab(initialTab);
+  };
+
+  const handleCopyReplyScript = async (scriptText, ticketCode) => {
+    if (!scriptText) return;
+    try {
+      await navigator.clipboard.writeText(scriptText);
+      notifyRef.current?.(`Đã copy kịch bản CSKH 5★ cho phiếu ${ticketCode}.`, 'ok');
+    } catch {
+      notifyRef.current?.('Trình duyệt không hỗ trợ copy tự động.', 'err');
+    }
+  };
+
+  const handleOpenSubLabelForSku = (skuCode) => {
+    const nextSku = skuCode || labelForm.skuCode || normalizedOffers[0]?.skuCode || 'OFF-LIGHTBAR-PRO';
+    const nextForm = { ...labelForm, skuCode: nextSku };
+    setLabelForm(nextForm);
+    setSelectedTicketId(null);
+    setActiveTab('sublabel');
+    autoGeneratedRef.current = true;
+    handleGenerateSubLabel(nextForm);
+  };
 
   return (
     <div style={{ maxWidth: '100%', overflowX: 'hidden' }}>
@@ -912,7 +1057,12 @@ export default function AfterSalesPage({ offers = [], notify, initialTab = 'tick
                       const isBusy = updatingId === t.id;
 
                       return (
-                        <tr key={t.id}>
+                        <tr
+                          key={t.id}
+                          className="row-clickable"
+                          onClick={() => openTicketDrawer(t, 'customer')}
+                          title="Bấm để mở Phân tích Hậu mãi 360°"
+                        >
                           <td style={{ verticalAlign: 'top' }}>
                             <div className="mono" style={{ fontWeight: 700, fontSize: 12, color: '#0f766e' }}>
                               {t.ticketCode}
@@ -990,7 +1140,7 @@ export default function AfterSalesPage({ offers = [], notify, initialTab = 'tick
                             </div>
                           </td>
 
-                          <td style={{ verticalAlign: 'top' }}>
+                          <td style={{ verticalAlign: 'top' }} onClick={(e) => e.stopPropagation()}>
                             {stampUrl ? (
                               <a
                                 href={stampUrl}
@@ -1035,12 +1185,22 @@ export default function AfterSalesPage({ offers = [], notify, initialTab = 'tick
                             </div>
                           </td>
 
-                          <td style={{ verticalAlign: 'top' }}>
+                          <td style={{ verticalAlign: 'top' }} onClick={(e) => e.stopPropagation()}>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 5, alignItems: 'flex-start' }}>
                               <span className={statusBadgeClass(t.status)} style={{ fontSize: 10.8, whiteSpace: 'normal', lineHeight: 1.25 }}>
                                 {t.status}
                               </span>
                               <div className="row" style={{ gap: 4 }}>
+                                <button
+                                  type="button"
+                                  className="btn xs"
+                                  onClick={() => openTicketDrawer(t, 'customer')}
+                                  title="Mở Drawer Phân tích 360° (SLA 5★, Tài chính, NĐ 43 & Xưởng TQ)"
+                                  style={{ padding: '3px 6px', fontSize: 10.5, background: '#0f172a', borderColor: '#0f172a' }}
+                                >
+                                  <Icon name="eye" size={11} />
+                                  Phân tích 360°
+                                </button>
                                 {!isDone && (
                                   <button
                                     type="button"
@@ -1682,6 +1842,378 @@ export default function AfterSalesPage({ offers = [], notify, initialTab = 'tick
           </div>
         </div>
       )}
+
+      {/* After-Sales 360° DetailDrawer */}
+      <DetailDrawer
+        open={Boolean(selectedTicket)}
+        onClose={() => setSelectedTicketId(null)}
+        size="lg"
+        eyebrow={selectedTicket ? `${selectedTicket.ticketCode} · ${selectedTicket.orderCode || 'Không mã đơn'}` : ''}
+        title={selectedTicket ? `${selectedTicket.customerName} — ${selectedTicket.skuCode}` : ''}
+        subtitle={
+          selectedTicket
+            ? `${selectedTicket.productName || selectedTicket.skuCode} · ${selectedTicket.issueType}`
+            : ''
+        }
+        badge={
+          selectedTicket ? (
+            <div className="row" style={{ gap: 5 }}>
+              <span className={statusBadgeClass(selectedTicket.status)}>{selectedTicket.status}</span>
+              <span className={priorityBadgeClass(selectedTicket.priority)}>
+                Ưu tiên: {selectedTicket.priority || 'Trung bình'}
+              </span>
+            </div>
+          ) : null
+        }
+        subHeader={
+          selectedTicket ? (
+            <div className="drawer-tabs" role="tablist" aria-label="Phân tích Hậu mãi 360 độ">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={drawerTab === 'customer'}
+                className={`drawer-tab ${drawerTab === 'customer' ? 'active' : ''}`}
+                onClick={() => setDrawerTab('customer')}
+              >
+                <Icon name="clock" size={14} />
+                Góc nhìn Khách hàng &amp; SLA 5★
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={drawerTab === 'finance'}
+                className={`drawer-tab ${drawerTab === 'finance' ? 'active' : ''}`}
+                onClick={() => setDrawerTab('finance')}
+              >
+                <Icon name="wallet" size={14} />
+                Góc nhìn Tài chính (Hoàn tiền vs Đổi 1-1)
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={drawerTab === 'legal'}
+                className={`drawer-tab ${drawerTab === 'legal' ? 'active' : ''}`}
+                onClick={() => setDrawerTab('legal')}
+              >
+                <Icon name="shieldCheck" size={14} />
+                Pháp lý NĐ 43, Tem MiniStamp &amp; Trách nhiệm Xưởng
+              </button>
+            </div>
+          ) : null
+        }
+        footer={
+          selectedTicket ? (
+            <>
+              <button
+                type="button"
+                className="btn ghost sm"
+                onClick={() => openEditModal(selectedTicket)}
+              >
+                <Icon name="edit" size={14} />
+                Cập nhật ghi chú &amp; giờ SLA
+              </button>
+              {selectedTicket.status !== 'Đã hoàn tất' && (
+                <button
+                  type="button"
+                  className="btn sm"
+                  disabled={updatingId === selectedTicket.id}
+                  onClick={() => handleQuickStatus(selectedTicket, 'Đã hoàn tất')}
+                >
+                  <Icon name="checkCircle" size={14} />
+                  Chốt Đã hoàn tất
+                </button>
+              )}
+              <button type="button" className="btn gray sm" onClick={() => setSelectedTicketId(null)}>
+                Đóng
+              </button>
+            </>
+          ) : null
+        }
+      >
+        {selectedTicket && selectedTicketAnalysis && (
+          <>
+            {drawerTab === 'customer' && (
+              <>
+                <div className="drawer-section">
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+                    <div>
+                      <div className="drawer-section-title" style={{ marginBottom: 2 }}>
+                        Đếm ngược SLA Xử lý &amp; Bảo vệ Rating 5★
+                      </div>
+                      <strong
+                        className="tnum"
+                        style={{
+                          fontSize: 15,
+                          color: selectedTicketAnalysis.isDone
+                            ? 'var(--ok)'
+                            : selectedTicketAnalysis.slaBreached
+                              ? 'var(--err)'
+                              : 'var(--brand)'
+                        }}
+                      >
+                        {selectedTicketAnalysis.hoursShown}h / {selectedTicketAnalysis.targetHours}h mục tiêu
+                      </strong>
+                    </div>
+                    <span
+                      className={
+                        selectedTicketAnalysis.isDone
+                          ? 'badge success'
+                          : selectedTicketAnalysis.slaBreached
+                            ? 'badge danger'
+                            : 'badge info'
+                      }
+                    >
+                      {selectedTicketAnalysis.isDone
+                        ? 'Đã đóng trong SLA'
+                        : selectedTicketAnalysis.slaBreached
+                          ? `Quá hạn ${selectedTicketAnalysis.hoursShown - selectedTicketAnalysis.targetHours}h`
+                          : `Còn ${selectedTicketAnalysis.remainingHours}h trước hạn SLA`}
+                    </span>
+                  </div>
+
+                  <div
+                    style={{
+                      height: 8,
+                      background: '#e2e8f0',
+                      borderRadius: 99,
+                      overflow: 'hidden',
+                      marginBottom: 10
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: `${selectedTicketAnalysis.slaProgressPct}%`,
+                        height: '100%',
+                        background: selectedTicketAnalysis.isDone
+                          ? 'var(--ok)'
+                          : selectedTicketAnalysis.slaBreached
+                            ? 'var(--err)'
+                            : 'var(--brand)',
+                        borderRadius: 99
+                      }}
+                    />
+                  </div>
+
+                  <div className="kv-grid">
+                    <div>
+                      <div className="kv-label">Phân loại yêu cầu</div>
+                      <div className="kv-val">{selectedTicket.issueType}</div>
+                    </div>
+                    <div>
+                      <div className="kv-label">Thời điểm tiếp nhận</div>
+                      <div className="kv-val">{fmtDate(selectedTicket.createdAtUtc)}</div>
+                    </div>
+                  </div>
+
+                  <div style={{ marginTop: 10, fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                    <strong>Mô tả sự cố:</strong> {selectedTicket.description || 'Chưa có mô tả chi tiết.'}
+                  </div>
+                  {selectedTicket.resolutionNote && (
+                    <div style={{ marginTop: 6, fontSize: 12.3, color: 'var(--ok)', lineHeight: 1.45 }}>
+                      <strong>Ghi chú xử lý hiện tại:</strong> {selectedTicket.resolutionNote}
+                    </div>
+                  )}
+                </div>
+
+                <div className="drawer-section">
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+                    <div className="drawer-section-title" style={{ marginBottom: 0 }}>
+                      Kịch bản Phản hồi CSKH Chuẩn 5★ (Chống 1–2★ Shopee / TikTok)
+                    </div>
+                    <button
+                      type="button"
+                      className="btn ghost xs"
+                      onClick={() => handleCopyReplyScript(selectedTicketAnalysis.replyScript, selectedTicket.ticketCode)}
+                    >
+                      <Icon name="copy" size={12} />
+                      Copy kịch bản CSKH
+                    </button>
+                  </div>
+                  <textarea
+                    readOnly
+                    rows={6}
+                    value={selectedTicketAnalysis.replyScript}
+                    style={{ fontFamily: 'inherit', fontSize: 12.5, lineHeight: 1.5, background: '#fff' }}
+                  />
+                </div>
+              </>
+            )}
+
+            {drawerTab === 'finance' && (
+              <>
+                <div className="angle-grid-2">
+                  <div className="bear-card">
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
+                      <strong style={{ fontSize: 13, color: 'var(--err)' }}>Phương án A: Hoàn tiền 100%</strong>
+                      <span className="badge danger">Tổn thất lớn</span>
+                    </div>
+                    <div className="mono tnum" style={{ fontSize: 20, fontWeight: 800, color: 'var(--err)', marginBottom: 6 }}>
+                      -{fmtMoney(selectedTicketAnalysis.fullRefundTotalCostVnd)}
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, color: 'var(--text-secondary)' }}>
+                      <div>• Giá trị hoàn khách: <strong className="mono">{fmtMoney(selectedTicketAnalysis.claimVal)}</strong></div>
+                      <div>• Ship hoàn 2 chiều: <strong className="mono">{fmtMoney(selectedTicketAnalysis.twoWayShipLossVnd)}</strong></div>
+                      <div>• Phí sàn / đóng gói chìm (~8%): <strong className="mono">{fmtMoney(selectedTicketAnalysis.platformFeeSunkVnd)}</strong></div>
+                      <div>• Nguy cơ tụt điểm uy tín gian hàng nếu khách đánh giá 1–2★.</div>
+                    </div>
+                  </div>
+
+                  <div className="bull-card">
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
+                      <strong style={{ fontSize: 13, color: 'var(--ok)' }}>Phương án B: Đổi mới 1-1 / Voucher</strong>
+                      <span className="badge success">
+                        {selectedTicketAnalysis.savingsVsRefundVnd > 0
+                          ? `Tiết kiệm ${fmtMoney(selectedTicketAnalysis.savingsVsRefundVnd)}`
+                          : 'Giữ đơn & 5★'}
+                      </span>
+                    </div>
+                    <div className="mono tnum" style={{ fontSize: 20, fontWeight: 800, color: 'var(--ok)', marginBottom: 6 }}>
+                      -{fmtMoney(selectedTicketAnalysis.replacementTotalCostVnd)}
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, color: 'var(--text-secondary)' }}>
+                      <div>• Giá vốn 1 SP đổi mới (Landed Cost): <strong className="mono">{fmtMoney(selectedTicketAnalysis.landedCostVnd)}</strong></div>
+                      <div>• Cước gửi bù 1 chiều hỏa tốc: <strong className="mono">{fmtMoney(selectedTicketAnalysis.resendShipVnd)}</strong></div>
+                      <div>• Hoặc tặng voucher giữ chân nhẹ: <strong className="mono">{fmtMoney(selectedTicketAnalysis.partialVoucherCostVnd)}</strong> (nếu lỗi ngoại quan nhẹ).</div>
+                      <div>• Giữ trọn doanh thu gốc &amp; tỷ lệ chuyển đổi 4.9★ trên sàn.</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="angle-grid-2">
+                  <div className="bull-card">
+                    <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--ok)', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <Icon name="checkCircle" size={15} />
+                      Khi nào nên Đổi 1-1 ngay (Bull)
+                    </div>
+                    <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12.2 }}>
+                      <li>Tem QR MiniStamp nguyên vẹn, trùng mã lô xuất kho.</li>
+                      <li>Khách có video mở hộp / lỗi kỹ thuật rõ ràng từ nhà sản xuất.</li>
+                      <li>Giá vốn Landed Cost thấp hơn nhiều so với thiệt hại mất 5★ của SKU chủ lực.</li>
+                    </ul>
+                  </div>
+
+                  <div className="bear-card">
+                    <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--err)', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <Icon name="alertTriangle" size={15} />
+                      Khi nào nên Siết QC / Từ chối (Bear)
+                    </div>
+                    <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12.2 }}>
+                      <li>Nghi vấn tráo hàng (mã QR MiniStamp không khớp hệ thống hoặc tem rách).</li>
+                      <li>Sản phẩm hư hỏng do người dùng làm rơi vỡ, vào nước hoặc sai nguồn điện.</li>
+                      <li>Không có video đồng kiểm đối với đơn giá trị cao &gt; 500.000đ.</li>
+                    </ul>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {drawerTab === 'legal' && (
+              <>
+                <div className="drawer-section">
+                  <div className="drawer-section-title">Truy xuất Tem QR MiniStamp &amp; Chống tráo hàng</div>
+                  <div className="kv-grid" style={{ marginBottom: 10 }}>
+                    <div>
+                      <div className="kv-label">Mã Tem QR MiniStamp</div>
+                      <div className="kv-val mono" style={{ color: 'var(--brand)' }}>
+                        {selectedTicket.miniStampCode || 'Chưa gắn mã tem'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="kv-label">Trạng thái Đối chiếu Seal</div>
+                      <div className="kv-val">
+                        {selectedTicketAnalysis.isQrMismatch ? (
+                          <span className="badge danger">Cảnh báo sai lệch / Nghi tráo hàng QR</span>
+                        ) : selectedTicketAnalysis.hasMiniStamp ? (
+                          <span className="badge success">Hợp lệ · Truy xuất theo lô xuất kho</span>
+                        ) : (
+                          <span className="badge warning">Thiếu mã MiniStamp</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                    {buildVerifyStampUrl(selectedTicket.miniStampCode) && (
+                      <a
+                        href={buildVerifyStampUrl(selectedTicket.miniStampCode)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn ghost sm"
+                      >
+                        <Icon name="externalLink" size={14} />
+                        Xác thực trên MiniStamp Portal
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      className="btn sm"
+                      onClick={() => handleOpenSubLabelForSku(selectedTicket.skuCode)}
+                    >
+                      <Icon name="tag" size={14} />
+                      Mở Studio Nhãn phụ NĐ 43 cho {selectedTicket.skuCode}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="angle-grid-2">
+                  <div className="drawer-section" style={{ margin: 0 }}>
+                    <div className="drawer-section-title">Kiểm tra Tuân thủ NĐ 43/2017 &amp; NĐ 111/2021</div>
+                    <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12.2, color: 'var(--text-secondary)' }}>
+                      <li>Đủ 7 trường bắt buộc tiếng Việt: Tên hàng, Xuất xứ, Đơn vị NK &amp; PP, Mã HS, Thông số KT, HDSD, Cảnh báo.</li>
+                      <li>Tem nhiệt <strong>100×75mm</strong> đính kèm mã QR MiniStamp kích hoạt bảo hành 12T.</li>
+                      <li>Tránh phạt hành chính QLTT khi lưu thông hàng nhập khẩu tiểu ngạch/chính ngạch.</li>
+                    </ul>
+                  </div>
+
+                  <div className={selectedTicketAnalysis.requiresBatchQuarantine ? 'bear-card' : 'bull-card'}>
+                    <div className="drawer-section-title" style={{ color: selectedTicketAnalysis.requiresBatchQuarantine ? 'var(--err)' : 'var(--ok)' }}>
+                      Đánh giá Khiếu nại Xưởng 1688 &amp; Cách ly Lô
+                    </div>
+                    <div style={{ fontSize: 12.3, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                      <div>
+                        • Tần suất lỗi SKU <strong className="mono">{selectedTicket.skuCode}</strong>:{' '}
+                        <strong>{selectedTicketAnalysis.skuDefectCount} phiếu</strong>.
+                      </div>
+                      <div>
+                        • Điều kiện Claim xưởng TQ:{' '}
+                        <strong>
+                          {selectedTicketAnalysis.qualifiesFactoryClaim
+                            ? 'ĐỦ ĐIỀU KIỆN lập biên bản ảnh/video đòi trừ công nợ xưởng 1688.'
+                            : 'Chưa đủ chứng từ lỗi NSX (cần đối chiếu QR hoặc hướng dẫn sử dụng).'}
+                        </strong>
+                      </div>
+                      {selectedTicketAnalysis.requiresBatchQuarantine && (
+                        <div style={{ color: 'var(--err)', fontWeight: 700, marginTop: 4 }}>
+                          ⚠ Đề xuất Batch Quarantine: Tạm dừng xuất lô {selectedTicket.skuCode} hiện tại để QC 100% trước khi giao tiếp!
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="drawer-section">
+                  <div className="drawer-section-title">Chuyển Trạng thái Xử lý Nhanh</div>
+                  <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                    {TICKET_STATUSES.filter((st) => st !== 'Tất cả').map((st) => {
+                      const isCurrent = selectedTicket.status === st;
+                      return (
+                        <button
+                          key={st}
+                          type="button"
+                          className={`btn xs ${isCurrent ? '' : 'ghost'}`}
+                          disabled={updatingId === selectedTicket.id || isCurrent}
+                          onClick={() => handleQuickStatus(selectedTicket, st)}
+                        >
+                          {st}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
+            )}
+          </>
+        )}
+      </DetailDrawer>
     </div>
   );
 }

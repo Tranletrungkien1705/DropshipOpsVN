@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import DetailDrawer from '../components/DetailDrawer';
 import Icon from '../components/Icons';
 import KpiCard from '../components/KpiCard';
 import { api, fmtDate, fmtMoney } from '../api/client';
@@ -38,6 +39,165 @@ const PROVINCES = [
   'Thanh Hóa',
   'Khánh Hòa'
 ];
+
+const REMOTE_PROVINCES = [
+  'Cà Mau',
+  'Kiên Giang',
+  'Phú Quốc',
+  'Hà Giang',
+  'Cao Bằng',
+  'Lai Châu',
+  'Điện Biên',
+  'Côn Đảo',
+  'Lý Sơn'
+];
+
+const CHANNEL_BENCHMARKS_2026 = [
+  {
+    key: 'tiktok',
+    title: 'TikTok Shop',
+    badge: 'Hoàn 10–18%',
+    badgeClass: 'badge warning',
+    line: '12–15% + 6% + 3k, hoàn 10–18%, Non-Mall chịu 100% ship hoàn',
+    toneBg: 'linear-gradient(135deg, #fffbeb 0%, #ffffff 100%)',
+    toneBorder: '#fde68a'
+  },
+  {
+    key: 'shopee',
+    title: 'Shopee VN',
+    badge: 'PiShip 2k',
+    badgeClass: 'badge info',
+    line: '10–16% + 6% + 3k + PiShip 2k miễn 100% ship hoàn',
+    toneBg: 'linear-gradient(135deg, #f0f9ff 0%, #ffffff 100%)',
+    toneBorder: '#bae6fd'
+  },
+  {
+    key: 'landing',
+    title: 'Landing Page COD',
+    badge: '28k ship hoàn',
+    badgeClass: 'badge danger',
+    line: '2% cổng + 26% Ads + 28k ship hoàn 2 chiều',
+    toneBg: 'linear-gradient(135deg, #fef2f2 0%, #ffffff 100%)',
+    toneBorder: '#fecaca'
+  }
+];
+
+function computeOrderUnitAnalysis(order) {
+  if (!order) return null;
+  const totalVal = Math.max(0, Number(order.totalValueVnd) || 0);
+  const landedCost = Math.max(0, Number(order.landedCostTotalVnd) || 0);
+  const platformAndShip = Math.max(0, Number(order.platformAndShipCostVnd) || 0);
+  const channel = String(order.channel || '');
+  const isTikTok = channel.includes('TikTok');
+  const isShopee = channel.includes('Shopee');
+  const isB2B = channel.includes('B2B');
+
+  const infraFeeVnd = isTikTok || isShopee ? 3000 : 0;
+  const remainingPlatformAndShip = Math.max(0, platformAndShip - infraFeeVnd);
+  const deliveredProfitVnd = totalVal - landedCost - platformAndShip;
+  const deliveredMarginPct = totalVal > 0 ? Math.round((deliveredProfitVnd * 1000) / totalVal) / 10 : 0;
+
+  // Match backend OrdersController.cs Hoàn COD formula: -(28000 + round(totalValueVnd * 0.08))
+  const codReturnFeeVnd = 28000;
+  const codReturnWearAndAdsVnd = Math.round(totalVal * 0.08);
+  const codBombLossVnd = -(codReturnFeeVnd + codReturnWearAndAdsVnd);
+
+  const ordersToRecoverOneBomb =
+    deliveredProfitVnd > 0 ? Math.ceil(Math.abs(codBombLossVnd) / deliveredProfitVnd) : null;
+
+  let channelFeeBreakdown = '2% cổng + ~26% Ads & vận chuyển (Landing Page / FB / Zalo)';
+  let returnRuleNote = 'Landing Page / FB COD tự chịu 28.000đ ship hoàn 2 chiều + chi phí Ads đã đốt.';
+  if (isTikTok) {
+    channelFeeBreakdown = '12–15% hoa hồng/sàn + ~6% thanh toán/ship + 3.000đ phí hạ tầng';
+    returnRuleNote = 'Non-Mall TikTok Shop chịu 100% ship hoàn (hoàn TB ngành 10–18%).';
+  } else if (isShopee) {
+    channelFeeBreakdown = '10–16% cố định/dịch vụ + 6% + 3.000đ hạ tầng + PiShip 2.000đ';
+    returnRuleNote = 'Có PiShip 2k được miễn 100% ship hoàn, nhưng vẫn mất chi phí đóng gói/tồn kho.';
+  } else if (isB2B) {
+    channelFeeBreakdown = '4% xử lý chứng từ / VAT B2B + cước vận chuyển lô';
+    returnRuleNote = 'Đơn B2B theo hợp đồng doanh nghiệp, rủi ro bom COD rất thấp.';
+  }
+
+  const score = Number(order.riskScore) || 0;
+  const isVietQr = order.paymentMethod === 'VietQR';
+  const isRemote = REMOTE_PROVINCES.some((p) =>
+    String(order.province || '').toLowerCase().includes(p.toLowerCase())
+  );
+  const isHighValueCod = !isVietQr && totalVal > 500000;
+  const priorReturns = Number(order.priorReturnCount) || 0;
+
+  const bullSignals = [];
+  if (isVietQr) bullSignals.push('Đã thanh toán trước qua VietQR — 0% rủi ro bom hàng khi nhận.');
+  if (order.znsConfirmed && !isVietQr) bullSignals.push('Khách đã xác nhận đơn qua Zalo ZNS / CSKH.');
+  if (priorReturns === 0) bullSignals.push('Lịch sử SĐT sạch: 0 lần hoàn/bom hàng trước đó.');
+  if (!isRemote) bullSignals.push(`Tuyến giao thuận lợi (${order.province || 'Nội địa'}) qua ${order.carrierName || 'ĐVVC'}.`);
+  if (deliveredProfitVnd > 0) {
+    bullSignals.push(`Biên lãi ròng dự kiến +${fmtMoney(deliveredProfitVnd)} (${deliveredMarginPct}%) nếu giao thành công.`);
+  }
+  if (isB2B) bullSignals.push('Khách B2B doanh nghiệp — có chứng từ & đầu mối nhận hàng cố định.');
+
+  const bearSignals = [];
+  if (!isVietQr) bearSignals.push('Hình thức COD thu hộ — khách có thể từ chối nhận tại cửa.');
+  if (priorReturns > 0) {
+    bearSignals.push(`Khách từng hoàn/bom hàng ${priorReturns} lần trước đó (+${priorReturns * 25} điểm rủi ro).`);
+  }
+  if (isHighValueCod) {
+    bearSignals.push(`Đơn COD giá trị cao (${fmtMoney(totalVal)} > 500.000đ) — tổn thất bom đơn lên tới ${fmtMoney(Math.abs(codBombLossVnd))}.`);
+  } else if (!isVietQr && totalVal > 300000) {
+    bearSignals.push(`Đơn COD giá trị trung bình-cao (${fmtMoney(totalVal)} > 300.000đ).`);
+  }
+  if (!isVietQr && !order.znsConfirmed) {
+    bearSignals.push('Chưa xác nhận Zalo ZNS — chưa chốt được khung giờ & thiện chí nhận hàng.');
+  }
+  if (isRemote) {
+    bearSignals.push(`Tuyến giao xa/biên giới/hải đảo (${order.province}) — thời gian transit dài dễ đổi ý.`);
+  }
+  if (channel.includes('Facebook') || isTikTok) {
+    bearSignals.push(`Kênh ${channel} có tỷ lệ mua ngẫu hứng cao (benchmark hoàn 10–18%).`);
+  }
+  if (bearSignals.length === 0) {
+    bearSignals.push('Không phát hiện tín hiệu rủi ro đáng kể — vẫn nên dán tem QR MiniStamp chống tráo.');
+  }
+
+  let verdict = 'GO';
+  let verdictTitle = 'GO — Xuất kho đóng gói ngay';
+  let verdictDesc = 'Đơn an toàn (đã VietQR hoặc xác nhận ZNS với điểm rủi ro thấp). Bàn giao ĐVVC ngay.';
+  let verdictBadge = 'badge success';
+
+  if (!isVietQr && (score > 60 || priorReturns >= 2)) {
+    verdict = 'HOLD';
+    verdictTitle = 'CHẶN XUẤT KHO — Ép cọc / Đổi VietQR -15.000đ';
+    verdictDesc = 'Điểm rủi ro COD cao (>60) hoặc từng bom hàng nhiều lần. Bắt buộc gọi/ZNS và mời chuyển khoản VietQR trước khi gửi ĐVVC.';
+    verdictBadge = 'badge danger';
+  } else if (!isVietQr && !order.znsConfirmed) {
+    verdict = 'VERIFY';
+    verdictTitle = 'TẠM GIỮ — Gửi ZNS xác nhận trong 2h';
+    verdictDesc = 'Đơn COD chưa xác nhận ZNS. Gửi tin nhắn Zalo ZNS tự động chốt địa chỉ trước khi in vận đơn.';
+    verdictBadge = 'badge warning';
+  }
+
+  return {
+    totalVal,
+    landedCost,
+    platformAndShip,
+    infraFeeVnd,
+    remainingPlatformAndShip,
+    deliveredProfitVnd,
+    deliveredMarginPct,
+    codReturnFeeVnd,
+    codReturnWearAndAdsVnd,
+    codBombLossVnd,
+    ordersToRecoverOneBomb,
+    channelFeeBreakdown,
+    returnRuleNote,
+    bullSignals,
+    bearSignals,
+    verdict,
+    verdictTitle,
+    verdictDesc,
+    verdictBadge
+  };
+}
 
 const MAX_WARMUP_ATTEMPTS = 24;
 const MAX_TRANSIENT_RETRIES = 6;
@@ -221,6 +381,11 @@ export default function OrdersCodPage({ offers = [], notify }) {
 
   // Mail & Zalo ZNS confirmation modal state
   const [znsModalOrder, setZnsModalOrder] = useState(null);
+
+  // Order 360° DetailDrawer state
+  const [selectedOrderId, setSelectedOrderId] = useState(null);
+  const [drawerTab, setDrawerTab] = useState('pnl');
+
   const manualRefreshAbortRef = useRef(null);
   const manualRefreshTimerRef = useRef(null);
 
@@ -476,6 +641,21 @@ export default function OrdersCodPage({ offers = [], notify }) {
     ? Math.round((summary.vietQrOrdersCount * 100) / totalPayOrders)
     : 0;
 
+  const selectedOrder = useMemo(
+    () => orders.find((o) => o.id === selectedOrderId) || null,
+    [orders, selectedOrderId]
+  );
+
+  const selectedOrderAnalysis = useMemo(
+    () => computeOrderUnitAnalysis(selectedOrder),
+    [selectedOrder]
+  );
+
+  const openOrderDrawer = (order, initialTab = 'pnl') => {
+    setSelectedOrderId(order.id);
+    setDrawerTab(initialTab);
+  };
+
   return (
     <div>
       <div className="view-header">
@@ -578,6 +758,59 @@ export default function OrdersCodPage({ offers = [], notify }) {
           iconName="wallet"
           tone="ok"
         />
+      </div>
+
+      {/* Cross-Channel COD & Fee Benchmark Strip (2025-2026 VN) */}
+      <div
+        className="card"
+        style={{
+          padding: '12px 14px',
+          marginBottom: 14,
+          background: '#fafbfd'
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+          <span className="row" style={{ gap: 6, fontSize: 12.5, fontWeight: 700, color: 'var(--brand)' }}>
+            <Icon name="barChart" size={15} />
+            Đối chiếu Benchmark Phí Sàn &amp; Rủi ro Hoàn COD 2025–2026
+          </span>
+          <span className="muted" style={{ fontSize: 11.5 }}>
+            Bấm vào từng dòng đơn hàng bên dưới để mở Drawer Phân tích 360° (P&amp;L vs Bom COD, Bull/Bear, ZNS)
+          </span>
+        </div>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+            gap: 10
+          }}
+        >
+          {CHANNEL_BENCHMARKS_2026.map((bm) => (
+            <div
+              key={bm.key}
+              style={{
+                border: `1px solid ${bm.toneBorder}`,
+                background: bm.toneBg,
+                borderRadius: 10,
+                padding: '9px 12px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 4,
+                minWidth: 0
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <strong style={{ fontSize: 12.5, color: 'var(--text)' }}>{bm.title}</strong>
+                <span className={bm.badgeClass} style={{ fontSize: 10.5, padding: '1.5px 7px' }}>
+                  {bm.badge}
+                </span>
+              </div>
+              <div style={{ fontSize: 11.8, color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                {bm.line}
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
 
       <div className="filter-bar">
@@ -690,7 +923,12 @@ export default function OrdersCodPage({ offers = [], notify }) {
                   const isShipping = o.status === 'Đang giao';
 
                   return (
-                    <tr key={o.id}>
+                    <tr
+                      key={o.id}
+                      className="row-clickable"
+                      onClick={() => openOrderDrawer(o, 'pnl')}
+                      title="Bấm để mở Phân tích 360° đơn hàng"
+                    >
                       <td style={{ wordBreak: 'break-word' }}>
                         <div className="mono" style={{ fontWeight: 700, fontSize: 12, color: 'var(--brand)' }}>
                           {o.orderCode}
@@ -814,8 +1052,19 @@ export default function OrdersCodPage({ offers = [], notify }) {
                         </span>
                       </td>
 
-                      <td>
+                      <td onClick={(e) => e.stopPropagation()}>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                          <button
+                            type="button"
+                            className="btn xs"
+                            onClick={() => openOrderDrawer(o, 'pnl')}
+                            title="Mở Drawer Phân tích 360° (P&L, Rủi ro COD, ZNS)"
+                            style={{ background: '#0f172a', borderColor: '#0f172a' }}
+                          >
+                            <Icon name="eye" size={11} />
+                            Phân tích 360°
+                          </button>
+
                           <button
                             type="button"
                             className="btn ghost xs"
@@ -1248,6 +1497,438 @@ export default function OrdersCodPage({ offers = [], notify }) {
           </div>
         </div>
       )}
+
+      {/* Order 360° Analysis Drawer */}
+      <DetailDrawer
+        open={Boolean(selectedOrder)}
+        onClose={() => setSelectedOrderId(null)}
+        size="lg"
+        eyebrow={selectedOrder ? `${selectedOrder.orderCode} · ${selectedOrder.channel}` : ''}
+        title={selectedOrder ? `${selectedOrder.customerName} — ${selectedOrder.skuCode}` : ''}
+        subtitle={
+          selectedOrder
+            ? `${selectedOrder.productName} · SL: ${selectedOrder.quantity} · ${selectedOrder.province} · ${selectedOrder.carrierName}`
+            : ''
+        }
+        badge={
+          selectedOrder ? (
+            <div className="row" style={{ gap: 5 }}>
+              <span className={getStatusBadgeClass(selectedOrder.status)}>{selectedOrder.status}</span>
+              <span className={getRiskBadgeClass(selectedOrder.riskLevel, selectedOrder.riskScore)}>
+                Rủi ro {selectedOrder.riskScore}/100 ({selectedOrder.riskLevel})
+              </span>
+            </div>
+          ) : null
+        }
+        subHeader={
+          selectedOrder ? (
+            <div className="drawer-tabs" role="tablist" aria-label="Phân tích đơn hàng 360 độ">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={drawerTab === 'pnl'}
+                className={`drawer-tab ${drawerTab === 'pnl' ? 'active' : ''}`}
+                onClick={() => setDrawerTab('pnl')}
+              >
+                <Icon name="calculator" size={14} />
+                P&amp;L &amp; Chi phí Thực tế
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={drawerTab === 'risk'}
+                className={`drawer-tab ${drawerTab === 'risk' ? 'active' : ''}`}
+                onClick={() => setDrawerTab('risk')}
+              >
+                <Icon name="shieldCheck" size={14} />
+                Phản biện Rủi ro COD (Nên giao vs Nên chặn)
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={drawerTab === 'actions'}
+                className={`drawer-tab ${drawerTab === 'actions' ? 'active' : ''}`}
+                onClick={() => setDrawerTab('actions')}
+              >
+                <Icon name="send" size={14} />
+                Hành động CSKH &amp; Mail/ZNS
+              </button>
+            </div>
+          ) : null
+        }
+        footer={
+          selectedOrder ? (
+            <>
+              <button
+                type="button"
+                className="btn ghost sm"
+                onClick={() => setZnsModalOrder(selectedOrder)}
+              >
+                <Icon name="mail" size={14} />
+                Mở mẫu Mail &amp; ZNS
+              </button>
+              {selectedOrder.paymentMethod === 'COD' &&
+                !selectedOrder.znsConfirmed &&
+                selectedOrder.status !== 'Hoàn COD' &&
+                selectedOrder.status !== 'Giao thành công' && (
+                  <button
+                    type="button"
+                    className="btn sm"
+                    disabled={busyId === selectedOrder.id}
+                    onClick={() =>
+                      handleQuickAction(
+                        selectedOrder,
+                        { status: 'Đã đóng gói', switchToVietQr: true },
+                        `Đã chuyển ${selectedOrder.orderCode} sang VietQR & đóng gói.`
+                      )
+                    }
+                  >
+                    <Icon name="shieldCheck" size={14} />
+                    Đổi VietQR &amp; Đóng gói
+                  </button>
+                )}
+              <button type="button" className="btn gray sm" onClick={() => setSelectedOrderId(null)}>
+                Đóng
+              </button>
+            </>
+          ) : null
+        }
+      >
+        {selectedOrder && selectedOrderAnalysis && (
+          <>
+            {drawerTab === 'pnl' && (
+              <>
+                <div className="drawer-section">
+                  <div className="drawer-section-title">Waterfall Unit Economics Đơn Hàng (2026)</div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 7, fontSize: 12.8 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+                      <span>Doanh thu thu khách ({selectedOrder.quantity} × {fmtMoney(selectedOrder.unitSalePriceVnd)})</span>
+                      <strong className="mono tnum">{fmtMoney(selectedOrderAnalysis.totalVal)}</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+                      <span className="muted">(-) Giá vốn nhập kho (Landed Cost)</span>
+                      <span className="mono tnum" style={{ color: 'var(--err)' }}>
+                        -{fmtMoney(selectedOrderAnalysis.landedCost)}
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+                      <span className="muted">(-) Phí sàn / Ads / Vận chuyển ({selectedOrder.channel})</span>
+                      <span className="mono tnum" style={{ color: 'var(--err)' }}>
+                        -{fmtMoney(selectedOrderAnalysis.remainingPlatformAndShip)}
+                      </span>
+                    </div>
+                    {selectedOrderAnalysis.infraFeeVnd > 0 && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+                        <span className="muted">(-) Phí hạ tầng sàn 2026 (cố định)</span>
+                        <span className="mono tnum" style={{ color: 'var(--warn)' }}>
+                          -{fmtMoney(selectedOrderAnalysis.infraFeeVnd)}
+                        </span>
+                      </div>
+                    )}
+                    <div
+                      style={{
+                        borderTop: '1px dashed var(--border-strong)',
+                        paddingTop: 7,
+                        marginTop: 2,
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        gap: 12
+                      }}
+                    >
+                      <strong>Lãi ròng dự kiến (nếu giao thành công)</strong>
+                      <strong
+                        className="mono tnum"
+                        style={{
+                          fontSize: 14,
+                          color: selectedOrderAnalysis.deliveredProfitVnd >= 0 ? 'var(--ok)' : 'var(--err)'
+                        }}
+                      >
+                        {selectedOrderAnalysis.deliveredProfitVnd >= 0 ? '+' : ''}
+                        {fmtMoney(selectedOrderAnalysis.deliveredProfitVnd)} ({selectedOrderAnalysis.deliveredMarginPct}%)
+                      </strong>
+                    </div>
+                  </div>
+                  <div className="muted" style={{ fontSize: 11.5, marginTop: 8 }}>
+                    Cấu trúc phí tham chiếu: {selectedOrderAnalysis.channelFeeBreakdown}
+                  </div>
+                </div>
+
+                <div className="angle-grid-2">
+                  <div className="bull-card">
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
+                      <strong style={{ fontSize: 13, color: 'var(--ok)' }}>Kịch bản Giao thành công</strong>
+                      <span className="badge success">Thu tiền 100%</span>
+                    </div>
+                    <div className="mono tnum" style={{ fontSize: 20, fontWeight: 800, color: 'var(--ok)', marginBottom: 4 }}>
+                      {selectedOrderAnalysis.deliveredProfitVnd >= 0 ? '+' : ''}
+                      {fmtMoney(selectedOrderAnalysis.deliveredProfitVnd)}
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+                      Biên ròng: <strong>{selectedOrderAnalysis.deliveredMarginPct}%</strong> trên doanh thu{' '}
+                      {fmtMoney(selectedOrderAnalysis.totalVal)}. Hiện tại hệ thống đang ghi nhận Net Profit:{' '}
+                      <strong className="mono">{fmtMoney(selectedOrder.netProfitVnd)}</strong> ({selectedOrder.status}).
+                    </div>
+                  </div>
+
+                  <div className="bear-card">
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
+                      <strong style={{ fontSize: 13, color: 'var(--err)' }}>Tổn thất thực tế nếu bị Bom COD</strong>
+                      <span className="badge danger">Mất tiền mặt</span>
+                    </div>
+                    <div className="mono tnum" style={{ fontSize: 20, fontWeight: 800, color: 'var(--err)', marginBottom: 4 }}>
+                      {fmtMoney(selectedOrderAnalysis.codBombLossVnd)}
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+                      Gồm <strong>-{fmtMoney(selectedOrderAnalysis.codReturnFeeVnd)}</strong> ship hoàn 2 chiều +{' '}
+                      <strong>-{fmtMoney(selectedOrderAnalysis.codReturnWearAndAdsVnd)}</strong> (8% khấu hao đóng gói/Ads).{' '}
+                      {selectedOrderAnalysis.ordersToRecoverOneBomb ? (
+                        <span>
+                          Cần giao thành công <strong>{selectedOrderAnalysis.ordersToRecoverOneBomb} đơn</strong> mới gỡ lại 1 đơn bom!
+                        </span>
+                      ) : (
+                        <span>Đơn biên âm — không thể gỡ lỗ nếu bị hoàn.</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="drawer-section">
+                  <div className="drawer-section-title">Lưu ý Chính sách Hoàn Kênh {selectedOrder.channel}</div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                    {selectedOrderAnalysis.returnRuleNote}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {drawerTab === 'risk' && (
+              <>
+                <div className="drawer-section">
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+                    <div>
+                      <div className="drawer-section-title" style={{ marginBottom: 2 }}>
+                        Khuyến nghị Quyết định Kho (Go / Hold)
+                      </div>
+                      <strong style={{ fontSize: 14 }}>{selectedOrderAnalysis.verdictTitle}</strong>
+                    </div>
+                    <span className={selectedOrderAnalysis.verdictBadge}>
+                      Risk {selectedOrder.riskScore}/100 · {selectedOrder.riskLevel}
+                    </span>
+                  </div>
+                  <div
+                    style={{
+                      height: 8,
+                      background: '#e2e8f0',
+                      borderRadius: 99,
+                      overflow: 'hidden',
+                      marginBottom: 8
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: `${Math.min(100, Math.max(0, Number(selectedOrder.riskScore) || 0))}%`,
+                        height: '100%',
+                        background: getRiskColor(Number(selectedOrder.riskScore) || 0),
+                        borderRadius: 99
+                      }}
+                    />
+                  </div>
+                  <div style={{ fontSize: 12.3, color: 'var(--text-secondary)' }}>
+                    {selectedOrderAnalysis.verdictDesc}
+                  </div>
+                  {selectedOrder.recommendedAction && (
+                    <div className="muted" style={{ fontSize: 11.8, marginTop: 6 }}>
+                      Hệ thống đề xuất: <strong>{selectedOrder.recommendedAction}</strong>
+                    </div>
+                  )}
+                </div>
+
+                <div className="angle-grid-2">
+                  <div className="bull-card">
+                    <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--ok)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <Icon name="checkCircle" size={15} />
+                      Tín hiệu nên xuất kho ngay (Bull)
+                    </div>
+                    <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.3 }}>
+                      {selectedOrderAnalysis.bullSignals.length > 0 ? (
+                        selectedOrderAnalysis.bullSignals.map((item, idx) => (
+                          <li key={idx}>{item}</li>
+                        ))
+                      ) : (
+                        <li>Chưa có tín hiệu xác thực mạnh — nên chuyển qua ZNS hoặc VietQR trước khi xuất kho.</li>
+                      )}
+                    </ul>
+                  </div>
+
+                  <div className="bear-card">
+                    <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--err)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <Icon name="alertTriangle" size={15} />
+                      Dấu hiệu rủi ro hoàn hàng (Bear)
+                    </div>
+                    <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.3 }}>
+                      {selectedOrderAnalysis.bearSignals.map((item, idx) => (
+                        <li key={idx}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {drawerTab === 'actions' && (
+              <>
+                <div className="drawer-section">
+                  <div className="drawer-section-title">Thao tác Nhanh Chống Bom COD &amp; Chốt ZNS</div>
+                  <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn ghost sm"
+                      onClick={() => setZnsModalOrder(selectedOrder)}
+                    >
+                      <Icon name="mail" size={14} />
+                      Xem trước &amp; Gửi Mail / Zalo ZNS
+                    </button>
+
+                    {!selectedOrder.znsConfirmed && selectedOrder.status !== 'Hoàn COD' && (
+                      <button
+                        type="button"
+                        className="btn sm"
+                        disabled={busyId === selectedOrder.id}
+                        onClick={() =>
+                          handleQuickAction(
+                            selectedOrder,
+                            { status: 'Đã đóng gói', confirmZns: true },
+                            `Đã xác nhận ZNS & chuyển ${selectedOrder.orderCode} sang Đã đóng gói.`
+                          )
+                        }
+                      >
+                        <Icon name="checkCircle" size={14} />
+                        Xác nhận ZNS OK &amp; Đóng gói
+                      </button>
+                    )}
+
+                    {selectedOrder.paymentMethod === 'COD' && selectedOrder.status !== 'Hoàn COD' && (
+                      <button
+                        type="button"
+                        className="btn sm"
+                        disabled={busyId === selectedOrder.id}
+                        onClick={() =>
+                          handleQuickAction(
+                            selectedOrder,
+                            { status: 'Đã đóng gói', switchToVietQr: true },
+                            `Đã chuyển ${selectedOrder.orderCode} sang VietQR & đóng gói.`
+                          )
+                        }
+                      >
+                        <Icon name="shieldCheck" size={14} />
+                        Chuyển VietQR (-15k) &amp; Đóng gói
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="drawer-section">
+                  <div className="drawer-section-title">Chuyển Trạng thái Vận hành</div>
+                  <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                    {ORDER_STATUSES.filter((st) => st !== 'Tất cả' && st !== 'Hoàn COD').map((st) => {
+                      const isCurrent = selectedOrder.status === st;
+                      return (
+                        <button
+                          key={st}
+                          type="button"
+                          className={`btn xs ${isCurrent ? '' : 'ghost'}`}
+                          disabled={busyId === selectedOrder.id || isCurrent}
+                          onClick={() =>
+                            handleQuickAction(
+                              selectedOrder,
+                              { status: st },
+                              `Đã chuyển ${selectedOrder.orderCode} → ${st}.`
+                            )
+                          }
+                        >
+                          {st}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div
+                  className={selectedOrder.status === 'Hoàn COD' ? 'bull-card' : 'bear-card'}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 6 }}>
+                    <strong style={{ fontSize: 13 }}>
+                      {selectedOrder.status === 'Hoàn COD'
+                        ? 'Khôi phục đơn từ Hoàn COD (Reversible P&L)'
+                        : 'Ghi nhận Hoàn COD (Xem trước tác động P&L)'}
+                    </strong>
+                    <span className="mono tnum" style={{ fontWeight: 700, fontSize: 12.5 }}>
+                      {selectedOrder.status === 'Hoàn COD'
+                        ? `${fmtMoney(selectedOrder.netProfitVnd)} → ${fmtMoney(selectedOrderAnalysis.deliveredProfitVnd)}`
+                        : `${fmtMoney(selectedOrder.netProfitVnd)} → ${fmtMoney(selectedOrderAnalysis.codBombLossVnd)}`}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 10 }}>
+                    {selectedOrder.status === 'Hoàn COD'
+                      ? 'Đơn này đang ghi nhận lỗ hoàn COD. Nếu bưu tá giao lại thành công, có thể khôi phục về Đang giao hoặc Giao thành công để hoàn lại P&L gốc.'
+                      : 'Khi chuyển sang Hoàn COD, P&L đơn hàng tự động hạch toán -28.000đ ship hoàn 2 chiều + 8% khấu hao đóng gói/Ads (có thể khôi phục lại nếu giao thành công sau đó).'}
+                  </div>
+                  {selectedOrder.status === 'Hoàn COD' ? (
+                    <div className="row" style={{ gap: 8 }}>
+                      <button
+                        type="button"
+                        className="btn sm"
+                        disabled={busyId === selectedOrder.id}
+                        onClick={() =>
+                          handleQuickAction(
+                            selectedOrder,
+                            { status: 'Đang giao' },
+                            `Đã khôi phục ${selectedOrder.orderCode} sang Đang giao & hoàn P&L.`
+                          )
+                        }
+                      >
+                        <Icon name="refresh" size={14} />
+                        Khôi phục về Đang giao
+                      </button>
+                      <button
+                        type="button"
+                        className="btn ghost sm"
+                        disabled={busyId === selectedOrder.id}
+                        onClick={() =>
+                          handleQuickAction(
+                            selectedOrder,
+                            { status: 'Giao thành công' },
+                            `Đã xác nhận ${selectedOrder.orderCode} Giao thành công & hoàn P&L.`
+                          )
+                        }
+                      >
+                        <Icon name="checkCircle" size={14} />
+                        Chốt Giao thành công
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn danger-ghost sm"
+                      disabled={busyId === selectedOrder.id}
+                      onClick={() =>
+                        handleQuickAction(
+                          selectedOrder,
+                          { status: 'Hoàn COD' },
+                          `Đã ghi nhận Hoàn COD cho ${selectedOrder.orderCode}.`
+                        )
+                      }
+                    >
+                      <Icon name="xCircle" size={14} />
+                      Xác nhận ghi nhận Hoàn COD ({fmtMoney(selectedOrderAnalysis.codBombLossVnd)})
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+          </>
+        )}
+      </DetailDrawer>
     </div>
   );
 }
