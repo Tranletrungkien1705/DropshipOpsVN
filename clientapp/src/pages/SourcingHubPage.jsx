@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icons';
+import ExportButton from '../components/ExportButton';
 import SkuAnalysis360Drawer from '../components/sourcing/SkuAnalysis360Drawer';
 import KpiCard from '../components/KpiCard';
 import PaginationBar from '../components/PaginationBar';
@@ -1096,6 +1097,24 @@ export default function SourcingHubPage({
               <Icon name="download" size={14} />
               <span>Xuất CSV</span>
             </button>
+            <ExportButton
+              label="Xuất Excel (.xlsx)"
+              iconName="fileSpreadsheet"
+              className="btn ghost sm"
+              url={() =>
+                api.export.sourcingXlsxUrl({
+                  cnyRate,
+                  mode,
+                  channel,
+                  returnRatePct: getSafeReturnRatePct(returnRatePct),
+                  category: categoryFilter !== 'Tất cả' ? categoryFilter : undefined,
+                  verdict: verdictFilter !== 'Tất cả' ? verdictFilter : undefined,
+                  search: searchQuery.trim() || undefined
+                })
+              }
+              fallbackName="DropshipOpsVN-NguonHang-1688.xlsx"
+              notify={notifyRef.current}
+            />
             <button type="button" className="btn ghost sm" onClick={openBulkImportModal}>
               <Icon name="layers" size={14} />
               <span>Nhập CSV / Hàng loạt</span>

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import DetailDrawer from '../DetailDrawer';
 import Icon from '../Icons';
+import ExportButton from '../ExportButton';
 import { api, fmtDate, fmtMoney } from '../../api/client';
 import { safeHttpUrl } from '../../utils/safety';
 
@@ -479,6 +480,21 @@ export default function SkuAnalysis360Drawer({
             <Icon name="edit" size={14} />
             <span>Chỉnh sửa SKU</span>
           </button>
+          <ExportButton
+            label="Tải Báo cáo 360° (.pdf)"
+            iconName="printer"
+            className="btn ghost sm"
+            url={() =>
+              api.export.skuReportPdfUrl(offer.id, {
+                cnyRate,
+                mode,
+                channel,
+                returnRatePct
+              })
+            }
+            fallbackName={`DropshipOpsVN-BaoCao-${offer.skuCode || offer.id}.pdf`}
+            notify={notify}
+          />
           <button type="button" className="btn sm" onClick={() => onOpenVideo?.(offer.skuCode)}>
             <Icon name="play" size={14} />
             <span>Tạo Kịch bản &amp; Render Video</span>

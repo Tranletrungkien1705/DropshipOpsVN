@@ -37,6 +37,59 @@ function toQs(params = {}) {
   return s ? `?${s}` : '';
 }
 
+function parseContentDispositionFilename(headerValue, fallbackName) {
+  if (!headerValue) return fallbackName;
+  const utf8Match = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(headerValue);
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1].trim().replace(/^"|"$/g, ''));
+    } catch {
+      return utf8Match[1].trim().replace(/^"|"$/g, '');
+    }
+  }
+  const plainMatch = /filename\s*=\s*"?([^";]+)"?/i.exec(headerValue);
+  if (plainMatch?.[1]) {
+    return plainMatch[1].trim();
+  }
+  return fallbackName;
+}
+
+export async function downloadBinaryFile(url, fallbackName = 'dropshipopsvn-export') {
+  const res = await fetch(`${BASE}${url}`, { method: 'GET' });
+  if (!res.ok) {
+    let errMsg = `Không thể xuất tệp (HTTP ${res.status}).`;
+    try {
+      const text = await res.text();
+      if (text) {
+        try {
+          const json = JSON.parse(text);
+          errMsg = json?.message || json?.title || errMsg;
+        } catch {
+          errMsg = text;
+        }
+      }
+    } catch {
+      // Ignore secondary parse failure
+    }
+    throw new Error(errMsg);
+  }
+
+  const blob = await res.blob();
+  const filename = parseContentDispositionFilename(
+    res.headers.get('content-disposition'),
+    fallbackName
+  );
+  const blobUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+  return { filename, size: blob.size };
+}
+
 export const api = {
   health: () => request('/api/v1/health'),
   getOverview: (options = {}) => request('/api/v1/overview', options),
@@ -112,7 +165,21 @@ export const api = {
   addLedgerMovement: (batchId, body) =>
     request(`/api/v1/ledger/batches/${batchId}/movements`, { method: 'POST', body: JSON.stringify(body) }),
   advanceLedgerStage: (batchId, body = {}) =>
-    request(`/api/v1/ledger/batches/${batchId}/advance-stage`, { method: 'POST', body: JSON.stringify(body) })
+    request(`/api/v1/ledger/batches/${batchId}/advance-stage`, { method: 'POST', body: JSON.stringify(body) }),
+
+  // Export Excel (.xlsx) & PDF (.pdf)
+  export: {
+    sourcingXlsxUrl: (params = {}) => `/api/v1/export/sourcing.xlsx${toQs(params)}`,
+    skuReportPdfUrl: (id, params = {}) => `/api/v1/export/sku/${id}/report.pdf${toQs(params)}`,
+    ledgerXlsxUrl: () => '/api/v1/export/ledger.xlsx',
+    batchPnlPdfUrl: (id) => `/api/v1/export/batches/${id}/pnl.pdf`,
+    ordersXlsxUrl: () => '/api/v1/export/orders.xlsx',
+    orderSlipPdfUrl: (id) => `/api/v1/export/orders/${id}/slip.pdf`,
+    kocXlsxUrl: () => '/api/v1/export/koc.xlsx',
+    kocTaxPdfUrl: () => '/api/v1/export/koc/tax-statement.pdf',
+    afterSalesXlsxUrl: () => '/api/v1/export/after-sales.xlsx',
+    afterSalesWarrantyPdfUrl: (id) => `/api/v1/export/after-sales/${id}/warranty.pdf`
+  }
 };
 
 export function fmtMoney(val) {

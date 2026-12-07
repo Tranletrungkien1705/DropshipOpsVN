@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../Icons';
+import ExportButton from '../ExportButton';
 import KpiCard from '../KpiCard';
 import { api, fmtDate, fmtMoney } from '../../api/client';
 import { safeHttpUrl } from '../../utils/safety';
@@ -1126,7 +1127,23 @@ export default function ShipmentLedgerView({
                       <strong>{b.taxRegimeLabel || shortRegimeLabel(activeBatch.taxEntityType)}</strong>
                     </div>
                   </div>
-                  <div className="row" style={{ gap: 8 }}>
+                  <div className="row" style={{ gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                    <ExportButton
+                      label="Xuất Excel Sổ Lô (.xlsx)"
+                      iconName="fileSpreadsheet"
+                      className="btn ghost xs"
+                      url={() => api.export.ledgerXlsxUrl()}
+                      fallbackName="DropshipOpsVN-SoLo-Thue2026.xlsx"
+                      notify={notify}
+                    />
+                    <ExportButton
+                      label="Tải Phiếu P&L & Thuế (.pdf)"
+                      iconName="printer"
+                      className="btn ghost xs"
+                      url={() => api.export.batchPnlPdfUrl(activeBatch.id)}
+                      fallbackName={`DropshipOpsVN-QuyetToan-${activeBatch.batchCode || activeBatch.id}.pdf`}
+                      notify={notify}
+                    />
                     <div style={{ textAlign: 'right' }}>
                       <div className="muted" style={{ fontSize: 11 }}>Lãi ròng sau thuế lô hàng</div>
                       <div

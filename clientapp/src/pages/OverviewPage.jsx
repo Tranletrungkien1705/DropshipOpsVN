@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icons';
+import ExportButton from '../components/ExportButton';
 import { api, fmtDate, fmtMoney } from '../api/client';
 import { safeHttpUrl } from '../utils/safety';
 
@@ -723,11 +724,45 @@ export default function OverviewPage({ onNavigate, notify }) {
           </button>
         </div>
 
-        {sourcing.lastScanAtUtc && (
-          <span className="muted" style={{ fontSize: 11.5 }}>
-            Đồng bộ thị trường: <strong className="tnum">{fmtDate(sourcing.lastScanAtUtc)}</strong>
-          </span>
-        )}
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          <ExportButton
+            label="Excel 120 SKU"
+            iconName="fileSpreadsheet"
+            className="btn ghost xs"
+            url={() => api.export.sourcingXlsxUrl()}
+            fallbackName="DropshipOpsVN-NguonHang-1688.xlsx"
+            notify={notify}
+          />
+          <ExportButton
+            label="Excel Lô P&L"
+            iconName="fileSpreadsheet"
+            className="btn ghost xs"
+            url={() => api.export.ledgerXlsxUrl()}
+            fallbackName="DropshipOpsVN-SoLo-Thue2026.xlsx"
+            notify={notify}
+          />
+          <ExportButton
+            label="Excel Đơn COD"
+            iconName="fileSpreadsheet"
+            className="btn ghost xs"
+            url={() => api.export.ordersXlsxUrl()}
+            fallbackName="DropshipOpsVN-DonHang-COD.xlsx"
+            notify={notify}
+          />
+          <ExportButton
+            label="PDF Thuế KOC"
+            iconName="printer"
+            className="btn ghost xs"
+            url={() => api.export.kocTaxPdfUrl()}
+            fallbackName="DropshipOpsVN-BangKe-Thue-KOC.pdf"
+            notify={notify}
+          />
+          {sourcing.lastScanAtUtc && (
+            <span className="muted" style={{ fontSize: 11.5 }}>
+              Đồng bộ: <strong className="tnum">{fmtDate(sourcing.lastScanAtUtc)}</strong>
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Visual 3-Swimlane x 4-Column Interactive Workflow Flowchart (12 Clickable Blocks) */}

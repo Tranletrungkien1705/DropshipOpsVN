@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import DetailDrawer from '../components/DetailDrawer';
 import Icon from '../components/Icons';
+import ExportButton from '../components/ExportButton';
 import KpiCard from '../components/KpiCard';
 import PaginationBar from '../components/PaginationBar';
 import { api, fmtDate, fmtMoney } from '../api/client';
@@ -675,7 +676,15 @@ export default function OrdersCodPage({ offers = [], notify }) {
             Chấm điểm rủi ro bom hàng 0–100 theo lịch sử hoàn, xác nhận Zalo ZNS 1 chạm &amp; chuyển đổi thu tiền trước VietQR.
           </p>
         </div>
-        <div className="row">
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <ExportButton
+            label="Xuất Excel Đơn (.xlsx)"
+            iconName="fileSpreadsheet"
+            className="btn ghost"
+            url={() => api.export.ordersXlsxUrl()}
+            fallbackName="DropshipOpsVN-DonHang-COD.xlsx"
+            notify={notifyRef.current}
+          />
           <button type="button" className="btn ghost" onClick={manualRefresh} disabled={loading}>
             <Icon name="refresh" size={15} />
             Làm mới
@@ -1587,6 +1596,14 @@ export default function OrdersCodPage({ offers = [], notify }) {
                 <Icon name="mail" size={14} />
                 Mở mẫu Mail &amp; ZNS
               </button>
+              <ExportButton
+                label="Tải Phiếu giao hàng (.pdf)"
+                iconName="printer"
+                className="btn ghost sm"
+                url={() => api.export.orderSlipPdfUrl(selectedOrder.id)}
+                fallbackName={`DropshipOpsVN-PhieuGiaoHang-${selectedOrder.orderCode || selectedOrder.id}.pdf`}
+                notify={notifyRef.current}
+              />
               {selectedOrder.paymentMethod === 'COD' &&
                 !selectedOrder.znsConfirmed &&
                 selectedOrder.status !== 'Hoàn COD' &&

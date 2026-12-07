@@ -8,6 +8,9 @@ using DropshipOpsVN.Interfaces;
 using DropshipOpsVN.Services;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
+using QuestPDF.Infrastructure;
+
+QuestPDF.Settings.License = LicenseType.Community;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -32,6 +35,7 @@ builder.Services.AddSingleton<LiveMarketCrawlerService>();
 builder.Services.AddSingleton<VideoScriptService>();
 builder.Services.AddSingleton<DropshipWorkflowService>();
 builder.Services.AddSingleton<OrderCodService>();
+builder.Services.AddSingleton<DropshipExportService>();
 
 static SocketsHttpHandler CreateSsrfSafeHttpHandler() => new()
 {

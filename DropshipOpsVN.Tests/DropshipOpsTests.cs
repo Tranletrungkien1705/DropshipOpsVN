@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using ClosedXML.Excel;
 using DropshipOpsVN.Data;
 using DropshipOpsVN.Models;
 using DropshipOpsVN.Services;
@@ -1068,5 +1069,171 @@ public class DropshipOpsTests
         Assert.NotEmpty(liveProbe.LiveSignals);
         Assert.Contains(liveProbe.LiveSignals, s => s.Title.Contains("Baseus") && s.AngleTag == "Giá bán & Đối thủ sàn");
         Assert.True(liveProbe.Competitors.Count >= 3);
+    }
+
+    [Fact]
+    public async Task Export_AllTenExcelAndPdfEndpoints_ReturnValidWorkbooksPdfsAnd404s()
+    {
+        var testDbPath = Path.Combine(Path.GetTempPath(), $"dropship_export_{Guid.NewGuid():N}.db");
+        const string xlsxMime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+        const string pdfMime = "application/pdf";
+
+        try
+        {
+            await using var factory = CreateTestFactory(testDbPath);
+            using var client = factory.CreateClient();
+
+            static void AssertZipHeader(byte[] bytes)
+            {
+                Assert.True(bytes.Length > 100);
+                Assert.Equal((byte)'P', bytes[0]);
+                Assert.Equal((byte)'K', bytes[1]);
+                Assert.Equal((byte)0x03, bytes[2]);
+                Assert.Equal((byte)0x04, bytes[3]);
+            }
+
+            static void AssertPdfHeader(byte[] bytes)
+            {
+                Assert.True(bytes.Length > 500);
+                var header = Encoding.ASCII.GetString(bytes, 0, 5);
+                Assert.Equal("%PDF-", header);
+            }
+
+            // Discover valid IDs from seeded APIs
+            using var supDoc = JsonDocument.Parse(await client.GetStringAsync("/api/v1/sourcing/suppliers"));
+            var firstSkuId = supDoc.RootElement.GetProperty("items")[0].GetProperty("id").GetInt32();
+
+            using var ledgerDoc = JsonDocument.Parse(await client.GetStringAsync("/api/v1/ledger/batches"));
+            var firstBatchId = ledgerDoc.RootElement.GetProperty("batches")[0].GetProperty("id").GetInt32();
+
+            using var ordersDoc = JsonDocument.Parse(await client.GetStringAsync("/api/v1/orders"));
+            var firstOrderId = ordersDoc.RootElement.GetProperty("items")[0].GetProperty("id").GetInt32();
+
+            using var ticketsDoc = JsonDocument.Parse(await client.GetStringAsync("/api/v1/after-sales/tickets"));
+            var firstTicketId = ticketsDoc.RootElement.GetProperty("items")[0].GetProperty("id").GetInt32();
+
+            // 1. GET /api/v1/export/sourcing.xlsx
+            var sourcingResp = await client.GetAsync("/api/v1/export/sourcing.xlsx?cnyRate=3550&mode=retail&channel=tiktok_affiliate&returnRatePct=15");
+            Assert.Equal(HttpStatusCode.OK, sourcingResp.StatusCode);
+            Assert.Equal(xlsxMime, sourcingResp.Content.Headers.ContentType?.MediaType);
+            var sourcingBytes = await sourcingResp.Content.ReadAsByteArrayAsync();
+            AssertZipHeader(sourcingBytes);
+            using (var ms = new MemoryStream(sourcingBytes))
+            using (var wb = new XLWorkbook(ms))
+            {
+                Assert.Equal(3, wb.Worksheets.Count);
+                Assert.Equal("NguonHang_1688", wb.Worksheet(1).Name);
+                Assert.Equal("SoSanh_6San", wb.Worksheet(2).Name);
+                Assert.Equal("TongHop_15Nganh", wb.Worksheet(3).Name);
+                Assert.Equal("SKU", wb.Worksheet(1).Cell(1, 1).GetString());
+                Assert.True(wb.Worksheet(1).RowsUsed().Count() >= 121);
+                Assert.True(wb.Worksheet(2).RowsUsed().Count() >= 721);
+                Assert.Equal(16, wb.Worksheet(3).RowsUsed().Count());
+            }
+
+            // 2. GET /api/v1/export/sku/{id}/report.pdf
+            var skuPdfResp = await client.GetAsync($"/api/v1/export/sku/{firstSkuId}/report.pdf?cnyRate=3550&mode=retail&channel=tiktok_affiliate&returnRatePct=15");
+            Assert.Equal(HttpStatusCode.OK, skuPdfResp.StatusCode);
+            Assert.Equal(pdfMime, skuPdfResp.Content.Headers.ContentType?.MediaType);
+            AssertPdfHeader(await skuPdfResp.Content.ReadAsByteArrayAsync());
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/v1/export/sku/999999/report.pdf")).StatusCode);
+
+            // 3. GET /api/v1/export/ledger.xlsx
+            var ledgerResp = await client.GetAsync("/api/v1/export/ledger.xlsx");
+            Assert.Equal(HttpStatusCode.OK, ledgerResp.StatusCode);
+            Assert.Equal(xlsxMime, ledgerResp.Content.Headers.ContentType?.MediaType);
+            var ledgerBytes = await ledgerResp.Content.ReadAsByteArrayAsync();
+            AssertZipHeader(ledgerBytes);
+            using (var ms = new MemoryStream(ledgerBytes))
+            using (var wb = new XLWorkbook(ms))
+            {
+                Assert.Equal(4, wb.Worksheets.Count);
+                Assert.Equal("LoHang_TongHop", wb.Worksheet(1).Name);
+                Assert.Equal("SoSanh_7CheDoThue", wb.Worksheet(2).Name);
+                Assert.Equal("ButToanKep_TT133", wb.Worksheet(3).Name);
+                Assert.Equal("ChiPhi_TonKho", wb.Worksheet(4).Name);
+                Assert.True(wb.Worksheet(1).RowsUsed().Count() >= 9);
+                Assert.True(wb.Worksheet(2).RowsUsed().Count() >= 57);
+                Assert.True(wb.Worksheet(3).RowsUsed().Count() >= 57);
+                Assert.True(wb.Worksheet(4).RowsUsed().Count() >= 2);
+            }
+
+            // 4. GET /api/v1/export/batches/{id}/pnl.pdf
+            var batchPdfResp = await client.GetAsync($"/api/v1/export/batches/{firstBatchId}/pnl.pdf");
+            Assert.Equal(HttpStatusCode.OK, batchPdfResp.StatusCode);
+            Assert.Equal(pdfMime, batchPdfResp.Content.Headers.ContentType?.MediaType);
+            AssertPdfHeader(await batchPdfResp.Content.ReadAsByteArrayAsync());
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/v1/export/batches/999999/pnl.pdf")).StatusCode);
+
+            // 5. GET /api/v1/export/orders.xlsx
+            var ordersResp = await client.GetAsync("/api/v1/export/orders.xlsx");
+            Assert.Equal(HttpStatusCode.OK, ordersResp.StatusCode);
+            Assert.Equal(xlsxMime, ordersResp.Content.Headers.ContentType?.MediaType);
+            var ordersBytes = await ordersResp.Content.ReadAsByteArrayAsync();
+            AssertZipHeader(ordersBytes);
+            using (var ms = new MemoryStream(ordersBytes))
+            using (var wb = new XLWorkbook(ms))
+            {
+                Assert.Single(wb.Worksheets);
+                Assert.Equal("DonHang_COD", wb.Worksheet(1).Name);
+                Assert.Equal("Mã đơn", wb.Worksheet(1).Cell(1, 1).GetString());
+                Assert.True(wb.Worksheet(1).RowsUsed().Count() >= 26);
+            }
+
+            // 6. GET /api/v1/export/orders/{id}/slip.pdf
+            var orderPdfResp = await client.GetAsync($"/api/v1/export/orders/{firstOrderId}/slip.pdf");
+            Assert.Equal(HttpStatusCode.OK, orderPdfResp.StatusCode);
+            Assert.Equal(pdfMime, orderPdfResp.Content.Headers.ContentType?.MediaType);
+            AssertPdfHeader(await orderPdfResp.Content.ReadAsByteArrayAsync());
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/v1/export/orders/999999/slip.pdf")).StatusCode);
+
+            // 7. GET /api/v1/export/koc.xlsx
+            var kocResp = await client.GetAsync("/api/v1/export/koc.xlsx");
+            Assert.Equal(HttpStatusCode.OK, kocResp.StatusCode);
+            Assert.Equal(xlsxMime, kocResp.Content.Headers.ContentType?.MediaType);
+            var kocBytes = await kocResp.Content.ReadAsByteArrayAsync();
+            AssertZipHeader(kocBytes);
+            using (var ms = new MemoryStream(kocBytes))
+            using (var wb = new XLWorkbook(ms))
+            {
+                Assert.Single(wb.Worksheets);
+                Assert.Equal("KOC_Affiliate_Thue", wb.Worksheet(1).Name);
+                Assert.Equal("Mã chiến dịch", wb.Worksheet(1).Cell(1, 1).GetString());
+                Assert.True(wb.Worksheet(1).RowsUsed().Count() >= 13);
+            }
+
+            // 8. GET /api/v1/export/koc/tax-statement.pdf
+            var kocPdfResp = await client.GetAsync("/api/v1/export/koc/tax-statement.pdf");
+            Assert.Equal(HttpStatusCode.OK, kocPdfResp.StatusCode);
+            Assert.Equal(pdfMime, kocPdfResp.Content.Headers.ContentType?.MediaType);
+            AssertPdfHeader(await kocPdfResp.Content.ReadAsByteArrayAsync());
+
+            // 9. GET /api/v1/export/after-sales.xlsx
+            var afterSalesResp = await client.GetAsync("/api/v1/export/after-sales.xlsx");
+            Assert.Equal(HttpStatusCode.OK, afterSalesResp.StatusCode);
+            Assert.Equal(xlsxMime, afterSalesResp.Content.Headers.ContentType?.MediaType);
+            var afterSalesBytes = await afterSalesResp.Content.ReadAsByteArrayAsync();
+            AssertZipHeader(afterSalesBytes);
+            using (var ms = new MemoryStream(afterSalesBytes))
+            using (var wb = new XLWorkbook(ms))
+            {
+                Assert.Single(wb.Worksheets);
+                Assert.Equal("HauMai_BaoHanh_SLA", wb.Worksheet(1).Name);
+                Assert.Equal("Mã phiếu", wb.Worksheet(1).Cell(1, 1).GetString());
+                Assert.True(wb.Worksheet(1).RowsUsed().Count() >= 16);
+            }
+
+            // 10. GET /api/v1/export/after-sales/{id}/warranty.pdf
+            var warrantyPdfResp = await client.GetAsync($"/api/v1/export/after-sales/{firstTicketId}/warranty.pdf");
+            Assert.Equal(HttpStatusCode.OK, warrantyPdfResp.StatusCode);
+            Assert.Equal(pdfMime, warrantyPdfResp.Content.Headers.ContentType?.MediaType);
+            AssertPdfHeader(await warrantyPdfResp.Content.ReadAsByteArrayAsync());
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/v1/export/after-sales/999999/warranty.pdf")).StatusCode);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(testDbPath)) File.Delete(testDbPath);
+        }
     }
 }

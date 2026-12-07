@@ -1,0 +1,162 @@
+using DropshipOpsVN.Data;
+using DropshipOpsVN.Services;
+using Microsoft.AspNetCore.Mvc;
+
+namespace DropshipOpsVN.Controllers;
+
+/// <summary>
+/// Xuất báo cáo Excel (.xlsx via ClosedXML) và PDF (.pdf via QuestPDF) cho toàn bộ phân hệ DropshipOpsVN (100% Công khai).
+/// </summary>
+[ApiController]
+[Route("api/v1/export")]
+public class ExportController : ControllerBase
+{
+    private const string XlsxMimeType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    private const string PdfMimeType = "application/pdf";
+
+    private readonly AppDbContext _db;
+    private readonly DropshipExportService _export;
+    private readonly DatabaseReadyState _readyState;
+
+    public ExportController(
+        AppDbContext db,
+        DropshipExportService export,
+        DatabaseReadyState readyState)
+    {
+        _db = db;
+        _export = export;
+        _readyState = readyState;
+    }
+
+    [HttpGet("sourcing.xlsx")]
+    public async Task<IActionResult> ExportSourcingXlsx(
+        [FromQuery] decimal? cnyRate,
+        [FromQuery] string? mode,
+        [FromQuery] string? channel,
+        [FromQuery] decimal? returnRatePct,
+        [FromQuery] string? category,
+        [FromQuery] string? verdict,
+        [FromQuery] string? search,
+        CancellationToken ct = default)
+    {
+        if (!_readyState.IsReady) return DbWarmingUpResponse();
+
+        var bytes = await _export.ExportSourcingWorkbookAsync(
+            _db, cnyRate, mode, channel, returnRatePct, category, verdict, search, ct);
+
+        return File(bytes, XlsxMimeType, $"DropshipOpsVN-NguonHang-1688-{DateTime.UtcNow:yyyyMMdd}.xlsx");
+    }
+
+    [HttpGet("sku/{id:int}/report.pdf")]
+    public async Task<IActionResult> ExportSkuReportPdf(
+        int id,
+        [FromQuery] decimal? cnyRate,
+        [FromQuery] string? mode,
+        [FromQuery] string? channel,
+        [FromQuery] decimal? returnRatePct,
+        CancellationToken ct = default)
+    {
+        if (!_readyState.IsReady) return DbWarmingUpResponse();
+
+        var bytes = await _export.ExportSkuReportPdfAsync(
+            _db, id, cnyRate, mode, channel, returnRatePct, ct);
+
+        if (bytes == null)
+        {
+            return NotFound(new { message = $"Không tìm thấy nguồn hàng SKU #{id}." });
+        }
+
+        return File(bytes, PdfMimeType, $"DropshipOpsVN-BaoCao-SKU-{id}.pdf");
+    }
+
+    [HttpGet("ledger.xlsx")]
+    public async Task<IActionResult> ExportLedgerXlsx(CancellationToken ct = default)
+    {
+        if (!_readyState.IsReady) return DbWarmingUpResponse();
+
+        var bytes = await _export.ExportLedgerWorkbookAsync(_db, ct);
+        return File(bytes, XlsxMimeType, $"DropshipOpsVN-SoLo-Thue2026-{DateTime.UtcNow:yyyyMMdd}.xlsx");
+    }
+
+    [HttpGet("batches/{id:int}/pnl.pdf")]
+    public async Task<IActionResult> ExportBatchPnlPdf(int id, CancellationToken ct = default)
+    {
+        if (!_readyState.IsReady) return DbWarmingUpResponse();
+
+        var bytes = await _export.ExportBatchPnlPdfAsync(_db, id, ct);
+        if (bytes == null)
+        {
+            return NotFound(new { message = $"Không tìm thấy lô hàng #{id}." });
+        }
+
+        return File(bytes, PdfMimeType, $"DropshipOpsVN-QuyetToan-LoHang-{id}.pdf");
+    }
+
+    [HttpGet("orders.xlsx")]
+    public async Task<IActionResult> ExportOrdersXlsx(CancellationToken ct = default)
+    {
+        if (!_readyState.IsReady) return DbWarmingUpResponse();
+
+        var bytes = await _export.ExportOrdersWorkbookAsync(_db, ct);
+        return File(bytes, XlsxMimeType, $"DropshipOpsVN-DonHang-COD-{DateTime.UtcNow:yyyyMMdd}.xlsx");
+    }
+
+    [HttpGet("orders/{id:int}/slip.pdf")]
+    public async Task<IActionResult> ExportOrderSlipPdf(int id, CancellationToken ct = default)
+    {
+        if (!_readyState.IsReady) return DbWarmingUpResponse();
+
+        var bytes = await _export.ExportOrderSlipPdfAsync(_db, id, ct);
+        if (bytes == null)
+        {
+            return NotFound(new { message = $"Không tìm thấy đơn hàng #{id}." });
+        }
+
+        return File(bytes, PdfMimeType, $"DropshipOpsVN-PhieuGiaoHang-Don-{id}.pdf");
+    }
+
+    [HttpGet("koc.xlsx")]
+    public async Task<IActionResult> ExportKocXlsx(CancellationToken ct = default)
+    {
+        if (!_readyState.IsReady) return DbWarmingUpResponse();
+
+        var bytes = await _export.ExportKocWorkbookAsync(_db, ct);
+        return File(bytes, XlsxMimeType, $"DropshipOpsVN-KOC-Affiliate-Thue-{DateTime.UtcNow:yyyyMMdd}.xlsx");
+    }
+
+    [HttpGet("koc/tax-statement.pdf")]
+    public async Task<IActionResult> ExportKocTaxStatementPdf(CancellationToken ct = default)
+    {
+        if (!_readyState.IsReady) return DbWarmingUpResponse();
+
+        var bytes = await _export.ExportKocTaxStatementPdfAsync(_db, ct);
+        return File(bytes, PdfMimeType, $"DropshipOpsVN-BangKe-Thue-KOC-{DateTime.UtcNow:yyyyMMdd}.pdf");
+    }
+
+    [HttpGet("after-sales.xlsx")]
+    public async Task<IActionResult> ExportAfterSalesXlsx(CancellationToken ct = default)
+    {
+        if (!_readyState.IsReady) return DbWarmingUpResponse();
+
+        var bytes = await _export.ExportAfterSalesWorkbookAsync(_db, ct);
+        return File(bytes, XlsxMimeType, $"DropshipOpsVN-HauMai-CSKH-{DateTime.UtcNow:yyyyMMdd}.xlsx");
+    }
+
+    [HttpGet("after-sales/{id:int}/warranty.pdf")]
+    public async Task<IActionResult> ExportWarrantyPdf(int id, CancellationToken ct = default)
+    {
+        if (!_readyState.IsReady) return DbWarmingUpResponse();
+
+        var bytes = await _export.ExportWarrantyPdfAsync(_db, id, ct);
+        if (bytes == null)
+        {
+            return NotFound(new { message = $"Không tìm thấy phiếu CSKH #{id}." });
+        }
+
+        return File(bytes, PdfMimeType, $"DropshipOpsVN-PhieuBaoHanh-{id}.pdf");
+    }
+
+    private IActionResult DbWarmingUpResponse()
+        => StatusCode(StatusCodes.Status503ServiceUnavailable,
+            new { message = "Cơ sở dữ liệu đang khởi tạo, vui lòng thử lại sau vài giây." });
+}

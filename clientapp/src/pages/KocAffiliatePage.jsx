@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import DetailDrawer from '../components/DetailDrawer';
 import Icon from '../components/Icons';
+import ExportButton from '../components/ExportButton';
 import KpiCard from '../components/KpiCard';
 import PaginationBar from '../components/PaginationBar';
 import { api, fmtMoney } from '../api/client';
@@ -582,7 +583,23 @@ export default function KocAffiliatePage({ offers = [], notify }) {
             Theo dõi GMV, ROI chiến dịch booking KOC &amp; tự động tính thuế Affiliate 7% + khấu trừ 10% TNCN tại nguồn.
           </p>
         </div>
-        <div className="row">
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <ExportButton
+            label="Xuất Excel KOC (.xlsx)"
+            iconName="fileSpreadsheet"
+            className="btn ghost"
+            url={() => api.export.kocXlsxUrl()}
+            fallbackName="DropshipOpsVN-KOC-Affiliate-Thue.xlsx"
+            notify={notifyRef.current}
+          />
+          <ExportButton
+            label="Tải Bảng kê Thuế KOC (.pdf)"
+            iconName="printer"
+            className="btn ghost"
+            url={() => api.export.kocTaxPdfUrl()}
+            fallbackName="DropshipOpsVN-BangKe-Thue-KOC.pdf"
+            notify={notifyRef.current}
+          />
           <button type="button" className="btn ghost" onClick={manualRefresh} disabled={loading}>
             <Icon name="refresh" size={15} />
             Làm mới

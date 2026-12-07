@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import DetailDrawer from '../components/DetailDrawer';
 import Icon from '../components/Icons';
+import ExportButton from '../components/ExportButton';
 import KpiCard from '../components/KpiCard';
 import PaginationBar from '../components/PaginationBar';
 import { api, fmtDate, fmtMoney } from '../api/client';
@@ -1004,7 +1005,15 @@ export default function AfterSalesPage({ offers = [], notify, initialTab = 'tick
               </select>
             </div>
 
-            <div className="row" style={{ gap: 8, flexShrink: 0 }}>
+            <div className="row" style={{ gap: 8, flexShrink: 0, flexWrap: 'wrap' }}>
+              <ExportButton
+                label="Xuất Excel CSKH (.xlsx)"
+                iconName="fileSpreadsheet"
+                className="btn ghost"
+                url={() => api.export.afterSalesXlsxUrl()}
+                fallbackName="DropshipOpsVN-HauMai-CSKH.xlsx"
+                notify={notifyRef.current}
+              />
               <button type="button" className="btn ghost" onClick={handleManualRefresh} disabled={loading}>
                 <Icon name="refresh" size={14} />
                 Tải lại
@@ -1932,6 +1941,14 @@ export default function AfterSalesPage({ offers = [], notify, initialTab = 'tick
                 <Icon name="edit" size={14} />
                 Cập nhật ghi chú &amp; giờ SLA
               </button>
+              <ExportButton
+                label="Tải Phiếu Bảo hành (.pdf)"
+                iconName="printer"
+                className="btn ghost sm"
+                url={() => api.export.afterSalesWarrantyPdfUrl(selectedTicket.id)}
+                fallbackName={`DropshipOpsVN-PhieuBaoHanh-${selectedTicket.ticketCode || selectedTicket.id}.pdf`}
+                notify={notifyRef.current}
+              />
               {selectedTicket.status !== 'Đã hoàn tất' && (
                 <button
                   type="button"
