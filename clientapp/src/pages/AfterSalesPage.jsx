@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import DetailDrawer from '../components/DetailDrawer';
 import Icon from '../components/Icons';
 import KpiCard from '../components/KpiCard';
+import PaginationBar from '../components/PaginationBar';
 import { api, fmtDate, fmtMoney } from '../api/client';
 import { safeHttpUrl } from '../utils/safety';
 
@@ -320,6 +321,12 @@ export default function AfterSalesPage({ offers = [], notify, initialTab = 'tick
   const [queryText, setQueryText] = useState('');
   const [issueFilter, setIssueFilter] = useState('Tất cả');
   const [statusFilter, setStatusFilter] = useState('Tất cả');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    setPage(1);
+  }, [queryText, issueFilter, statusFilter]);
 
   const [updatingId, setUpdatingId] = useState(null);
   const [editTicket, setEditTicket] = useState(null);
@@ -1048,7 +1055,9 @@ export default function AfterSalesPage({ offers = [], notify, initialTab = 'tick
                       </td>
                     </tr>
                   ) : (
-                    tickets.map((t) => {
+                    tickets
+                      .slice((Math.min(page, Math.max(1, Math.ceil(tickets.length / pageSize))) - 1) * pageSize, Math.min(page, Math.max(1, Math.ceil(tickets.length / pageSize))) * pageSize)
+                      .map((t) => {
                       const stampUrl = buildVerifyStampUrl(t.miniStampCode);
                       const elapsed = computeElapsedHours(t.createdAtUtc);
                       const isDone = t.status === 'Đã hoàn tất';
@@ -1257,6 +1266,17 @@ export default function AfterSalesPage({ offers = [], notify, initialTab = 'tick
                 </tbody>
               </table>
             </div>
+            <PaginationBar
+              page={Math.min(page, Math.max(1, Math.ceil(tickets.length / pageSize)))}
+              pageSize={pageSize}
+              totalItems={tickets.length}
+              onPageChange={setPage}
+              onPageSizeChange={(sz) => {
+                setPageSize(sz);
+                setPage(1);
+              }}
+              itemLabel="phiếu CSKH"
+            />
           </div>
         </div>
       )}
@@ -1876,7 +1896,7 @@ export default function AfterSalesPage({ offers = [], notify, initialTab = 'tick
                 onClick={() => setDrawerTab('customer')}
               >
                 <Icon name="clock" size={14} />
-                Góc nhìn Khách hàng &amp; SLA 5★
+                Khách hàng &amp; SLA 5★
               </button>
               <button
                 type="button"
@@ -1886,7 +1906,7 @@ export default function AfterSalesPage({ offers = [], notify, initialTab = 'tick
                 onClick={() => setDrawerTab('finance')}
               >
                 <Icon name="wallet" size={14} />
-                Góc nhìn Tài chính (Hoàn tiền vs Đổi 1-1)
+                Tài chính (Hoàn vs Đổi 1-1)
               </button>
               <button
                 type="button"
@@ -1896,7 +1916,7 @@ export default function AfterSalesPage({ offers = [], notify, initialTab = 'tick
                 onClick={() => setDrawerTab('legal')}
               >
                 <Icon name="shieldCheck" size={14} />
-                Pháp lý NĐ 43, Tem MiniStamp &amp; Trách nhiệm Xưởng
+                NĐ 43 &amp; Tem MiniStamp
               </button>
             </div>
           ) : null

@@ -1086,12 +1086,26 @@ export default function ShipmentLedgerView({
         {/* Right Column: Detailed Active Batch Workbench */}
         <section className="slv-detail">
           {!activeBatch ? (
-            <div className="card center" style={{ padding: '44px 20px' }}>
-              <Icon name="package" size={30} />
-              <div style={{ fontWeight: 700, marginTop: 8 }}>
-                {loading ? 'Đang nạp hồ sơ lô hàng...' : 'Chọn một lô hàng ở cột trái để xem P&L Thuế, Kho & Bản đồ'}
+            (loading || detailLoading) ? (
+              <div className="card center" style={{ padding: '48px 20px' }} role="status">
+                <span className="ops-spin" style={{ display: 'inline-flex', color: 'var(--brand)' }}>
+                  <Icon name="refresh" size={28} />
+                </span>
+                <div style={{ fontWeight: 700, marginTop: 10, color: 'var(--text)' }}>
+                  Đang nạp hồ sơ chi tiết lô hàng...
+                </div>
+                <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+                  Đang đồng bộ P&amp;L 7 chế độ thuế 2026, tồn kho MiniWMS &amp; tuyến GPS.
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="card center" style={{ padding: '44px 20px' }}>
+                <Icon name="package" size={30} />
+                <div style={{ fontWeight: 700, marginTop: 8 }}>
+                  Chọn một lô hàng ở cột trái để xem P&L Thuế, Kho &amp; Bản đồ
+                </div>
+              </div>
+            )
           ) : (
             <>
               {/* Active Batch Banner + Sub-Tabs */}

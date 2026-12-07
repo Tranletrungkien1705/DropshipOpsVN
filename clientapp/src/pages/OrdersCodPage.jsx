@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import DetailDrawer from '../components/DetailDrawer';
 import Icon from '../components/Icons';
 import KpiCard from '../components/KpiCard';
+import PaginationBar from '../components/PaginationBar';
 import { api, fmtDate, fmtMoney } from '../api/client';
 
 const CHANNELS = [
@@ -370,11 +371,17 @@ export default function OrdersCodPage({ offers = [], notify }) {
   const [warmupAttempt, setWarmupAttempt] = useState(0);
   const [error, setError] = useState('');
 
-  // Filters
+  // Filters & Pagination
   const [q, setQ] = useState('');
   const [channelFilter, setChannelFilter] = useState('Tất cả');
   const [statusFilter, setStatusFilter] = useState('Tất cả');
   const [riskFilter, setRiskFilter] = useState('Tất cả');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    setPage(1);
+  }, [q, channelFilter, statusFilter, riskFilter]);
 
   // Action busy state
   const [busyId, setBusyId] = useState(null);
@@ -914,7 +921,9 @@ export default function OrdersCodPage({ offers = [], notify }) {
                   </td>
                 </tr>
               ) : (
-                orders.map((o) => {
+                orders
+                  .slice((Math.min(page, Math.max(1, Math.ceil(orders.length / pageSize))) - 1) * pageSize, Math.min(page, Math.max(1, Math.ceil(orders.length / pageSize))) * pageSize)
+                  .map((o) => {
                   const score = Number(o.riskScore) || 0;
                   const riskColor = getRiskColor(score);
                   const isBusy = busyId === o.id;
@@ -1189,6 +1198,17 @@ export default function OrdersCodPage({ offers = [], notify }) {
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          page={Math.min(page, Math.max(1, Math.ceil(orders.length / pageSize)))}
+          pageSize={pageSize}
+          totalItems={orders.length}
+          onPageChange={setPage}
+          onPageSizeChange={(sz) => {
+            setPageSize(sz);
+            setPage(1);
+          }}
+          itemLabel="đơn hàng"
+        />
       </div>
 
       {znsModalOrder && (() => {

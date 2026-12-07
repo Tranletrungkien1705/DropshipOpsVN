@@ -79,7 +79,7 @@ public class SourcingCalculatorService : ISourcingCalculatorService
                 PiShipVnd: 0m,
                 AdsPct: 0.26m,
                 PackagingVnd: 0m,
-                SellerOutboundShipVnd: 25000m,
+                SellerOutboundShipVnd: 26000m,
                 ReturnShipCostVnd: 28000m);
         }
 
@@ -110,10 +110,10 @@ public class SourcingCalculatorService : ISourcingCalculatorService
                 PaymentFeePct: 0.06m,
                 FixedOrderFeeVnd: 3000m,
                 PiShipVnd: 2000m,
-                AdsPct: 0.06m,
+                AdsPct: 0.12m,
                 PackagingVnd: 2000m,
                 SellerOutboundShipVnd: 0m,
-                ReturnShipCostVnd: 0m); // PiShip covers 100% return shipping
+                ReturnShipCostVnd: 3000m); // PiShip covers 100% return shipping; 3,000đ inspection/packing return loss
         }
 
         // Default: tiktok_affiliate (2025–2026)
@@ -122,14 +122,15 @@ public class SourcingCalculatorService : ISourcingCalculatorService
         else if (isTechOrLive) tiktokComm = 0.10m;
         else if (isDiy || isCamping) tiktokComm = 0.11m;
         else if (ContainsAny(cat, "Gia dụng", "Thú cưng", "Thể thao", "Sức khỏe", "Smart Home", "Decor")) tiktokComm = 0.12m;
-        else tiktokComm = 0.14m; // Office / Fashion / Beauty / Baby / STEM / B2B
+        else if (isBeauty) tiktokComm = 0.15m;
+        else tiktokComm = 0.14m; // Office / Fashion / Baby / STEM / B2B
 
         return new ChannelEconomics(
             CommissionPct: tiktokComm,
             PaymentFeePct: 0.06m, // Transaction fee effective 09/05/2026
             FixedOrderFeeVnd: 3000m, // Order processing fee effective 27/10/2025–2026
             PiShipVnd: 0m,
-            AdsPct: 0.08m,
+            AdsPct: 0.18m, // 10% KOC Affiliate + 8% GMV Max Ads/Voucher
             PackagingVnd: 2000m,
             SellerOutboundShipVnd: 0m,
             ReturnShipCostVnd: 18000m); // Non-mall return shipping weighted by return rate

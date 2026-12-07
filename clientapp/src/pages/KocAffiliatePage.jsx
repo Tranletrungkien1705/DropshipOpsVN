@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import DetailDrawer from '../components/DetailDrawer';
 import Icon from '../components/Icons';
 import KpiCard from '../components/KpiCard';
+import PaginationBar from '../components/PaginationBar';
 import { api, fmtMoney } from '../api/client';
 
 const PLATFORMS = [
@@ -232,10 +233,16 @@ export default function KocAffiliatePage({ offers = [], notify }) {
   const [warmupAttempt, setWarmupAttempt] = useState(0);
   const [error, setError] = useState('');
 
-  // Filters
+  // Filters & Pagination
   const [q, setQ] = useState('');
   const [platformFilter, setPlatformFilter] = useState('Tất cả');
   const [statusFilter, setStatusFilter] = useState('Tất cả');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    setPage(1);
+  }, [q, platformFilter, statusFilter]);
 
   // Create modal
   const [showCreate, setShowCreate] = useState(false);
@@ -854,7 +861,9 @@ export default function KocAffiliatePage({ offers = [], notify }) {
                   </td>
                 </tr>
               ) : (
-                campaigns.map((c) => {
+                campaigns
+                  .slice((Math.min(page, Math.max(1, Math.ceil(campaigns.length / pageSize))) - 1) * pageSize, Math.min(page, Math.max(1, Math.ceil(campaigns.length / pageSize))) * pageSize)
+                  .map((c) => {
                   const hasPit10 = Number(c.bookingFeeVnd) >= PIT_THRESHOLD_VND;
                   const isConfirmDelete = confirmDeleteId === c.id;
                   const isDeleting = deletingId === c.id;
@@ -1031,6 +1040,17 @@ export default function KocAffiliatePage({ offers = [], notify }) {
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          page={Math.min(page, Math.max(1, Math.ceil(campaigns.length / pageSize)))}
+          pageSize={pageSize}
+          totalItems={campaigns.length}
+          onPageChange={setPage}
+          onPageSizeChange={(sz) => {
+            setPageSize(sz);
+            setPage(1);
+          }}
+          itemLabel="chiến dịch"
+        />
       </div>
 
       {/* Create KOC Modal */}
@@ -1411,7 +1431,7 @@ export default function KocAffiliatePage({ offers = [], notify }) {
                 onClick={() => setDrawerTab('performance')}
               >
                 <Icon name="trendingUp" size={14} />
-                Hiệu quả GMV / ROI vs Benchmark
+                GMV / ROI vs Benchmark
               </button>
               <button
                 type="button"
@@ -1421,7 +1441,7 @@ export default function KocAffiliatePage({ offers = [], notify }) {
                 onClick={() => setDrawerTab('tax')}
               >
                 <Icon name="calculator" size={14} />
-                Thuế &amp; Dòng tiền 2026 (Đối chiếu Luật)
+                Thuế 2026 (7% / 10%)
               </button>
               <button
                 type="button"
@@ -1431,7 +1451,7 @@ export default function KocAffiliatePage({ offers = [], notify }) {
                 onClick={() => setDrawerTab('traffic')}
               >
                 <Icon name="target" size={14} />
-                Phản biện Chất lượng Traffic (Bull vs Bear)
+                Phản biện Traffic (Bull/Bear)
               </button>
             </div>
           ) : null

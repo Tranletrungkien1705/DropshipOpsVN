@@ -180,9 +180,10 @@ public sealed class DropshipWorkflowService
         var openTickets = await db.AfterSalesTickets.CountAsync(t => t.Status != "Đã hoàn tất", ct);
 
         // Tính thuế / tiết kiệm theo ngữ cảnh quy trình
+        var wfEcon = SourcingCalculatorService.GetChannelEconomics(offer.Category, evalOpts.Channel);
         var estimatedTaxOrSavings = workflow.Code switch
         {
-            "DS-WF-02" => Math.Round(monthlyOrders * 0.05m * (28000m + salePrice * 0.08m), 0, MidpointRounding.AwayFromZero), // Tiết kiệm chống bom COD giảm 5% hoàn
+            "DS-WF-02" => Math.Round(monthlyOrders * 0.05m * (28000m + salePrice * wfEcon.AdsPct), 0, MidpointRounding.AwayFromZero), // Tiết kiệm chống bom COD giảm 5% hoàn
             "DS-WF-03" => Math.Round(poQty * eval.LandedCostBulkVnd * 0.10m, 0, MidpointRounding.AwayFromZero), // Tiết kiệm thuế NK 10% nhờ C/O Form E
             "DS-WF-06" => Math.Round(estimatedRevenue * 0.015m, 0, MidpointRounding.AwayFromZero), // Thuế HKD 1.5% tham chiếu
             _ => Math.Max(0m, Math.Round((eval.LandedCostRetailVnd - eval.LandedCostBulkVnd) * poQty, 0, MidpointRounding.AwayFromZero))

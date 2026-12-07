@@ -904,7 +904,8 @@ public sealed class SourcingIntelligenceService
         {
             comboUnitLanded = dto.LandedCostBulkVnd;
             comboOrderLanded = Math.Round(comboUnitLanded * comboPack, 0, MidpointRounding.AwayFromZero);
-            comboSalePrice = Math.Round(salePrice * comboPack * 0.95m, 0, MidpointRounding.AwayFromZero);
+            var rawComboSale = Math.Round(salePrice * comboPack * 0.95m, 0, MidpointRounding.AwayFromZero);
+            comboSalePrice = salePrice < 10000m ? Math.Max(129000m, rawComboSale) : rawComboSale;
             comboTitle = $"Đóng Combo / Hộp {comboPack} cái (AOV {comboSalePrice:N0}đ)";
             comboInsight = $"Phí hạ tầng 3.000đ giảm từ {(3000m / Math.Max(1m, salePrice) * 100m):0.0}% xuống chỉ còn {(3000m / Math.Max(1m, comboSalePrice) * 100m):0.0}% doanh thu.";
         }
@@ -1236,9 +1237,9 @@ public sealed class SourcingIntelligenceService
 
     private static string FormatChannelLabel(string channel, SupplierOfferEvaluatedDto eval) => channel switch
     {
-        "ads_landing" => "Landing Page Ads (Phí 2% + Ads 26% + 3PL 25k)",
-        "shopee_search" => $"Shopee Search (Phí {eval.PlatformFeePctApplied:0.#}% + 3k hạ tầng + 2k PiShip)",
-        _ => $"TikTok Affiliate (Phí {eval.PlatformFeePctApplied:0.#}% + 3k xử lý + Ads 8%)"
+        "ads_landing" => "Landing Page Ads (Phí 2% + Ads 26% + 3PL 26k)",
+        "shopee_search" => $"Shopee Search (Phí {eval.PlatformFeePctApplied:0.#}% + 3k hạ tầng + 2k PiShip + 12% Ads/Voucher)",
+        _ => $"TikTok Affiliate (Phí {eval.PlatformFeePctApplied:0.#}% + 3k xử lý + 18% KOC/Ads)"
     };
 
     private static string Truncate(string value, int maxLen)

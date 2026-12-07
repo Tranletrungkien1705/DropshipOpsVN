@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon, { getStepActionIcon } from '../components/Icons';
 import KpiCard from '../components/KpiCard';
+import PaginationBar from '../components/PaginationBar';
 import { api, fmtDate, fmtMoney } from '../api/client';
 
 const MAX_WARMUP_ATTEMPTS = 24;
@@ -125,8 +126,10 @@ export default function WorkflowBuilderPage({ offers = [], notify, onNavigate })
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
-  // Search filter in left list
+  // Search filter in left list & logs pagination
   const [listFilter, setListFilter] = useState('');
+  const [logsPage, setLogsPage] = useState(1);
+  const [logsPageSize, setLogsPageSize] = useState(10);
 
   const notifyRef = useRef(notify);
   useEffect(() => {
@@ -456,6 +459,7 @@ export default function WorkflowBuilderPage({ offers = [], notify, onNavigate })
       }
       if (res?.runLog) {
         setRecentLogs((prev) => [res.runLog, ...prev].slice(0, 20));
+        setLogsPage(1);
       }
       notifyRef.current?.(
         `Đã chạy ${selectedWorkflow.code} trên ${res?.runLog?.skuCode || runSku} (${res?.verdict || 'Hoàn tất'}).`,
@@ -1191,71 +1195,86 @@ export default function WorkflowBuilderPage({ offers = [], notify, onNavigate })
                     Chưa có lịch sử chạy. Nhấn &ldquo;Chạy luồng ngay&rdquo; ở trên để tạo log thực thi đầu tiên.
                   </div>
                 ) : (
-                  <div className="table-wrap" style={{ overflowX: 'hidden' }}>
-                    <table className="data-table" style={{ width: '100%', tableLayout: 'fixed' }}>
-                      <colgroup>
-                        <col style={{ width: '15%' }} />
-                        <col style={{ width: '34%' }} />
-                        <col style={{ width: '21%' }} />
-                        <col style={{ width: '15%' }} />
-                        <col style={{ width: '15%' }} />
-                      </colgroup>
-                      <thead>
-                        <tr>
-                          <th>Thời gian</th>
-                          <th>Luồng / SKU &amp; SL</th>
-                          <th className="right">Doanh thu / Lãi ròng</th>
-                          <th className="right">Ngân sách PO</th>
-                          <th>Trạng thái</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {recentLogs.map((log) => (
-                          <tr
-                            key={log.id}
-                            className="row-clickable"
-                            onClick={() => setInspectedLog(log)}
-                            title={log.summary}
-                          >
-                            <td className="mono tnum" style={{ fontSize: 11.5, wordBreak: 'break-word' }}>
-                              {fmtDate(log.executedAtUtc)}
-                            </td>
-                            <td style={{ minWidth: 0 }}>
-                              <div className="row" style={{ gap: 5, flexWrap: 'wrap' }}>
-                                <span className="badge primary mono" style={{ fontSize: 10.2 }}>{log.workflowCode}</span>
-                                <span className="mono" style={{ fontWeight: 700, fontSize: 11.5 }}>{log.skuCode}</span>
-                                <span className="pill" style={{ padding: '1px 6px', fontSize: 10.2 }}>
-                                  ×{Number(log.monthlyOrders || 0).toLocaleString('vi-VN')}
-                                </span>
-                              </div>
-                              <div className="muted" style={{ fontSize: 11.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 2 }}>
-                                {log.workflowName}
-                              </div>
-                            </td>
-                            <td className="right mono tnum" style={{ wordBreak: 'break-word' }}>
-                              <div style={{ fontSize: 12, fontWeight: 600 }}>{fmtMoney(log.estimatedRevenueVnd)}</div>
-                              <div
-                                style={{
-                                  fontSize: 11.2,
-                                  fontWeight: 700,
-                                  color: Number(log.estimatedNetProfitVnd || 0) >= 0 ? 'var(--ok)' : 'var(--err)'
-                                }}
-                              >
-                                Lãi: {fmtMoney(log.estimatedNetProfitVnd)}
-                              </div>
-                            </td>
-                            <td className="right mono tnum" style={{ fontSize: 12, wordBreak: 'break-word' }}>
-                              {fmtMoney(log.poBudgetVnd)}
-                            </td>
-                            <td>
-                              <span className={`badge ${statusTagTone(log.status)}`} style={{ fontSize: 10.8, whiteSpace: 'nowrap' }}>
-                                {log.status || 'Success'}
-                              </span>
-                            </td>
+                  <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius)', overflow: 'hidden', background: '#fff' }}>
+                    <div className="table-wrap" style={{ overflowX: 'hidden', border: 'none', borderRadius: 0 }}>
+                      <table className="data-table" style={{ width: '100%', tableLayout: 'fixed' }}>
+                        <colgroup>
+                          <col style={{ width: '15%' }} />
+                          <col style={{ width: '34%' }} />
+                          <col style={{ width: '21%' }} />
+                          <col style={{ width: '15%' }} />
+                          <col style={{ width: '15%' }} />
+                        </colgroup>
+                        <thead>
+                          <tr>
+                            <th>Thời gian</th>
+                            <th>Luồng / SKU &amp; SL</th>
+                            <th className="right">Doanh thu / Lãi ròng</th>
+                            <th className="right">Ngân sách PO</th>
+                            <th>Trạng thái</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody>
+                          {recentLogs
+                            .slice((Math.min(logsPage, Math.max(1, Math.ceil(recentLogs.length / logsPageSize))) - 1) * logsPageSize, Math.min(logsPage, Math.max(1, Math.ceil(recentLogs.length / logsPageSize))) * logsPageSize)
+                            .map((log) => (
+                            <tr
+                              key={log.id}
+                              className="row-clickable"
+                              onClick={() => setInspectedLog(log)}
+                              title={log.summary}
+                            >
+                              <td className="mono tnum" style={{ fontSize: 11.5, wordBreak: 'break-word' }}>
+                                {fmtDate(log.executedAtUtc)}
+                              </td>
+                              <td style={{ minWidth: 0 }}>
+                                <div className="row" style={{ gap: 5, flexWrap: 'wrap' }}>
+                                  <span className="badge primary mono" style={{ fontSize: 10.2 }}>{log.workflowCode}</span>
+                                  <span className="mono" style={{ fontWeight: 700, fontSize: 11.5 }}>{log.skuCode}</span>
+                                  <span className="pill" style={{ padding: '1px 6px', fontSize: 10.2 }}>
+                                    ×{Number(log.monthlyOrders || 0).toLocaleString('vi-VN')}
+                                  </span>
+                                </div>
+                                <div className="muted" style={{ fontSize: 11.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 2 }}>
+                                  {log.workflowName}
+                                </div>
+                              </td>
+                              <td className="right mono tnum" style={{ wordBreak: 'break-word' }}>
+                                <div style={{ fontSize: 12, fontWeight: 600 }}>{fmtMoney(log.estimatedRevenueVnd)}</div>
+                                <div
+                                  style={{
+                                    fontSize: 11.2,
+                                    fontWeight: 700,
+                                    color: Number(log.estimatedNetProfitVnd || 0) >= 0 ? 'var(--ok)' : 'var(--err)'
+                                  }}
+                                >
+                                  Lãi: {fmtMoney(log.estimatedNetProfitVnd)}
+                                </div>
+                              </td>
+                              <td className="right mono tnum" style={{ fontSize: 12, wordBreak: 'break-word' }}>
+                                {fmtMoney(log.poBudgetVnd)}
+                              </td>
+                              <td>
+                                <span className={`badge ${statusTagTone(log.status)}`} style={{ fontSize: 10.8, whiteSpace: 'nowrap' }}>
+                                  {log.status || 'Success'}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <PaginationBar
+                      page={Math.min(logsPage, Math.max(1, Math.ceil(recentLogs.length / logsPageSize)))}
+                      pageSize={logsPageSize}
+                      totalItems={recentLogs.length}
+                      onPageChange={setLogsPage}
+                      onPageSizeChange={(sz) => {
+                        setLogsPageSize(sz);
+                        setLogsPage(1);
+                      }}
+                      itemLabel="lượt chạy"
+                    />
                   </div>
                 )}
               </section>

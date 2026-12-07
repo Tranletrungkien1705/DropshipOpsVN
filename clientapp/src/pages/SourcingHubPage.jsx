@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Icon from '../components/Icons';
 import SkuAnalysis360Drawer from '../components/sourcing/SkuAnalysis360Drawer';
 import KpiCard from '../components/KpiCard';
+import PaginationBar from '../components/PaginationBar';
 import { api, fmtDate, fmtMoney } from '../api/client';
 import { safeHttpUrl } from '../utils/safety';
 
@@ -249,6 +250,8 @@ export default function SourcingHubPage({
   const [warmingUp, setWarmingUp] = useState(false);
   const [warmupAttempt, setWarmupAttempt] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
 
   // Scanner & Trend Alerts state
   const [scanner, setScanner] = useState(null);
@@ -315,6 +318,7 @@ export default function SourcingHubPage({
   const scannerAbortRef = useRef(null);
   const scannerRetryTimerRef = useRef(null);
   const scannerAttemptsRef = useRef(0);
+  const autoProbeDoneRef = useRef(false);
 
   const isMountedRef = useRef(true);
 
@@ -572,6 +576,10 @@ export default function SourcingHubPage({
   }
 
   useEffect(() => {
+    setPage(1);
+  }, [categoryFilter, platformFilter, verdictFilter, sortBy, searchQuery]);
+
+  useEffect(() => {
     loadOffers(false);
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -619,6 +627,10 @@ export default function SourcingHubPage({
   useEffect(() => {
     if (subView === 'scanner') {
       loadScanner(false);
+      if (!autoProbeDoneRef.current && !probeResult && !probeLoading) {
+        autoProbeDoneRef.current = true;
+        handleRunScannerProbe(null, true);
+      }
     }
     return () => {
       if (scannerRetryTimerRef.current) {
@@ -629,7 +641,7 @@ export default function SourcingHubPage({
         scannerAbortRef.current.abort();
       }
     };
-  }, [subView]);
+  }, [subView]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (cooldownSecondsLeft <= 0) return undefined;
@@ -852,11 +864,13 @@ export default function SourcingHubPage({
     }
   }
 
-  async function handleRunScannerProbe(e) {
+  async function handleRunScannerProbe(e, silent = false) {
     if (e) e.preventDefault();
     const qTrim = String(probeQuery || '').trim();
     if (!qTrim) {
-      notifyRef.current?.('Vui lòng nhập từ khóa sản phẩm để quét đối thủ & giá sàn Live.', 'err');
+      if (!silent) {
+        notifyRef.current?.('Vui lòng nhập từ khóa sản phẩm để quét đối thủ & giá sàn Live.', 'err');
+      }
       return;
     }
     setProbeLoading(true);
@@ -867,11 +881,15 @@ export default function SourcingHubPage({
         category: probeCategory && probeCategory !== 'Tất cả' ? probeCategory : ''
       });
       setProbeResult(res);
-      notifyRef.current?.(`Đã quét đối thủ & giá sàn Live cho "${qTrim}".`, 'ok');
+      if (!silent) {
+        notifyRef.current?.(`Đã quét đối thủ & giá sàn Live cho "${qTrim}".`, 'ok');
+      }
     } catch (err) {
       const msg = err?.message || 'Không thể tra cứu đối thủ Live lúc này.';
       setProbeError(msg);
-      notifyRef.current?.(msg, 'err');
+      if (!silent) {
+        notifyRef.current?.(msg, 'err');
+      }
     } finally {
       setProbeLoading(false);
     }
@@ -1018,7 +1036,7 @@ export default function SourcingHubPage({
         <div className="econ-bar-item">
           <span className="econ-bar-label">Chế độ nhập &amp; cước TQ-VN</span>
           <select value={mode} onChange={(e) => setMode(e.target.value)} aria-label="Chế độ nhập hàng">
-            <option value="retail">Lẻ &lt;50kg (30.000đ/kg, phí 2%)</option>
+            <option value="retail">Lẻ &lt;50kg (26k/kg · chia ship kiện)</option>
             <option value="bulk">Lô &gt;500kg (18.000đ/kg, -12% xưởng)</option>
             <option value="vn_warehouse">Tổng kho VN / Ghép cont (16.000đ/kg)</option>
           </select>
@@ -1026,9 +1044,9 @@ export default function SourcingHubPage({
         <div className="econ-bar-item">
           <span className="econ-bar-label">Kênh bán &amp; Chi phí Ads</span>
           <select value={channel} onChange={(e) => setChannel(e.target.value)} aria-label="Kênh bán">
-            <option value="tiktok_affiliate">TikTok Shop / Affiliate (14% sàn + 8% Ads)</option>
-            <option value="shopee_search">Shopee VN (Phí 2026 + PiShip)</option>
-            <option value="ads_landing">Ads Landing Page (2% cổng TT + 26% Ads)</option>
+            <option value="tiktok_affiliate">TikTok Shop 2026 (HH + 6% + 3k + KOC/Ads 18%)</option>
+            <option value="shopee_search">Shopee VN 2026 (HH + 6% + 3k + PiShip + Ads 12%)</option>
+            <option value="ads_landing">Landing Page Ads (2% + 26% Ads + 26k ship)</option>
           </select>
         </div>
         <div className="econ-bar-item">
@@ -1048,6 +1066,10 @@ export default function SourcingHubPage({
   }
 
   function renderSuppliersView() {
+    const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
+    const safePage = Math.min(page, totalPages);
+    const pagedItems = items.slice((safePage - 1) * pageSize, safePage * pageSize);
+
     return (
       <>
         <div className="view-header">
@@ -1199,7 +1221,7 @@ export default function SourcingHubPage({
                     </td>
                   </tr>
                 ) : (
-                  items.map((o) => (
+                  pagedItems.map((o) => (
                     <tr
                       key={o.id}
                       className={`row-clickable ${o.isRedOceanTrap ? 'trap-row' : ''}`}
@@ -1246,7 +1268,7 @@ export default function SourcingHubPage({
                         <div style={{ fontWeight: 800, color: 'var(--text)' }}>{fmtMoney(o.activeLandedCostVnd)}</div>
                         <div className="muted" style={{ fontSize: 10.5 }}>
                           {o.factoryPriceCny > 0
-                            ? `${Number(o.factoryPriceCny).toFixed(1)}¥ (+${Number(o.domesticCnShipCny).toFixed(0)}¥) · Lô ${fmtMoney(o.landedCostBulkVnd)}`
+                            ? `${Number(o.factoryPriceCny).toFixed(1)}¥ (+${Number(o.domesticCnShipCny).toFixed(0)}¥/kiện) · Lô ${fmtMoney(o.landedCostBulkVnd)}`
                             : `Kho VN · MOQ ${o.moq} · ${o.weightKg}kg`}
                         </div>
                       </td>
@@ -1311,6 +1333,17 @@ export default function SourcingHubPage({
               </tbody>
             </table>
           </div>
+          <PaginationBar
+            page={safePage}
+            pageSize={pageSize}
+            totalItems={items.length}
+            onPageChange={setPage}
+            onPageSizeChange={(sz) => {
+              setPageSize(sz);
+              setPage(1);
+            }}
+            itemLabel="SKU"
+          />
         </div>
       </>
     );
@@ -1617,104 +1650,114 @@ export default function SourcingHubPage({
                   )}
                 </div>
 
-                {/* VN Competitors + 2026 Platform Fee Table */}
+                {/* VN Competitors + 2026 Platform Fee Cards (Zero-Overflow) */}
                 <div className="angle-grid-2">
-                  <div>
+                  <div style={{ minWidth: 0 }}>
                     <strong style={{ fontSize: 13, display: 'block', marginBottom: 8 }}>
                       Đối thủ &amp; Mặt bằng giá tham chiếu tại VN
                     </strong>
-                    <div className="comp-table-wrap">
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>Đối thủ / Phân khúc</th>
-                            <th>Kênh</th>
-                            <th>Khoảng giá</th>
-                            <th>Khe hở cạnh tranh</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {(Array.isArray(probeResult.competitors) && probeResult.competitors.length > 0
-                            ? probeResult.competitors
-                            : [
-                                {
-                                  competitorName: 'Shop Mall / Gian hàng chính hãng',
-                                  channel: 'Shopee Mall',
-                                  priceRangeLabel: '220.000đ – 490.000đ',
-                                  weaknessToExploit: 'Giá thấp hơn 12-18% nhờ đi thẳng xưởng 1688, kèm combo quà tặng.'
-                                },
-                                {
-                                  competitorName: 'Shop Viral KOC TikTok',
-                                  channel: 'TikTok Shop',
-                                  priceRangeLabel: '149.000đ – 299.000đ',
-                                  weaknessToExploit: 'Tối ưu HDSD tiếng Việt + tem QR bảo hành MiniStamp giảm hoàn.'
-                                }
-                              ]
-                          ).map((comp, idx) => (
-                            <tr key={idx}>
-                              <td style={{ fontWeight: 700 }}>{comp.competitorName || comp.name}</td>
-                              <td><span className="badge secondary">{comp.channel || comp.platform}</span></td>
-                              <td className="mono tnum" style={{ whiteSpace: 'nowrap', fontWeight: 700 }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {(Array.isArray(probeResult.competitors) && probeResult.competitors.length > 0
+                        ? probeResult.competitors
+                        : [
+                            {
+                              competitorName: 'Shop Mall / Gian hàng chính hãng',
+                              channel: 'Shopee Mall',
+                              priceRangeLabel: '220.000đ – 490.000đ',
+                              weaknessToExploit: 'Giá thấp hơn 12-18% nhờ đi thẳng xưởng 1688, kèm combo quà tặng.'
+                            },
+                            {
+                              competitorName: 'Shop Viral KOC TikTok',
+                              channel: 'TikTok Shop',
+                              priceRangeLabel: '149.000đ – 299.000đ',
+                              weaknessToExploit: 'Tối ưu HDSD tiếng Việt + tem QR bảo hành MiniStamp giảm hoàn.'
+                            }
+                          ]
+                      ).map((comp, idx) => (
+                        <div
+                          key={idx}
+                          style={{
+                            border: '1px solid var(--border)',
+                            borderRadius: 10,
+                            padding: '10px 12px',
+                            background: 'var(--surface-subtle)',
+                            minWidth: 0
+                          }}
+                        >
+                          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 4 }}>
+                            <div style={{ fontWeight: 700, fontSize: 12.6, color: 'var(--text)', wordBreak: 'break-word', flex: '1 1 160px' }}>
+                              {comp.competitorName || comp.name}
+                            </div>
+                            <div className="row" style={{ gap: 6, flexShrink: 0 }}>
+                              <span className="badge secondary" style={{ fontSize: 10.5 }}>{comp.channel || comp.platform}</span>
+                              <span className="badge primary mono tnum" style={{ fontSize: 10.5 }}>
                                 {comp.priceRangeLabel || comp.priceRange || comp.priceRangeVnd || '—'}
-                              </td>
-                              <td style={{ color: 'var(--brand-hover)', fontWeight: 600 }}>
-                                {comp.weaknessToExploit || comp.ourAngle || comp.gapToAttack || comp.counterMove || '—'}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                              </span>
+                            </div>
+                          </div>
+                          <div style={{ fontSize: 12, color: 'var(--brand-hover)', fontWeight: 600, lineHeight: 1.4, wordBreak: 'break-word' }}>
+                            Khe hở: {comp.weaknessToExploit || comp.ourAngle || comp.gapToAttack || comp.counterMove || '—'}
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   </div>
 
-                  <div>
+                  <div style={{ minWidth: 0 }}>
                     <strong style={{ fontSize: 13, display: 'block', marginBottom: 8 }}>
                       Bảng Biểu phí Sàn TMĐT Việt Nam 2026
                     </strong>
-                    <div className="comp-table-wrap">
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>Sàn TMĐT</th>
-                            <th>Phí cố định &amp; DV</th>
-                            <th>Phí hạ tầng</th>
-                            <th>Lưu ý 2026</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {(Array.isArray(probeResult.platformFees2026) && probeResult.platformFees2026.length > 0
-                            ? probeResult.platformFees2026
-                            : [
-                                {
-                                  platform: 'Shopee VN',
-                                  commissionNote: probeResult.marketBaseline?.shopeeFee2026 || '12% – 15% (Freeship/Voucher Xtra)',
-                                  infraFee: '3.000đ/đơn',
-                                  note: 'PiShip & phạt đơn <60k'
-                                },
-                                {
-                                  platform: 'TikTok Shop VN',
-                                  commissionNote: probeResult.marketBaseline?.tikTokFee2026 || probeResult.marketBaseline?.tiktokFee2026 || '12.5% – 15% + 6% giao dịch',
-                                  infraFee: '3.000đ/đơn',
-                                  note: 'Khấu trừ thuế 1.5% NĐ 117'
-                                },
-                                {
-                                  platform: 'Lazada VN',
-                                  commissionNote: probeResult.marketBaseline?.lazadaFee2026 || '11% – 14%',
-                                  infraFee: 'Theo gói Max',
-                                  note: 'Ưu thế hàng cồng kềnh'
-                                },
-                                { platform: 'Tiki', commissionNote: '10% – 13% (FBT)', infraFee: 'Phí lưu kho', note: 'Tỷ lệ hoàn COD thấp nhất' }
-                              ]
-                          ).map((pf, idx) => (
-                            <tr key={idx}>
-                              <td style={{ fontWeight: 700 }}>{pf.platform || pf.platformName}</td>
-                              <td className="mono">{pf.commissionNote || pf.feeRate || pf.fee}</td>
-                              <td className="mono" style={{ whiteSpace: 'nowrap' }}>{pf.infraFee || '3.000đ/đơn'}</td>
-                              <td className="muted">{pf.note || '—'}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {(Array.isArray(probeResult.platformFees2026) && probeResult.platformFees2026.length > 0
+                        ? probeResult.platformFees2026
+                        : [
+                            {
+                              platform: 'Shopee VN',
+                              commissionNote: probeResult.marketBaseline?.shopeeFee2026 || '12% – 15% (Freeship/Voucher Xtra)',
+                              infraFee: '3.000đ/đơn',
+                              note: 'PiShip & phạt đơn <60k'
+                            },
+                            {
+                              platform: 'TikTok Shop VN',
+                              commissionNote: probeResult.marketBaseline?.tikTokFee2026 || probeResult.marketBaseline?.tiktokFee2026 || '12.5% – 15% + 6% giao dịch',
+                              infraFee: '3.000đ/đơn',
+                              note: 'Khấu trừ thuế 1.5% NĐ 117'
+                            },
+                            {
+                              platform: 'Lazada VN',
+                              commissionNote: probeResult.marketBaseline?.lazadaFee2026 || '11% – 14%',
+                              infraFee: 'Theo gói Max',
+                              note: 'Ưu thế hàng cồng kềnh'
+                            },
+                            { platform: 'Tiki', commissionNote: '10% – 13% (FBT)', infraFee: 'Phí lưu kho', note: 'Tỷ lệ hoàn COD thấp nhất' }
+                          ]
+                      ).map((pf, idx) => (
+                        <div
+                          key={idx}
+                          style={{
+                            border: '1px solid var(--border)',
+                            borderRadius: 10,
+                            padding: '10px 12px',
+                            background: '#fff',
+                            minWidth: 0
+                          }}
+                        >
+                          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                            <strong style={{ fontSize: 12.6, color: 'var(--text)' }}>{pf.platform || pf.platformName}</strong>
+                            <span className="badge info mono tnum" style={{ fontSize: 10.5 }}>
+                              Hạ tầng: {pf.infraFee || '3.000đ/đơn'}
+                            </span>
+                          </div>
+                          <div className="mono" style={{ fontSize: 11.8, fontWeight: 600, color: 'var(--text-secondary)', wordBreak: 'break-word' }}>
+                            {pf.commissionNote || pf.feeRate || pf.fee}
+                          </div>
+                          {pf.note && (
+                            <div className="muted" style={{ fontSize: 11.5, marginTop: 3, wordBreak: 'break-word' }}>
+                              {pf.note}
+                            </div>
+                          )}
+                        </div>
+                      ))}
                     </div>
                   </div>
                 </div>

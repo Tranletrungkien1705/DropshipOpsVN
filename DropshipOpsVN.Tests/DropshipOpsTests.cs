@@ -934,6 +934,12 @@ public class DropshipOpsTests
             Assert.Equal(24, comboScenario.PackSize);
             Assert.True(comboScenario.NetProfitPerOrderVnd > 0m, $"Expected SC-COMBO positive profit, got {comboScenario.NetProfitPerOrderVnd}");
             Assert.True(comboScenario.NetMarginPct > 0m);
+
+            var trayResp = await client.GetAsync("/api/v1/sourcing/suppliers?q=OFF-TRAP-");
+            Assert.Equal(HttpStatusCode.OK, trayResp.StatusCode);
+            var trayJson = await trayResp.Content.ReadAsStringAsync();
+            Assert.DoesNotContain("~105k", trayJson);
+            Assert.DoesNotContain("đóng gói 18k", trayJson);
         }
         finally
         {

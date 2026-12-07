@@ -35,7 +35,7 @@ function getChannelConfig(channel) {
         platformFeePct: 13.5,
         infraFeeVnd: 3000,
         localShipVnd: 16500,
-        defaultAdsPct: 6,
+        defaultAdsPct: 12,
         feeSummary: '13.5% sàn + 3.000đ hạ tầng'
       };
     default:
@@ -44,7 +44,7 @@ function getChannelConfig(channel) {
         platformFeePct: 14,
         infraFeeVnd: 3000,
         localShipVnd: 18000,
-        defaultAdsPct: 8,
+        defaultAdsPct: 18,
         feeSummary: '14% sàn + 3.000đ hạ tầng'
       };
   }
@@ -174,10 +174,14 @@ export default function SkuAnalysis360Drawer({
   // What-If Sandbox controls
   const [packQty, setPackQty] = useState(1);
   const [comboPriceVnd, setComboPriceVnd] = useState(199000);
-  const [adsPct, setAdsPct] = useState(8);
+  const [adsPct, setAdsPct] = useState(() => getChannelConfig(channel).defaultAdsPct);
   const [sandboxReturnPct, setSandboxReturnPct] = useState(15);
 
   const chCfg = useMemo(() => getChannelConfig(channel), [channel]);
+
+  useEffect(() => {
+    setAdsPct(chCfg.defaultAdsPct);
+  }, [chCfg]);
 
   useEffect(() => {
     if (!offer) return;
