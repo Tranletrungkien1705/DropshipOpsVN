@@ -21,12 +21,15 @@ public static class DbUtil
 
     public static (bool UsePostgres, string ConnectionString) ResolveConnection(IConfiguration configuration)
     {
-        var raw = Environment.GetEnvironmentVariable("DATABASE_URL")
-                  ?? Environment.GetEnvironmentVariable("CONNECTION_STRING")
-                  ?? configuration.GetConnectionString("DefaultConnection")
-                  ?? "Data Source=dropshipops.db";
+        static string? FirstNonBlank(params string?[] candidates) =>
+            candidates.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v))?.Trim();
 
-        raw = raw.Trim();
+        var raw = FirstNonBlank(
+            Environment.GetEnvironmentVariable("DATABASE_URL"),
+            Environment.GetEnvironmentVariable("CONNECTION_STRING"),
+            configuration.GetConnectionString("DefaultConnection"))
+            ?? "Data Source=data/dropshipops.db";
+
         if (raw.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) ||
             raw.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
         {
@@ -58,6 +61,12 @@ public static class DbUtil
             }
             else
             {
+                var builderSqlite = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(connStr);
+                if (!string.IsNullOrWhiteSpace(builderSqlite.DataSource) && builderSqlite.DataSource != ":memory:")
+                {
+                    var dir = Path.GetDirectoryName(Path.GetFullPath(builderSqlite.DataSource));
+                    if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
+                }
                 options.UseSqlite(connStr);
             }
         });
@@ -627,9 +636,16 @@ CREATE TABLE IF NOT EXISTS ""dropshipops"".""WarehouseMovementLogs"" (
                 "CREATE INDEX IF NOT EXISTS \"IX_WarehouseMovementLogs_MovedAtUtc\" ON \"dropshipops\".\"WarehouseMovementLogs\" (\"MovedAtUtc\");"
             };
 
-            foreach (var sql in ddlStatements)
+            try
             {
-                await db.Database.ExecuteSqlRawAsync(sql);
+                await db.Database.ExecuteSqlRawAsync(string.Join("\n", ddlStatements));
+            }
+            catch
+            {
+                foreach (var sql in ddlStatements)
+                {
+                    await db.Database.ExecuteSqlRawAsync(sql);
+                }
             }
         }
 

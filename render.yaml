@@ -4,10 +4,11 @@ services:
     runtime: docker
     region: singapore
     plan: free
-    branch: main
+    branch: master
+    autoDeploy: true
     healthCheckPath: /api/v1/health
     envVars:
       - key: ASPNETCORE_ENVIRONMENT
         value: Production
-      - key: DATABASE_URL
-        sync: false
+      # Tùy chọn: để trống sẽ tự chạy SQLite (/app/data/dropshipops.db, $0, không chiếm dung lượng Neon 512MB).
+      # Nếu muốn lưu bền vững trên Postgres riêng, dán chuỗi kết nối Neon vào biến DATABASE_URL trên Render Dashboard.
