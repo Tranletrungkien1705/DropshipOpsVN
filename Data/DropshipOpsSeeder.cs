@@ -23,6 +23,7 @@ public static class DropshipOpsSeeder
         await SeedOrdersAsync(db, codService, now, ct);
         await SeedKocCampaignsAsync(db, now, ct);
         await SeedAfterSalesTicketsAsync(db, now, ct);
+        await DeepOpsSeeder.SeedAsync(db, ct);
     }
 
     private static async Task SeedWorkflowsAsync(AppDbContext db, DateTime now, CancellationToken ct)

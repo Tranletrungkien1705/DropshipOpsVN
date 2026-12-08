@@ -323,6 +323,24 @@ public class ExportController : ControllerBase
         return File(bytes, PdfMimeType, $"DropshipOpsVN-BaoCao-{report.ReportKey}-{DateTime.UtcNow:yyyyMMdd}.pdf");
     }
 
+    [HttpGet("ops-deep/{section}.xlsx")]
+    public async Task<IActionResult> ExportOpsDeepXlsx(string section, CancellationToken ct = default)
+    {
+        if (!_readyState.IsReady) return DbWarmingUpResponse();
+        var bytes = await _export.ExportOpsDeepWorkbookAsync(_db, section, ct);
+        if (bytes == null) return NotFound(new { message = $"Không tìm thấy phân hệ xuất Excel '{section}'." });
+        return File(bytes, XlsxMimeType, $"DropshipOpsVN-OpsDeep-{section}-{DateTime.UtcNow:yyyyMMdd}.xlsx");
+    }
+
+    [HttpGet("ops-deep/{section}.pdf")]
+    public async Task<IActionResult> ExportOpsDeepPdf(string section, CancellationToken ct = default)
+    {
+        if (!_readyState.IsReady) return DbWarmingUpResponse();
+        var bytes = await _export.ExportOpsDeepPdfAsync(_db, section, ct);
+        if (bytes == null) return NotFound(new { message = $"Không tìm thấy phân hệ xuất PDF '{section}'." });
+        return File(bytes, PdfMimeType, $"DropshipOpsVN-OpsDeep-{section}-{DateTime.UtcNow:yyyyMMdd}.pdf");
+    }
+
     private IActionResult DbWarmingUpResponse()
         => StatusCode(StatusCodes.Status503ServiceUnavailable,
             new { message = "Cơ sở dữ liệu đang khởi tạo, vui lòng thử lại sau vài giây." });

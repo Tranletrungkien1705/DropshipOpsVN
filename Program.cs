@@ -39,6 +39,8 @@ builder.Services.AddSingleton<MasterDataService>();
 builder.Services.AddSingleton<BiReportsService>();
 builder.Services.AddSingleton<DropshipExportService>();
 builder.Services.AddSingleton<Tt78HiloXmlService>();
+builder.Services.AddSingleton<OperationsDeepService>();
+builder.Services.AddSingleton<FinanceOpsService>();
 
 static SocketsHttpHandler CreateSsrfSafeHttpHandler() => new()
 {

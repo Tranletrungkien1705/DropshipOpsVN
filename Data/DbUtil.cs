@@ -531,7 +531,400 @@ CREATE TABLE IF NOT EXISTS ""MasterReturnSlaTemplates"" (
     ""UpdatedAtUtc"" TEXT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ""IX_MasterReturnSlaTemplates_TemplateCode"" ON ""MasterReturnSlaTemplates"" (""TemplateCode"");
-CREATE INDEX IF NOT EXISTS ""IX_MasterReturnSlaTemplates_Category"" ON ""MasterReturnSlaTemplates"" (""Category"");");
+CREATE INDEX IF NOT EXISTS ""IX_MasterReturnSlaTemplates_Category"" ON ""MasterReturnSlaTemplates"" (""Category"");
+
+CREATE TABLE IF NOT EXISTS ""OrderLines"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_OrderLines"" PRIMARY KEY AUTOINCREMENT,
+    ""OrderCode"" TEXT NOT NULL,
+    ""SkuCode"" TEXT NOT NULL,
+    ""ProductName"" TEXT NOT NULL DEFAULT '',
+    ""IsCombo"" INTEGER NOT NULL DEFAULT 0,
+    ""Quantity"" INTEGER NOT NULL DEFAULT 1,
+    ""UnitSalePriceVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""UnitLandedCostVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""LineTotalVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""ComboBomJson"" TEXT NOT NULL DEFAULT '[]',
+    ""SplitGroup"" TEXT NOT NULL DEFAULT 'MAIN',
+    ""CreatedAtUtc"" TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ""IX_OrderLines_OrderCode"" ON ""OrderLines"" (""OrderCode"");
+CREATE INDEX IF NOT EXISTS ""IX_OrderLines_SkuCode"" ON ""OrderLines"" (""SkuCode"");
+
+CREATE TABLE IF NOT EXISTS ""OrderStateHistories"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_OrderStateHistories"" PRIMARY KEY AUTOINCREMENT,
+    ""OrderCode"" TEXT NOT NULL,
+    ""FromState"" TEXT NOT NULL DEFAULT '',
+    ""ToState"" TEXT NOT NULL,
+    ""ActorRole"" TEXT NOT NULL DEFAULT 'Hệ thống',
+    ""Note"" TEXT NOT NULL DEFAULT '',
+    ""ChangedAtUtc"" TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ""IX_OrderStateHistories_OrderCode"" ON ""OrderStateHistories"" (""OrderCode"");
+CREATE INDEX IF NOT EXISTS ""IX_OrderStateHistories_ChangedAtUtc"" ON ""OrderStateHistories"" (""ChangedAtUtc"");
+
+CREATE TABLE IF NOT EXISTS ""CodRescueTasks"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_CodRescueTasks"" PRIMARY KEY AUTOINCREMENT,
+    ""OrderCode"" TEXT NOT NULL,
+    ""CustomerName"" TEXT NOT NULL DEFAULT '',
+    ""MaskedPhone"" TEXT NOT NULL DEFAULT '',
+    ""Channel"" TEXT NOT NULL DEFAULT '',
+    ""Province"" TEXT NOT NULL DEFAULT '',
+    ""TotalValueVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""RiskScore"" INTEGER NOT NULL DEFAULT 0,
+    ""OrderState"" TEXT NOT NULL DEFAULT 'Draft',
+    ""AttemptCount"" INTEGER NOT NULL DEFAULT 0,
+    ""FailureReason"" TEXT NOT NULL DEFAULT '',
+    ""VietQrDepositRequired"" INTEGER NOT NULL DEFAULT 0,
+    ""VietQrDepositAmountVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""VietQrPayload"" TEXT NOT NULL DEFAULT '',
+    ""VietQrPaid"" INTEGER NOT NULL DEFAULT 0,
+    ""RescueAction"" TEXT NOT NULL DEFAULT '',
+    ""RescueStatus"" TEXT NOT NULL DEFAULT 'OPEN',
+    ""SlaDeadlineUtc"" TEXT NOT NULL,
+    ""MergedIntoOrderCode"" TEXT NOT NULL DEFAULT '',
+    ""ParentSplitOrderCode"" TEXT NOT NULL DEFAULT '',
+    ""UpdatedAtUtc"" TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_CodRescueTasks_OrderCode"" ON ""CodRescueTasks"" (""OrderCode"");
+CREATE INDEX IF NOT EXISTS ""IX_CodRescueTasks_OrderState"" ON ""CodRescueTasks"" (""OrderState"");
+CREATE INDEX IF NOT EXISTS ""IX_CodRescueTasks_RescueStatus"" ON ""CodRescueTasks"" (""RescueStatus"");
+
+CREATE TABLE IF NOT EXISTS ""PurchaseOrders"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_PurchaseOrders"" PRIMARY KEY AUTOINCREMENT,
+    ""PoCode"" TEXT NOT NULL,
+    ""SupplierCode"" TEXT NOT NULL DEFAULT '',
+    ""SupplierName"" TEXT NOT NULL DEFAULT '',
+    ""SkuCode"" TEXT NOT NULL,
+    ""ProductName"" TEXT NOT NULL DEFAULT '',
+    ""QuantityOrdered"" INTEGER NOT NULL DEFAULT 0,
+    ""UnitPriceCny"" NUMERIC NOT NULL DEFAULT 0,
+    ""SpotRateVnd"" NUMERIC NOT NULL DEFAULT 3550,
+    ""LockedRateVnd"" NUMERIC NOT NULL DEFAULT 3585,
+    ""TotalCny"" NUMERIC NOT NULL DEFAULT 0,
+    ""ForecastLandedCostVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""Status"" TEXT NOT NULL DEFAULT 'Draft',
+    ""Order1688Ref"" TEXT NOT NULL DEFAULT '',
+    ""ApproverRole"" TEXT NOT NULL DEFAULT 'SOURCING',
+    ""CreatedAtUtc"" TEXT NOT NULL,
+    ""UpdatedAtUtc"" TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_PurchaseOrders_PoCode"" ON ""PurchaseOrders"" (""PoCode"");
+CREATE INDEX IF NOT EXISTS ""IX_PurchaseOrders_Status"" ON ""PurchaseOrders"" (""Status"");
+
+CREATE TABLE IF NOT EXISTS ""RmbPaymentLedgers"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_RmbPaymentLedgers"" PRIMARY KEY AUTOINCREMENT,
+    ""PoCode"" TEXT NOT NULL,
+    ""TrancheLabel"" TEXT NOT NULL DEFAULT 'Cọc 30%',
+    ""PaymentChannel"" TEXT NOT NULL DEFAULT 'Alipay Đại lý',
+    ""AmountCny"" NUMERIC NOT NULL DEFAULT 0,
+    ""SpotRateVnd"" NUMERIC NOT NULL DEFAULT 3550,
+    ""LockedRateVnd"" NUMERIC NOT NULL DEFAULT 3585,
+    ""ServiceFeeVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""FxVarianceVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""PaidAtUtc"" TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ""IX_RmbPaymentLedgers_PoCode"" ON ""RmbPaymentLedgers"" (""PoCode"");
+
+CREATE TABLE IF NOT EXISTS ""ConsolidationParcels"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_ConsolidationParcels"" PRIMARY KEY AUTOINCREMENT,
+    ""ParcelCode"" TEXT NOT NULL,
+    ""PoCode"" TEXT NOT NULL,
+    ""CnWaybillCodes"" TEXT NOT NULL DEFAULT '',
+    ""WarehouseHub"" TEXT NOT NULL DEFAULT 'Đông Hưng',
+    ""ActualWeightKg"" NUMERIC NOT NULL DEFAULT 0,
+    ""LengthCm"" NUMERIC NOT NULL DEFAULT 0,
+    ""WidthCm"" NUMERIC NOT NULL DEFAULT 0,
+    ""HeightCm"" NUMERIC NOT NULL DEFAULT 0,
+    ""VolumetricWeightKg"" NUMERIC NOT NULL DEFAULT 0,
+    ""ChargeableWeightKg"" NUMERIC NOT NULL DEFAULT 0,
+    ""HasCoFormE"" INTEGER NOT NULL DEFAULT 1,
+    ""AllocationMethod"" TEXT NOT NULL DEFAULT 'BY_CHARGEABLE_WEIGHT',
+    ""TotalIntlFreightVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""AllocatedUnitLandedCostVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""ForecastUnitLandedCostVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""VariancePct"" NUMERIC NOT NULL DEFAULT 0,
+    ""HasVarianceAlert"" INTEGER NOT NULL DEFAULT 0,
+    ""Status"" TEXT NOT NULL DEFAULT 'Đang gom TQ',
+    ""UpdatedAtUtc"" TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_ConsolidationParcels_ParcelCode"" ON ""ConsolidationParcels"" (""ParcelCode"");
+CREATE INDEX IF NOT EXISTS ""IX_ConsolidationParcels_PoCode"" ON ""ConsolidationParcels"" (""PoCode"");
+
+CREATE TABLE IF NOT EXISTS ""PickingWaves"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_PickingWaves"" PRIMARY KEY AUTOINCREMENT,
+    ""WaveCode"" TEXT NOT NULL,
+    ""CarrierName"" TEXT NOT NULL DEFAULT 'SPX Express',
+    ""CutOffSlot"" TEXT NOT NULL DEFAULT '16:00',
+    ""OrderCodesCsv"" TEXT NOT NULL DEFAULT '',
+    ""TotalOrders"" INTEGER NOT NULL DEFAULT 0,
+    ""TotalUnits"" INTEGER NOT NULL DEFAULT 0,
+    ""ScannedUnits"" INTEGER NOT NULL DEFAULT 0,
+    ""ScanToPackStatus"" TEXT NOT NULL DEFAULT 'PENDING',
+    ""LastScannedSku"" TEXT NOT NULL DEFAULT '',
+    ""QrSealBatch"" TEXT NOT NULL DEFAULT '',
+    ""Nd43SubLabelCount"" INTEGER NOT NULL DEFAULT 0,
+    ""Status"" TEXT NOT NULL DEFAULT 'OPEN',
+    ""CreatedAtUtc"" TEXT NOT NULL,
+    ""UpdatedAtUtc"" TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_PickingWaves_WaveCode"" ON ""PickingWaves"" (""WaveCode"");
+CREATE INDEX IF NOT EXISTS ""IX_PickingWaves_Status"" ON ""PickingWaves"" (""Status"");
+
+CREATE TABLE IF NOT EXISTS ""ReturnQcInspections"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_ReturnQcInspections"" PRIMARY KEY AUTOINCREMENT,
+    ""ReturnCode"" TEXT NOT NULL,
+    ""OrderCode"" TEXT NOT NULL DEFAULT '',
+    ""TrackingCode"" TEXT NOT NULL DEFAULT '',
+    ""SkuCode"" TEXT NOT NULL,
+    ""ProductName"" TEXT NOT NULL DEFAULT '',
+    ""QcGrade"" TEXT NOT NULL DEFAULT 'Grade A',
+    ""QcAction"" TEXT NOT NULL DEFAULT 'Nhập lại bán',
+    ""SealQrCode"" TEXT NOT NULL DEFAULT '',
+    ""UnboxingVideoNote"" TEXT NOT NULL DEFAULT '',
+    ""Nd43SubLabelReprint"" INTEGER NOT NULL DEFAULT 0,
+    ""Quantity"" INTEGER NOT NULL DEFAULT 1,
+    ""UnitCostVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""DebitNoteCode"" TEXT NOT NULL DEFAULT '',
+    ""InspectedBy"" TEXT NOT NULL DEFAULT 'Kho & Đóng gói',
+    ""InspectedAtUtc"" TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_ReturnQcInspections_ReturnCode"" ON ""ReturnQcInspections"" (""ReturnCode"");
+CREATE INDEX IF NOT EXISTS ""IX_ReturnQcInspections_QcGrade"" ON ""ReturnQcInspections"" (""QcGrade"");
+
+CREATE TABLE IF NOT EXISTS ""RmaCases"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_RmaCases"" PRIMARY KEY AUTOINCREMENT,
+    ""RmaCode"" TEXT NOT NULL,
+    ""OrderCode"" TEXT NOT NULL DEFAULT '',
+    ""SkuCode"" TEXT NOT NULL,
+    ""ProductName"" TEXT NOT NULL DEFAULT '',
+    ""CustomerName"" TEXT NOT NULL DEFAULT '',
+    ""MaskedPhone"" TEXT NOT NULL DEFAULT '',
+    ""State"" TEXT NOT NULL DEFAULT 'ReturnRequested',
+    ""Reason"" TEXT NOT NULL DEFAULT '',
+    ""QcGrade"" TEXT NOT NULL DEFAULT 'Grade B',
+    ""ReplacementOrderCode"" TEXT NOT NULL DEFAULT '',
+    ""RefundAmountVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""EvidenceUrl"" TEXT NOT NULL DEFAULT '',
+    ""UpdatedAtUtc"" TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_RmaCases_RmaCode"" ON ""RmaCases"" (""RmaCode"");
+CREATE INDEX IF NOT EXISTS ""IX_RmaCases_State"" ON ""RmaCases"" (""State"");
+
+CREATE TABLE IF NOT EXISTS ""SupplierDebitNotes"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_SupplierDebitNotes"" PRIMARY KEY AUTOINCREMENT,
+    ""DebitNoteCode"" TEXT NOT NULL,
+    ""SupplierCode"" TEXT NOT NULL DEFAULT '',
+    ""SupplierName"" TEXT NOT NULL DEFAULT '',
+    ""RmaCode"" TEXT NOT NULL DEFAULT '',
+    ""PoCode"" TEXT NOT NULL DEFAULT '',
+    ""SkuCode"" TEXT NOT NULL,
+    ""DefectQty"" INTEGER NOT NULL DEFAULT 1,
+    ""ClaimAmountCny"" NUMERIC NOT NULL DEFAULT 0,
+    ""ClaimAmountVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""CnMessageTemplate"" TEXT NOT NULL DEFAULT '',
+    ""Status"" TEXT NOT NULL DEFAULT 'DRAFT',
+    ""CreatedAtUtc"" TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_SupplierDebitNotes_DebitNoteCode"" ON ""SupplierDebitNotes"" (""DebitNoteCode"");
+CREATE INDEX IF NOT EXISTS ""IX_SupplierDebitNotes_Status"" ON ""SupplierDebitNotes"" (""Status"");
+
+CREATE TABLE IF NOT EXISTS ""WarrantyQrRecords"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_WarrantyQrRecords"" PRIMARY KEY AUTOINCREMENT,
+    ""QrCode"" TEXT NOT NULL,
+    ""BatchCode"" TEXT NOT NULL DEFAULT '',
+    ""SkuCode"" TEXT NOT NULL,
+    ""ProductName"" TEXT NOT NULL DEFAULT '',
+    ""HsCode"" TEXT NOT NULL DEFAULT '',
+    ""CoFormENo"" TEXT NOT NULL DEFAULT '',
+    ""ImporterName"" TEXT NOT NULL DEFAULT '',
+    ""WarehouseName"" TEXT NOT NULL DEFAULT '',
+    ""ManufacturedDate"" TEXT NOT NULL DEFAULT '2026-09',
+    ""WarrantyMonths"" INTEGER NOT NULL DEFAULT 12,
+    ""GuideSummary"" TEXT NOT NULL DEFAULT '',
+    ""CustomerPhoneMasked"" TEXT NOT NULL DEFAULT '',
+    ""ActivatedAtUtc"" TEXT NULL,
+    ""ActivationStatus"" TEXT NOT NULL DEFAULT 'ACTIVE_UNCLAIMED'
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_WarrantyQrRecords_QrCode"" ON ""WarrantyQrRecords"" (""QrCode"");
+CREATE INDEX IF NOT EXISTS ""IX_WarrantyQrRecords_BatchCode"" ON ""WarrantyQrRecords"" (""BatchCode"");
+CREATE INDEX IF NOT EXISTS ""IX_WarrantyQrRecords_SkuCode"" ON ""WarrantyQrRecords"" (""SkuCode"");
+
+CREATE TABLE IF NOT EXISTS ""ChannelListings"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_ChannelListings"" PRIMARY KEY AUTOINCREMENT,
+    ""ListingCode"" TEXT NOT NULL,
+    ""SkuCode"" TEXT NOT NULL,
+    ""ProductName"" TEXT NOT NULL DEFAULT '',
+    ""ChannelName"" TEXT NOT NULL DEFAULT 'TikTok Shop',
+    ""StoreName"" TEXT NOT NULL DEFAULT '',
+    ""ChannelTitle"" TEXT NOT NULL DEFAULT '',
+    ""AvailableStock"" INTEGER NOT NULL DEFAULT 0,
+    ""StockBufferQty"" INTEGER NOT NULL DEFAULT 5,
+    ""PushableStock"" INTEGER NOT NULL DEFAULT 0,
+    ""SalePriceVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""LandedCostVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""PlatformFeePct"" NUMERIC NOT NULL DEFAULT 10,
+    ""AdsCpaVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""ProjectedNetProfitVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""ProjectedNetMarginPct"" NUMERIC NOT NULL DEFAULT 0,
+    ""GuardZone"" TEXT NOT NULL DEFAULT 'GREEN',
+    ""AdsPaused"" INTEGER NOT NULL DEFAULT 0,
+    ""ComboApplied"" INTEGER NOT NULL DEFAULT 0,
+    ""UpdatedAtUtc"" TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_ChannelListings_ListingCode"" ON ""ChannelListings"" (""ListingCode"");
+CREATE INDEX IF NOT EXISTS ""IX_ChannelListings_SkuCode"" ON ""ChannelListings"" (""SkuCode"");
+CREATE INDEX IF NOT EXISTS ""IX_ChannelListings_GuardZone"" ON ""ChannelListings"" (""GuardZone"");
+
+CREATE TABLE IF NOT EXISTS ""MarginGuardAlerts"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_MarginGuardAlerts"" PRIMARY KEY AUTOINCREMENT,
+    ""ListingCode"" TEXT NOT NULL,
+    ""SkuCode"" TEXT NOT NULL,
+    ""ChannelName"" TEXT NOT NULL DEFAULT '',
+    ""Severity"" TEXT NOT NULL DEFAULT 'YELLOW',
+    ""TriggerReason"" TEXT NOT NULL DEFAULT '',
+    ""CurrentMarginPct"" NUMERIC NOT NULL DEFAULT 0,
+    ""CurrentProfitVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""SuggestedAction"" TEXT NOT NULL DEFAULT '',
+    ""ResolutionAction"" TEXT NOT NULL DEFAULT '',
+    ""Status"" TEXT NOT NULL DEFAULT 'OPEN',
+    ""CreatedAtUtc"" TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ""IX_MarginGuardAlerts_ListingCode"" ON ""MarginGuardAlerts"" (""ListingCode"");
+CREATE INDEX IF NOT EXISTS ""IX_MarginGuardAlerts_Severity"" ON ""MarginGuardAlerts"" (""Severity"");
+
+CREATE TABLE IF NOT EXISTS ""SettlementBatches"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_SettlementBatches"" PRIMARY KEY AUTOINCREMENT,
+    ""BatchCode"" TEXT NOT NULL,
+    ""SourceType"" TEXT NOT NULL DEFAULT 'PLATFORM',
+    ""ChannelOrCarrier"" TEXT NOT NULL DEFAULT 'TikTok Shop',
+    ""OrderCode"" TEXT NOT NULL,
+    ""TrackingCode"" TEXT NOT NULL DEFAULT '',
+    ""ExpectedNetPayoutVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""PlatformSettledVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""BankCreditedVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""DiscrepancyVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""ExpectedWeightKg"" NUMERIC NOT NULL DEFAULT 0,
+    ""BilledWeightKg"" NUMERIC NOT NULL DEFAULT 0,
+    ""WeightPenaltyVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""ReconcileStatus"" TEXT NOT NULL DEFAULT 'MATCHED',
+    ""SettledAtUtc"" TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_SettlementBatches_BatchCode"" ON ""SettlementBatches"" (""BatchCode"");
+CREATE INDEX IF NOT EXISTS ""IX_SettlementBatches_ReconcileStatus"" ON ""SettlementBatches"" (""ReconcileStatus"");
+
+CREATE TABLE IF NOT EXISTS ""CarrierDisputeTickets"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_CarrierDisputeTickets"" PRIMARY KEY AUTOINCREMENT,
+    ""DisputeCode"" TEXT NOT NULL,
+    ""SettlementBatchCode"" TEXT NOT NULL DEFAULT '',
+    ""ChannelOrCarrier"" TEXT NOT NULL DEFAULT '',
+    ""OrderCode"" TEXT NOT NULL DEFAULT '',
+    ""DisputeType"" TEXT NOT NULL DEFAULT 'WEIGHT_OVERCHARGE',
+    ""ClaimAmountVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""EvidenceSummary"" TEXT NOT NULL DEFAULT '',
+    ""Status"" TEXT NOT NULL DEFAULT 'OPEN',
+    ""CreatedAtUtc"" TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_CarrierDisputeTickets_DisputeCode"" ON ""CarrierDisputeTickets"" (""DisputeCode"");
+CREATE INDEX IF NOT EXISTS ""IX_CarrierDisputeTickets_Status"" ON ""CarrierDisputeTickets"" (""Status"");
+
+CREATE TABLE IF NOT EXISTS ""EInvoiceDocuments"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_EInvoiceDocuments"" PRIMARY KEY AUTOINCREMENT,
+    ""InvoiceNo"" TEXT NOT NULL,
+    ""SeriesCode"" TEXT NOT NULL DEFAULT '1C26TYY',
+    ""OrderCode"" TEXT NOT NULL,
+    ""CustomerName"" TEXT NOT NULL DEFAULT '',
+    ""BuyerTaxCode"" TEXT NOT NULL DEFAULT '0000000000',
+    ""TotalPreTaxVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""VatRatePct"" NUMERIC NOT NULL DEFAULT 8,
+    ""VatAmountVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""TotalAmountVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""DeliveredAtUtc"" TEXT NOT NULL,
+    ""EligibleIssueAtUtc"" TEXT NOT NULL,
+    ""Status"" TEXT NOT NULL DEFAULT 'DRAFT_READY',
+    ""AdjustmentReason"" TEXT NOT NULL DEFAULT '',
+    ""OriginalInvoiceNo"" TEXT NOT NULL DEFAULT '',
+    ""XmlType"" TEXT NOT NULL DEFAULT 'TT78_ORIGINAL',
+    ""UpdatedAtUtc"" TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_EInvoiceDocuments_InvoiceNo"" ON ""EInvoiceDocuments"" (""InvoiceNo"");
+CREATE INDEX IF NOT EXISTS ""IX_EInvoiceDocuments_OrderCode"" ON ""EInvoiceDocuments"" (""OrderCode"");
+CREATE INDEX IF NOT EXISTS ""IX_EInvoiceDocuments_Status"" ON ""EInvoiceDocuments"" (""Status"");
+
+CREATE TABLE IF NOT EXISTS ""WorkspaceOnboardings"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_WorkspaceOnboardings"" PRIMARY KEY AUTOINCREMENT,
+    ""WorkspaceCode"" TEXT NOT NULL,
+    ""ShopName"" TEXT NOT NULL,
+    ""EntityType"" TEXT NOT NULL DEFAULT 'Công ty TNHH',
+    ""TaxRegime2026"" TEXT NOT NULL DEFAULT 'CORP_SMALL_17',
+    ""TaxCode"" TEXT NOT NULL DEFAULT '',
+    ""InvoiceSeries"" TEXT NOT NULL DEFAULT '1C26TYY',
+    ""DefaultWarehouse"" TEXT NOT NULL DEFAULT 'Kho Thủ Đức HCM',
+    ""ActiveChannelsCsv"" TEXT NOT NULL DEFAULT '',
+    ""DefaultCarrier"" TEXT NOT NULL DEFAULT 'SPX Express',
+    ""StarterPack"" TEXT NOT NULL DEFAULT '',
+    ""OnboardingCompleted"" INTEGER NOT NULL DEFAULT 1,
+    ""UpdatedAtUtc"" TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_WorkspaceOnboardings_WorkspaceCode"" ON ""WorkspaceOnboardings"" (""WorkspaceCode"");
+
+CREATE TABLE IF NOT EXISTS ""ShopRoleMembers"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_ShopRoleMembers"" PRIMARY KEY AUTOINCREMENT,
+    ""MemberCode"" TEXT NOT NULL,
+    ""FullName"" TEXT NOT NULL,
+    ""RoleCode"" TEXT NOT NULL,
+    ""RoleName"" TEXT NOT NULL,
+    ""ApprovalLimitVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""HideFactoryCost"" INTEGER NOT NULL DEFAULT 0,
+    ""AllowedModulesCsv"" TEXT NOT NULL DEFAULT '',
+    ""Status"" TEXT NOT NULL DEFAULT 'Active',
+    ""UpdatedAtUtc"" TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_ShopRoleMembers_MemberCode"" ON ""ShopRoleMembers"" (""MemberCode"");
+CREATE INDEX IF NOT EXISTS ""IX_ShopRoleMembers_RoleCode"" ON ""ShopRoleMembers"" (""RoleCode"");
+
+CREATE TABLE IF NOT EXISTS ""WorkspaceAuditLogs"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_WorkspaceAuditLogs"" PRIMARY KEY AUTOINCREMENT,
+    ""ActorName"" TEXT NOT NULL DEFAULT '',
+    ""RoleName"" TEXT NOT NULL DEFAULT '',
+    ""ActionType"" TEXT NOT NULL,
+    ""EntityRef"" TEXT NOT NULL DEFAULT '',
+    ""DetailSummary"" TEXT NOT NULL DEFAULT '',
+    ""Severity"" TEXT NOT NULL DEFAULT 'INFO',
+    ""CreatedAtUtc"" TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ""IX_WorkspaceAuditLogs_CreatedAtUtc"" ON ""WorkspaceAuditLogs"" (""CreatedAtUtc"");
+CREATE INDEX IF NOT EXISTS ""IX_WorkspaceAuditLogs_ActionType"" ON ""WorkspaceAuditLogs"" (""ActionType"");
+
+CREATE TABLE IF NOT EXISTS ""AutomationRules"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_AutomationRules"" PRIMARY KEY AUTOINCREMENT,
+    ""RuleCode"" TEXT NOT NULL,
+    ""RuleName"" TEXT NOT NULL,
+    ""TriggerEvent"" TEXT NOT NULL DEFAULT '',
+    ""ConditionText"" TEXT NOT NULL DEFAULT '',
+    ""ActionText"" TEXT NOT NULL DEFAULT '',
+    ""IsEnabled"" INTEGER NOT NULL DEFAULT 1,
+    ""RunCount"" INTEGER NOT NULL DEFAULT 0,
+    ""LastRunSummary"" TEXT NOT NULL DEFAULT '',
+    ""LastRunAtUtc"" TEXT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_AutomationRules_RuleCode"" ON ""AutomationRules"" (""RuleCode"");
+CREATE INDEX IF NOT EXISTS ""IX_AutomationRules_IsEnabled"" ON ""AutomationRules"" (""IsEnabled"");
+
+CREATE TABLE IF NOT EXISTS ""ExceptionInboxItems"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_ExceptionInboxItems"" PRIMARY KEY AUTOINCREMENT,
+    ""AlertCode"" TEXT NOT NULL,
+    ""Category"" TEXT NOT NULL DEFAULT 'OMS',
+    ""Severity"" TEXT NOT NULL DEFAULT 'HIGH',
+    ""Title"" TEXT NOT NULL,
+    ""Detail"" TEXT NOT NULL DEFAULT '',
+    ""RelatedCode"" TEXT NOT NULL DEFAULT '',
+    ""SuggestedAction"" TEXT NOT NULL DEFAULT '',
+    ""Status"" TEXT NOT NULL DEFAULT 'OPEN',
+    ""CreatedAtUtc"" TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_ExceptionInboxItems_AlertCode"" ON ""ExceptionInboxItems"" (""AlertCode"");
+CREATE INDEX IF NOT EXISTS ""IX_ExceptionInboxItems_Severity"" ON ""ExceptionInboxItems"" (""Severity"");
+CREATE INDEX IF NOT EXISTS ""IX_ExceptionInboxItems_Status"" ON ""ExceptionInboxItems"" (""Status"");");
         }
         else if (db.Database.IsNpgsql())
         {
@@ -979,7 +1372,400 @@ CREATE TABLE IF NOT EXISTS ""dropshipops"".""MasterReturnSlaTemplates"" (
     ""UpdatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
 );",
                 "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_MasterReturnSlaTemplates_TemplateCode\" ON \"dropshipops\".\"MasterReturnSlaTemplates\" (\"TemplateCode\");",
-                "CREATE INDEX IF NOT EXISTS \"IX_MasterReturnSlaTemplates_Category\" ON \"dropshipops\".\"MasterReturnSlaTemplates\" (\"Category\");"
+                "CREATE INDEX IF NOT EXISTS \"IX_MasterReturnSlaTemplates_Category\" ON \"dropshipops\".\"MasterReturnSlaTemplates\" (\"Category\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""OrderLines"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""OrderCode"" character varying(40) NOT NULL,
+    ""SkuCode"" character varying(60) NOT NULL,
+    ""ProductName"" character varying(200) NOT NULL DEFAULT '',
+    ""IsCombo"" boolean NOT NULL DEFAULT false,
+    ""Quantity"" integer NOT NULL DEFAULT 1,
+    ""UnitSalePriceVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""UnitLandedCostVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""LineTotalVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""ComboBomJson"" character varying(1200) NOT NULL DEFAULT '[]',
+    ""SplitGroup"" character varying(24) NOT NULL DEFAULT 'MAIN',
+    ""CreatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE INDEX IF NOT EXISTS \"IX_OrderLines_OrderCode\" ON \"dropshipops\".\"OrderLines\" (\"OrderCode\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_OrderLines_SkuCode\" ON \"dropshipops\".\"OrderLines\" (\"SkuCode\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""OrderStateHistories"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""OrderCode"" character varying(40) NOT NULL,
+    ""FromState"" character varying(40) NOT NULL DEFAULT '',
+    ""ToState"" character varying(40) NOT NULL,
+    ""ActorRole"" character varying(60) NOT NULL DEFAULT 'Hệ thống',
+    ""Note"" character varying(400) NOT NULL DEFAULT '',
+    ""ChangedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE INDEX IF NOT EXISTS \"IX_OrderStateHistories_OrderCode\" ON \"dropshipops\".\"OrderStateHistories\" (\"OrderCode\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_OrderStateHistories_ChangedAtUtc\" ON \"dropshipops\".\"OrderStateHistories\" (\"ChangedAtUtc\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""CodRescueTasks"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""OrderCode"" character varying(40) NOT NULL,
+    ""CustomerName"" character varying(120) NOT NULL DEFAULT '',
+    ""MaskedPhone"" character varying(32) NOT NULL DEFAULT '',
+    ""Channel"" character varying(80) NOT NULL DEFAULT '',
+    ""Province"" character varying(80) NOT NULL DEFAULT '',
+    ""TotalValueVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""RiskScore"" integer NOT NULL DEFAULT 0,
+    ""OrderState"" character varying(40) NOT NULL DEFAULT 'Draft',
+    ""AttemptCount"" integer NOT NULL DEFAULT 0,
+    ""FailureReason"" character varying(160) NOT NULL DEFAULT '',
+    ""VietQrDepositRequired"" boolean NOT NULL DEFAULT false,
+    ""VietQrDepositAmountVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""VietQrPayload"" character varying(240) NOT NULL DEFAULT '',
+    ""VietQrPaid"" boolean NOT NULL DEFAULT false,
+    ""RescueAction"" character varying(120) NOT NULL DEFAULT '',
+    ""RescueStatus"" character varying(32) NOT NULL DEFAULT 'OPEN',
+    ""SlaDeadlineUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ""MergedIntoOrderCode"" character varying(40) NOT NULL DEFAULT '',
+    ""ParentSplitOrderCode"" character varying(40) NOT NULL DEFAULT '',
+    ""UpdatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_CodRescueTasks_OrderCode\" ON \"dropshipops\".\"CodRescueTasks\" (\"OrderCode\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_CodRescueTasks_OrderState\" ON \"dropshipops\".\"CodRescueTasks\" (\"OrderState\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_CodRescueTasks_RescueStatus\" ON \"dropshipops\".\"CodRescueTasks\" (\"RescueStatus\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""PurchaseOrders"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""PoCode"" character varying(40) NOT NULL,
+    ""SupplierCode"" character varying(60) NOT NULL DEFAULT '',
+    ""SupplierName"" character varying(180) NOT NULL DEFAULT '',
+    ""SkuCode"" character varying(60) NOT NULL,
+    ""ProductName"" character varying(200) NOT NULL DEFAULT '',
+    ""QuantityOrdered"" integer NOT NULL DEFAULT 0,
+    ""UnitPriceCny"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""SpotRateVnd"" numeric(18,2) NOT NULL DEFAULT 3550,
+    ""LockedRateVnd"" numeric(18,2) NOT NULL DEFAULT 3585,
+    ""TotalCny"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""ForecastLandedCostVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""Status"" character varying(40) NOT NULL DEFAULT 'Draft',
+    ""Order1688Ref"" character varying(80) NOT NULL DEFAULT '',
+    ""ApproverRole"" character varying(60) NOT NULL DEFAULT 'SOURCING',
+    ""CreatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ""UpdatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_PurchaseOrders_PoCode\" ON \"dropshipops\".\"PurchaseOrders\" (\"PoCode\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_PurchaseOrders_Status\" ON \"dropshipops\".\"PurchaseOrders\" (\"Status\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""RmbPaymentLedgers"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""PoCode"" character varying(40) NOT NULL,
+    ""TrancheLabel"" character varying(80) NOT NULL DEFAULT 'Cọc 30%',
+    ""PaymentChannel"" character varying(80) NOT NULL DEFAULT 'Alipay Đại lý',
+    ""AmountCny"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""SpotRateVnd"" numeric(18,2) NOT NULL DEFAULT 3550,
+    ""LockedRateVnd"" numeric(18,2) NOT NULL DEFAULT 3585,
+    ""ServiceFeeVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""FxVarianceVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""PaidAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE INDEX IF NOT EXISTS \"IX_RmbPaymentLedgers_PoCode\" ON \"dropshipops\".\"RmbPaymentLedgers\" (\"PoCode\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""ConsolidationParcels"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""ParcelCode"" character varying(40) NOT NULL,
+    ""PoCode"" character varying(40) NOT NULL,
+    ""CnWaybillCodes"" character varying(300) NOT NULL DEFAULT '',
+    ""WarehouseHub"" character varying(80) NOT NULL DEFAULT 'Đông Hưng',
+    ""ActualWeightKg"" numeric(10,3) NOT NULL DEFAULT 0,
+    ""LengthCm"" numeric(10,2) NOT NULL DEFAULT 0,
+    ""WidthCm"" numeric(10,2) NOT NULL DEFAULT 0,
+    ""HeightCm"" numeric(10,2) NOT NULL DEFAULT 0,
+    ""VolumetricWeightKg"" numeric(10,3) NOT NULL DEFAULT 0,
+    ""ChargeableWeightKg"" numeric(10,3) NOT NULL DEFAULT 0,
+    ""HasCoFormE"" boolean NOT NULL DEFAULT true,
+    ""AllocationMethod"" character varying(40) NOT NULL DEFAULT 'BY_CHARGEABLE_WEIGHT',
+    ""TotalIntlFreightVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""AllocatedUnitLandedCostVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""ForecastUnitLandedCostVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""VariancePct"" numeric(8,2) NOT NULL DEFAULT 0,
+    ""HasVarianceAlert"" boolean NOT NULL DEFAULT false,
+    ""Status"" character varying(40) NOT NULL DEFAULT 'Đang gom TQ',
+    ""UpdatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_ConsolidationParcels_ParcelCode\" ON \"dropshipops\".\"ConsolidationParcels\" (\"ParcelCode\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_ConsolidationParcels_PoCode\" ON \"dropshipops\".\"ConsolidationParcels\" (\"PoCode\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""PickingWaves"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""WaveCode"" character varying(40) NOT NULL,
+    ""CarrierName"" character varying(60) NOT NULL DEFAULT 'SPX Express',
+    ""CutOffSlot"" character varying(24) NOT NULL DEFAULT '16:00',
+    ""OrderCodesCsv"" character varying(500) NOT NULL DEFAULT '',
+    ""TotalOrders"" integer NOT NULL DEFAULT 0,
+    ""TotalUnits"" integer NOT NULL DEFAULT 0,
+    ""ScannedUnits"" integer NOT NULL DEFAULT 0,
+    ""ScanToPackStatus"" character varying(32) NOT NULL DEFAULT 'PENDING',
+    ""LastScannedSku"" character varying(60) NOT NULL DEFAULT '',
+    ""QrSealBatch"" character varying(60) NOT NULL DEFAULT '',
+    ""Nd43SubLabelCount"" integer NOT NULL DEFAULT 0,
+    ""Status"" character varying(32) NOT NULL DEFAULT 'OPEN',
+    ""CreatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ""UpdatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_PickingWaves_WaveCode\" ON \"dropshipops\".\"PickingWaves\" (\"WaveCode\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_PickingWaves_Status\" ON \"dropshipops\".\"PickingWaves\" (\"Status\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""ReturnQcInspections"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""ReturnCode"" character varying(40) NOT NULL,
+    ""OrderCode"" character varying(40) NOT NULL DEFAULT '',
+    ""TrackingCode"" character varying(60) NOT NULL DEFAULT '',
+    ""SkuCode"" character varying(60) NOT NULL,
+    ""ProductName"" character varying(200) NOT NULL DEFAULT '',
+    ""QcGrade"" character varying(20) NOT NULL DEFAULT 'Grade A',
+    ""QcAction"" character varying(120) NOT NULL DEFAULT 'Nhập lại bán',
+    ""SealQrCode"" character varying(80) NOT NULL DEFAULT '',
+    ""UnboxingVideoNote"" character varying(240) NOT NULL DEFAULT '',
+    ""Nd43SubLabelReprint"" boolean NOT NULL DEFAULT false,
+    ""Quantity"" integer NOT NULL DEFAULT 1,
+    ""UnitCostVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""DebitNoteCode"" character varying(40) NOT NULL DEFAULT '',
+    ""InspectedBy"" character varying(80) NOT NULL DEFAULT 'Kho & Đóng gói',
+    ""InspectedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_ReturnQcInspections_ReturnCode\" ON \"dropshipops\".\"ReturnQcInspections\" (\"ReturnCode\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_ReturnQcInspections_QcGrade\" ON \"dropshipops\".\"ReturnQcInspections\" (\"QcGrade\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""RmaCases"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""RmaCode"" character varying(40) NOT NULL,
+    ""OrderCode"" character varying(40) NOT NULL DEFAULT '',
+    ""SkuCode"" character varying(60) NOT NULL,
+    ""ProductName"" character varying(200) NOT NULL DEFAULT '',
+    ""CustomerName"" character varying(120) NOT NULL DEFAULT '',
+    ""MaskedPhone"" character varying(32) NOT NULL DEFAULT '',
+    ""State"" character varying(40) NOT NULL DEFAULT 'ReturnRequested',
+    ""Reason"" character varying(240) NOT NULL DEFAULT '',
+    ""QcGrade"" character varying(20) NOT NULL DEFAULT 'Grade B',
+    ""ReplacementOrderCode"" character varying(40) NOT NULL DEFAULT '',
+    ""RefundAmountVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""EvidenceUrl"" character varying(240) NOT NULL DEFAULT '',
+    ""UpdatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_RmaCases_RmaCode\" ON \"dropshipops\".\"RmaCases\" (\"RmaCode\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_RmaCases_State\" ON \"dropshipops\".\"RmaCases\" (\"State\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""SupplierDebitNotes"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""DebitNoteCode"" character varying(40) NOT NULL,
+    ""SupplierCode"" character varying(60) NOT NULL DEFAULT '',
+    ""SupplierName"" character varying(180) NOT NULL DEFAULT '',
+    ""RmaCode"" character varying(40) NOT NULL DEFAULT '',
+    ""PoCode"" character varying(40) NOT NULL DEFAULT '',
+    ""SkuCode"" character varying(60) NOT NULL,
+    ""DefectQty"" integer NOT NULL DEFAULT 1,
+    ""ClaimAmountCny"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""ClaimAmountVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""CnMessageTemplate"" character varying(400) NOT NULL DEFAULT '',
+    ""Status"" character varying(32) NOT NULL DEFAULT 'DRAFT',
+    ""CreatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_SupplierDebitNotes_DebitNoteCode\" ON \"dropshipops\".\"SupplierDebitNotes\" (\"DebitNoteCode\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_SupplierDebitNotes_Status\" ON \"dropshipops\".\"SupplierDebitNotes\" (\"Status\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""WarrantyQrRecords"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""QrCode"" character varying(80) NOT NULL,
+    ""BatchCode"" character varying(60) NOT NULL DEFAULT '',
+    ""SkuCode"" character varying(60) NOT NULL,
+    ""ProductName"" character varying(200) NOT NULL DEFAULT '',
+    ""HsCode"" character varying(32) NOT NULL DEFAULT '',
+    ""CoFormENo"" character varying(60) NOT NULL DEFAULT '',
+    ""ImporterName"" character varying(180) NOT NULL DEFAULT '',
+    ""WarehouseName"" character varying(120) NOT NULL DEFAULT '',
+    ""ManufacturedDate"" character varying(32) NOT NULL DEFAULT '2026-09',
+    ""WarrantyMonths"" integer NOT NULL DEFAULT 12,
+    ""GuideSummary"" character varying(400) NOT NULL DEFAULT '',
+    ""CustomerPhoneMasked"" character varying(32) NOT NULL DEFAULT '',
+    ""ActivatedAtUtc"" timestamp with time zone NULL,
+    ""ActivationStatus"" character varying(32) NOT NULL DEFAULT 'ACTIVE_UNCLAIMED'
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_WarrantyQrRecords_QrCode\" ON \"dropshipops\".\"WarrantyQrRecords\" (\"QrCode\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_WarrantyQrRecords_BatchCode\" ON \"dropshipops\".\"WarrantyQrRecords\" (\"BatchCode\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_WarrantyQrRecords_SkuCode\" ON \"dropshipops\".\"WarrantyQrRecords\" (\"SkuCode\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""ChannelListings"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""ListingCode"" character varying(40) NOT NULL,
+    ""SkuCode"" character varying(60) NOT NULL,
+    ""ProductName"" character varying(200) NOT NULL DEFAULT '',
+    ""ChannelName"" character varying(60) NOT NULL DEFAULT 'TikTok Shop',
+    ""StoreName"" character varying(100) NOT NULL DEFAULT '',
+    ""ChannelTitle"" character varying(220) NOT NULL DEFAULT '',
+    ""AvailableStock"" integer NOT NULL DEFAULT 0,
+    ""StockBufferQty"" integer NOT NULL DEFAULT 5,
+    ""PushableStock"" integer NOT NULL DEFAULT 0,
+    ""SalePriceVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""LandedCostVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""PlatformFeePct"" numeric(6,2) NOT NULL DEFAULT 10,
+    ""AdsCpaVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""ProjectedNetProfitVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""ProjectedNetMarginPct"" numeric(8,2) NOT NULL DEFAULT 0,
+    ""GuardZone"" character varying(20) NOT NULL DEFAULT 'GREEN',
+    ""AdsPaused"" boolean NOT NULL DEFAULT false,
+    ""ComboApplied"" boolean NOT NULL DEFAULT false,
+    ""UpdatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_ChannelListings_ListingCode\" ON \"dropshipops\".\"ChannelListings\" (\"ListingCode\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_ChannelListings_SkuCode\" ON \"dropshipops\".\"ChannelListings\" (\"SkuCode\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_ChannelListings_GuardZone\" ON \"dropshipops\".\"ChannelListings\" (\"GuardZone\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""MarginGuardAlerts"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""ListingCode"" character varying(40) NOT NULL,
+    ""SkuCode"" character varying(60) NOT NULL,
+    ""ChannelName"" character varying(60) NOT NULL DEFAULT '',
+    ""Severity"" character varying(20) NOT NULL DEFAULT 'YELLOW',
+    ""TriggerReason"" character varying(240) NOT NULL DEFAULT '',
+    ""CurrentMarginPct"" numeric(8,2) NOT NULL DEFAULT 0,
+    ""CurrentProfitVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""SuggestedAction"" character varying(200) NOT NULL DEFAULT '',
+    ""ResolutionAction"" character varying(120) NOT NULL DEFAULT '',
+    ""Status"" character varying(32) NOT NULL DEFAULT 'OPEN',
+    ""CreatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE INDEX IF NOT EXISTS \"IX_MarginGuardAlerts_ListingCode\" ON \"dropshipops\".\"MarginGuardAlerts\" (\"ListingCode\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_MarginGuardAlerts_Severity\" ON \"dropshipops\".\"MarginGuardAlerts\" (\"Severity\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""SettlementBatches"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""BatchCode"" character varying(40) NOT NULL,
+    ""SourceType"" character varying(32) NOT NULL DEFAULT 'PLATFORM',
+    ""ChannelOrCarrier"" character varying(80) NOT NULL DEFAULT 'TikTok Shop',
+    ""OrderCode"" character varying(40) NOT NULL,
+    ""TrackingCode"" character varying(60) NOT NULL DEFAULT '',
+    ""ExpectedNetPayoutVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""PlatformSettledVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""BankCreditedVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""DiscrepancyVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""ExpectedWeightKg"" numeric(10,3) NOT NULL DEFAULT 0,
+    ""BilledWeightKg"" numeric(10,3) NOT NULL DEFAULT 0,
+    ""WeightPenaltyVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""ReconcileStatus"" character varying(40) NOT NULL DEFAULT 'MATCHED',
+    ""SettledAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_SettlementBatches_BatchCode\" ON \"dropshipops\".\"SettlementBatches\" (\"BatchCode\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_SettlementBatches_ReconcileStatus\" ON \"dropshipops\".\"SettlementBatches\" (\"ReconcileStatus\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""CarrierDisputeTickets"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""DisputeCode"" character varying(40) NOT NULL,
+    ""SettlementBatchCode"" character varying(40) NOT NULL DEFAULT '',
+    ""ChannelOrCarrier"" character varying(80) NOT NULL DEFAULT '',
+    ""OrderCode"" character varying(40) NOT NULL DEFAULT '',
+    ""DisputeType"" character varying(80) NOT NULL DEFAULT 'WEIGHT_OVERCHARGE',
+    ""ClaimAmountVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""EvidenceSummary"" character varying(300) NOT NULL DEFAULT '',
+    ""Status"" character varying(32) NOT NULL DEFAULT 'OPEN',
+    ""CreatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_CarrierDisputeTickets_DisputeCode\" ON \"dropshipops\".\"CarrierDisputeTickets\" (\"DisputeCode\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_CarrierDisputeTickets_Status\" ON \"dropshipops\".\"CarrierDisputeTickets\" (\"Status\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""EInvoiceDocuments"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""InvoiceNo"" character varying(40) NOT NULL,
+    ""SeriesCode"" character varying(20) NOT NULL DEFAULT '1C26TYY',
+    ""OrderCode"" character varying(40) NOT NULL,
+    ""CustomerName"" character varying(160) NOT NULL DEFAULT '',
+    ""BuyerTaxCode"" character varying(32) NOT NULL DEFAULT '0000000000',
+    ""TotalPreTaxVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""VatRatePct"" numeric(6,2) NOT NULL DEFAULT 8,
+    ""VatAmountVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""TotalAmountVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""DeliveredAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ""EligibleIssueAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ""Status"" character varying(32) NOT NULL DEFAULT 'DRAFT_READY',
+    ""AdjustmentReason"" character varying(240) NOT NULL DEFAULT '',
+    ""OriginalInvoiceNo"" character varying(40) NOT NULL DEFAULT '',
+    ""XmlType"" character varying(32) NOT NULL DEFAULT 'TT78_ORIGINAL',
+    ""UpdatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_EInvoiceDocuments_InvoiceNo\" ON \"dropshipops\".\"EInvoiceDocuments\" (\"InvoiceNo\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_EInvoiceDocuments_OrderCode\" ON \"dropshipops\".\"EInvoiceDocuments\" (\"OrderCode\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_EInvoiceDocuments_Status\" ON \"dropshipops\".\"EInvoiceDocuments\" (\"Status\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""WorkspaceOnboardings"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""WorkspaceCode"" character varying(40) NOT NULL,
+    ""ShopName"" character varying(160) NOT NULL,
+    ""EntityType"" character varying(60) NOT NULL DEFAULT 'Công ty TNHH',
+    ""TaxRegime2026"" character varying(60) NOT NULL DEFAULT 'CORP_SMALL_17',
+    ""TaxCode"" character varying(32) NOT NULL DEFAULT '',
+    ""InvoiceSeries"" character varying(24) NOT NULL DEFAULT '1C26TYY',
+    ""DefaultWarehouse"" character varying(100) NOT NULL DEFAULT 'Kho Thủ Đức HCM',
+    ""ActiveChannelsCsv"" character varying(240) NOT NULL DEFAULT '',
+    ""DefaultCarrier"" character varying(60) NOT NULL DEFAULT 'SPX Express',
+    ""StarterPack"" character varying(80) NOT NULL DEFAULT '',
+    ""OnboardingCompleted"" boolean NOT NULL DEFAULT true,
+    ""UpdatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_WorkspaceOnboardings_WorkspaceCode\" ON \"dropshipops\".\"WorkspaceOnboardings\" (\"WorkspaceCode\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""ShopRoleMembers"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""MemberCode"" character varying(40) NOT NULL,
+    ""FullName"" character varying(120) NOT NULL,
+    ""RoleCode"" character varying(40) NOT NULL,
+    ""RoleName"" character varying(60) NOT NULL,
+    ""ApprovalLimitVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""HideFactoryCost"" boolean NOT NULL DEFAULT false,
+    ""AllowedModulesCsv"" character varying(300) NOT NULL DEFAULT '',
+    ""Status"" character varying(32) NOT NULL DEFAULT 'Active',
+    ""UpdatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_ShopRoleMembers_MemberCode\" ON \"dropshipops\".\"ShopRoleMembers\" (\"MemberCode\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_ShopRoleMembers_RoleCode\" ON \"dropshipops\".\"ShopRoleMembers\" (\"RoleCode\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""WorkspaceAuditLogs"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""ActorName"" character varying(120) NOT NULL DEFAULT '',
+    ""RoleName"" character varying(60) NOT NULL DEFAULT '',
+    ""ActionType"" character varying(80) NOT NULL,
+    ""EntityRef"" character varying(80) NOT NULL DEFAULT '',
+    ""DetailSummary"" character varying(500) NOT NULL DEFAULT '',
+    ""Severity"" character varying(20) NOT NULL DEFAULT 'INFO',
+    ""CreatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE INDEX IF NOT EXISTS \"IX_WorkspaceAuditLogs_CreatedAtUtc\" ON \"dropshipops\".\"WorkspaceAuditLogs\" (\"CreatedAtUtc\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_WorkspaceAuditLogs_ActionType\" ON \"dropshipops\".\"WorkspaceAuditLogs\" (\"ActionType\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""AutomationRules"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""RuleCode"" character varying(40) NOT NULL,
+    ""RuleName"" character varying(180) NOT NULL,
+    ""TriggerEvent"" character varying(80) NOT NULL DEFAULT '',
+    ""ConditionText"" character varying(240) NOT NULL DEFAULT '',
+    ""ActionText"" character varying(240) NOT NULL DEFAULT '',
+    ""IsEnabled"" boolean NOT NULL DEFAULT true,
+    ""RunCount"" integer NOT NULL DEFAULT 0,
+    ""LastRunSummary"" character varying(400) NOT NULL DEFAULT '',
+    ""LastRunAtUtc"" timestamp with time zone NULL
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_AutomationRules_RuleCode\" ON \"dropshipops\".\"AutomationRules\" (\"RuleCode\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_AutomationRules_IsEnabled\" ON \"dropshipops\".\"AutomationRules\" (\"IsEnabled\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""ExceptionInboxItems"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""AlertCode"" character varying(40) NOT NULL,
+    ""Category"" character varying(40) NOT NULL DEFAULT 'OMS',
+    ""Severity"" character varying(20) NOT NULL DEFAULT 'HIGH',
+    ""Title"" character varying(200) NOT NULL,
+    ""Detail"" character varying(400) NOT NULL DEFAULT '',
+    ""RelatedCode"" character varying(60) NOT NULL DEFAULT '',
+    ""SuggestedAction"" character varying(160) NOT NULL DEFAULT '',
+    ""Status"" character varying(24) NOT NULL DEFAULT 'OPEN',
+    ""CreatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_ExceptionInboxItems_AlertCode\" ON \"dropshipops\".\"ExceptionInboxItems\" (\"AlertCode\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_ExceptionInboxItems_Severity\" ON \"dropshipops\".\"ExceptionInboxItems\" (\"Severity\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_ExceptionInboxItems_Status\" ON \"dropshipops\".\"ExceptionInboxItems\" (\"Status\");"
             };
 
             try

@@ -202,8 +202,100 @@ export const api = {
     masterXlsxUrl: (key, params = {}) => `/api/v1/export/masters/${encodeURIComponent(key)}.xlsx${toQs(params)}`,
     masterPdfUrl: (key, params = {}) => `/api/v1/export/masters/${encodeURIComponent(key)}.pdf${toQs(params)}`,
     reportXlsxUrl: (reportKey, params = {}) => `/api/v1/export/reports/${encodeURIComponent(reportKey)}.xlsx${toQs(params)}`,
-    reportPdfUrl: (reportKey, params = {}) => `/api/v1/export/reports/${encodeURIComponent(reportKey)}.pdf${toQs(params)}`
-  }
+    reportPdfUrl: (reportKey, params = {}) => `/api/v1/export/reports/${encodeURIComponent(reportKey)}.pdf${toQs(params)}`,
+    opsDeepXlsxUrl: (section) => `/api/v1/export/ops-deep/${encodeURIComponent(section)}.xlsx`,
+    opsDeepPdfUrl: (section) => `/api/v1/export/ops-deep/${encodeURIComponent(section)}.pdf`
+  },
+
+  // Wave 3 — Deep Operational Core (OMS 15-State, PO/Consolidation, WMS, RMA, /verify)
+  getOmsDeep: (params = {}) => request(`/api/v1/ops-deep/orders${toQs(params)}`),
+  createMultiLineOrder: (body) =>
+    request('/api/v1/ops-deep/orders', { method: 'POST', body: JSON.stringify(body) }),
+  updateOrderLines: (orderCode, lines) =>
+    request(`/api/v1/ops-deep/orders/${encodeURIComponent(orderCode)}/lines`, { method: 'PUT', body: JSON.stringify(lines) }),
+  transitionOrderState: (orderCode, body) =>
+    request(`/api/v1/ops-deep/orders/${encodeURIComponent(orderCode)}/transition`, { method: 'POST', body: JSON.stringify(body) }),
+  splitOrder: (orderCode) =>
+    request(`/api/v1/ops-deep/orders/${encodeURIComponent(orderCode)}/split`, { method: 'POST' }),
+  mergeOrders: (body) =>
+    request('/api/v1/ops-deep/orders/merge', { method: 'POST', body: JSON.stringify(body) }),
+  vietQrDeposit: (orderCode, body) =>
+    request(`/api/v1/ops-deep/orders/${encodeURIComponent(orderCode)}/vietqr-deposit`, { method: 'POST', body: JSON.stringify(body) }),
+  rescueDelivery: (orderCode, body) =>
+    request(`/api/v1/ops-deep/orders/${encodeURIComponent(orderCode)}/rescue`, { method: 'POST', body: JSON.stringify(body) }),
+
+  getProcurementDeep: () => request('/api/v1/ops-deep/procurement'),
+  createPurchaseOrder: (body) =>
+    request('/api/v1/ops-deep/procurement/po', { method: 'POST', body: JSON.stringify(body) }),
+  advancePurchaseOrder: (id, body = {}) =>
+    request(`/api/v1/ops-deep/procurement/po/${id}/advance`, { method: 'POST', body: JSON.stringify(body) }),
+  recordRmbPayment: (poId, body) =>
+    request(`/api/v1/ops-deep/procurement/po/${poId}/rmb-payment`, { method: 'POST', body: JSON.stringify(body) }),
+  createConsolidationParcel: (body) =>
+    request('/api/v1/ops-deep/procurement/parcels', { method: 'POST', body: JSON.stringify(body) }),
+
+  getWmsDeep: () => request('/api/v1/ops-deep/wms'),
+  createPickingWave: (body) =>
+    request('/api/v1/ops-deep/wms/waves', { method: 'POST', body: JSON.stringify(body) }),
+  verifyScanToPack: (waveId, body) =>
+    request(`/api/v1/ops-deep/wms/waves/${waveId}/scan-to-pack`, { method: 'POST', body: JSON.stringify(body) }),
+  recordReturnQc: (body) =>
+    request('/api/v1/ops-deep/wms/return-qc', { method: 'POST', body: JSON.stringify(body) }),
+
+  getRmaDeep: () => request('/api/v1/ops-deep/rma'),
+  createRmaCase: (body) =>
+    request('/api/v1/ops-deep/rma', { method: 'POST', body: JSON.stringify(body) }),
+  transitionRmaCase: (id, body) =>
+    request(`/api/v1/ops-deep/rma/${id}/transition`, { method: 'POST', body: JSON.stringify(body) }),
+  updateDebitNoteStatus: (id, body) =>
+    request(`/api/v1/ops-deep/rma/debit-notes/${id}/status`, { method: 'POST', body: JSON.stringify(body) }),
+  verifyPublicQr: (code) =>
+    request(`/api/v1/public/verify/${encodeURIComponent(code)}`),
+  activatePublicQr: (code, body) =>
+    request(`/api/v1/public/verify/${encodeURIComponent(code)}/activate`, { method: 'POST', body: JSON.stringify(body) }),
+
+  // Wave 4 — Margin Guard, 3-Way Reconciliation, 6-Jar Cashflow, TT78 04/SS
+  getChannelListings: (params = {}) => request(`/api/v1/finance-ops/listings${toQs(params)}`),
+  upsertChannelListing: (body) =>
+    request('/api/v1/finance-ops/listings', { method: 'POST', body: JSON.stringify(body) }),
+  recalculateMarginGuard: (body = {}) =>
+    request('/api/v1/finance-ops/margin-guard/recalculate', { method: 'POST', body: JSON.stringify(body) }),
+  applyMarginGuardAction: (alertId, body) =>
+    request(`/api/v1/finance-ops/margin-guard/${alertId}/action`, { method: 'POST', body: JSON.stringify(body) }),
+
+  getReconciliation: (params = {}) => request(`/api/v1/finance-ops/reconciliation${toQs(params)}`),
+  run3WayReconciliation: () =>
+    request('/api/v1/finance-ops/reconciliation/run', { method: 'POST' }),
+  openReconcileDispute: (batchId) =>
+    request(`/api/v1/finance-ops/reconciliation/${batchId}/dispute`, { method: 'POST' }),
+  updateDisputeStatus: (id, body) =>
+    request(`/api/v1/finance-ops/disputes/${id}/status`, { method: 'POST', body: JSON.stringify(body) }),
+
+  getCashflow6Jars: () => request('/api/v1/finance-ops/cashflow-6jars'),
+  getTt78Queue: () => request('/api/v1/finance-ops/tt78-queue'),
+  runTt78AutoQueue: () => request('/api/v1/finance-ops/tt78-auto-queue', { method: 'POST' }),
+  issueTt78Document: (id) => request(`/api/v1/finance-ops/tt78/${id}/issue`, { method: 'POST' }),
+  preview04SsXml: (id, reason = '') =>
+    request(`/api/v1/finance-ops/tt78/${id}/04ss-preview${toQs({ reason })}`),
+  download04SsXmlUrl: (id, reason = '') =>
+    `/api/v1/finance-ops/tt78/${id}/04ss.xml${toQs({ reason })}`,
+
+  // Wave 5 — Onboarding, 6-Role RBAC, Audit Log, Rules If-Then & Exception Inbox
+  getWorkspaceOnboarding: () => request('/api/v1/workspace/onboarding'),
+  saveWorkspaceOnboarding: (body) =>
+    request('/api/v1/workspace/onboarding', { method: 'POST', body: JSON.stringify(body) }),
+  getWorkspaceRoles: () => request('/api/v1/workspace/roles'),
+  upsertWorkspaceMember: (body) =>
+    request('/api/v1/workspace/members', { method: 'POST', body: JSON.stringify(body) }),
+  getWorkspaceRules: () => request('/api/v1/workspace/rules'),
+  createWorkspaceRule: (body) =>
+    request('/api/v1/workspace/rules', { method: 'POST', body: JSON.stringify(body) }),
+  toggleWorkspaceRule: (id) =>
+    request(`/api/v1/workspace/rules/${id}/toggle`, { method: 'POST' }),
+  runWorkspaceRule: (id) =>
+    request(`/api/v1/workspace/rules/${id}/run`, { method: 'POST' }),
+  resolveWorkspaceInbox: (id, body = { status: 'RESOLVED' }) =>
+    request(`/api/v1/workspace/inbox/${id}/resolve`, { method: 'POST', body: JSON.stringify(body) })
 };
 
 export function fmtMoney(val) {

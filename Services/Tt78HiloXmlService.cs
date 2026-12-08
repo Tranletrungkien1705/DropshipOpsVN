@@ -138,6 +138,152 @@ public sealed class Tt78HiloXmlService
         return GenerateSignAndValidate(docInput);
     }
 
+    /// <summary>
+    /// Sinh thông báo / hóa đơn điều chỉnh giảm 04/SS-HĐĐT chuẩn TT78 2.1.0 + XAdES-BES khi phát sinh hoàn trễ.
+    /// </summary>
+    public Tt78HiloPreviewResponse Build04SsAdjustmentForEInvoice(EInvoiceDocument eInvoice, string? reasonOverride = null)
+    {
+        var originalNo = string.IsNullOrWhiteSpace(eInvoice.OriginalInvoiceNo) ? eInvoice.InvoiceNo : eInvoice.OriginalInvoiceNo;
+        var adjustReason = !string.IsNullOrWhiteSpace(reasonOverride)
+            ? reasonOverride.Trim()
+            : (!string.IsNullOrWhiteSpace(eInvoice.AdjustmentReason)
+                ? eInvoice.AdjustmentReason
+                : $"Điều chỉnh giảm do hoàn trễ đơn hàng {eInvoice.OrderCode}");
+
+        var adjNo = FormatEightDigitInvoiceNo(eInvoice.InvoiceNo, 40000 + eInvoice.Id);
+        var issueDate = DateOnly.FromDateTime(DateTime.UtcNow);
+        var preTax = Math.Abs(eInvoice.TotalPreTaxVnd);
+        var vatRate = eInvoice.VatRatePct == 10m ? 10m : 8m;
+        var vatAmt = Math.Round(preTax * (vatRate / 100m), 0, MidpointRounding.AwayFromZero);
+        var totalAmt = preTax + vatAmt;
+        var words = NumberToVietnameseWords(-(long)totalAmt);
+
+        var series = string.IsNullOrWhiteSpace(eInvoice.SeriesCode) ? InvoiceSeriesCode : eInvoice.SeriesCode;
+        var doc = new XDocument(
+            new XDeclaration("1.0", "utf-8", null),
+            new XElement("HDon",
+                new XElement("DLHDon",
+                    new XAttribute("Id", "InvoiceData"),
+                    new XElement("TTChung",
+                        new XElement("PBan", "2.1.0"),
+                        new XElement("THDon", "Hóa đơn giá trị gia tăng (Điều chỉnh 04/SS-HĐĐT)"),
+                        new XElement("KHMSHDon", InvoiceTemplateCode),
+                        new XElement("KHHDon", series),
+                        new XElement("SHDon", adjNo),
+                        new XElement("NLap", issueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+                        new XElement("DVTTe", "VND"),
+                        new XElement("TGia", "1"),
+                        new XElement("HTTToan", "TM/CK"),
+                        new XElement("MSTTCGP", ProviderTaxCode),
+                        new XElement("TTHDLQuan",
+                            new XElement("TCHDon", "2"),
+                            new XElement("LHDCLQuan", "1"),
+                            new XElement("KHMSHDCLQuan", InvoiceTemplateCode),
+                            new XElement("KHHDCLQuan", series),
+                            new XElement("SHDCLQuan", originalNo),
+                            new XElement("NLHDCLQuan", eInvoice.DeliveredAtUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+                            new XElement("GChu", adjustReason)
+                        )
+                    ),
+                    new XElement("NDHDon",
+                        new XElement("NBan",
+                            new XElement("Ten", SellerName),
+                            new XElement("MST", SellerTaxCode),
+                            new XElement("DChi", SellerAddress),
+                            new XElement("SDThoai", SellerPhone),
+                            new XElement("DCTDTu", SellerEmail)
+                        ),
+                        new XElement("NMua",
+                            new XElement("Ten", string.IsNullOrWhiteSpace(eInvoice.CustomerName) ? "Khách lẻ" : eInvoice.CustomerName),
+                            new XElement("MST", string.IsNullOrWhiteSpace(eInvoice.BuyerTaxCode) ? "0000000000" : eInvoice.BuyerTaxCode),
+                            new XElement("HVTNMHang", string.IsNullOrWhiteSpace(eInvoice.CustomerName) ? "Khách lẻ" : eInvoice.CustomerName),
+                            new XElement("DChi", "Việt Nam")
+                        ),
+                        new XElement("DSHHDVu",
+                            new XElement("HHDVu",
+                                new XElement("TChat", "2"),
+                                new XElement("STT", "1"),
+                                new XElement("MHHDVu", eInvoice.OrderCode),
+                                new XElement("THHDVu", $"Điều chỉnh giảm hoàn hàng đơn {eInvoice.OrderCode} (04/SS-HĐĐT)"),
+                                new XElement("DVTinh", "Đơn"),
+                                new XElement("SLuong", "1"),
+                                new XElement("DGia", preTax.ToString("0", CultureInfo.InvariantCulture)),
+                                new XElement("TLCKhau", "0"),
+                                new XElement("STCKhau", "0"),
+                                new XElement("ThTien", $"-{preTax:0}"),
+                                new XElement("TSuat", $"{vatRate:0}%")
+                            )
+                        ),
+                        new XElement("TToan",
+                            new XElement("THTTLTSuat",
+                                new XElement("LTSuat",
+                                    new XElement("TSuat", $"{vatRate:0}%"),
+                                    new XElement("ThTien", $"-{preTax:0}"),
+                                    new XElement("TThue", $"-{vatAmt:0}")
+                                )
+                            ),
+                            new XElement("TgTCThue", $"-{preTax:0}"),
+                            new XElement("TgTThue", $"-{vatAmt:0}"),
+                            new XElement("TgTTTBSo", $"-{totalAmt:0}"),
+                            new XElement("TgTTTBChu", words)
+                        )
+                    )
+                ),
+                new XElement("DSCKS", new XElement("NBan"))
+            )
+        );
+
+        using var ms = new MemoryStream();
+        using (var writer = XmlWriter.Create(ms, new XmlWriterSettings
+        {
+            Encoding = new UTF8Encoding(false),
+            Indent = true,
+            IndentChars = "  ",
+            NewLineChars = "\n"
+        }))
+        {
+            doc.Save(writer);
+        }
+
+        var unsignedXml = Encoding.UTF8.GetString(ms.ToArray());
+        var signedXml = SignXmlXadesBes(unsignedXml, out var certSubject);
+
+        var messageId = $"{HiloSenderCode}{Guid.NewGuid():N}".ToUpperInvariant();
+        if (messageId.Length > 46) messageId = messageId[..46];
+
+        var envelope = new Tt78HiloEnvelopeDto
+        {
+            PBan = "2.1.0",
+            MNGui = HiloSenderCode,
+            MNNhan = HiloReceiverCode,
+            MLTDiep = 300,
+            MTDiep = messageId,
+            MST = SellerTaxCode,
+            SLuong = 1,
+            XmlData = new List<Tt78HiloEnvelopeItemDto> { new() { Xml = signedXml } }
+        };
+
+        var checks = ValidateTt78Compliance(signedXml, envelope, out var signatureVerified, allowAdjustment04Ss: true);
+        return new Tt78HiloPreviewResponse
+        {
+            Valid = checks.All(c => c.Passed),
+            SignatureVerified = signatureVerified,
+            HiloEndpoint = HiloUatEndpoint,
+            DocumentCode = $"04SS-{eInvoice.OrderCode}",
+            InvoiceSerial = series,
+            InvoiceNumber = adjNo,
+            SellerTaxCode = SellerTaxCode,
+            CertificateSubject = certSubject,
+            TotalPreTaxVnd = -preTax,
+            TotalVatVnd = -vatAmt,
+            TotalAmountVnd = -totalAmt,
+            TotalAmountWords = words,
+            Checks = checks,
+            Xml = signedXml,
+            HiloEnvelope = envelope
+        };
+    }
+
     public static string NumberToVietnameseWords(long amount)
     {
         if (amount == 0)
@@ -282,7 +428,7 @@ public sealed class Tt78HiloXmlService
             }
         };
 
-        var checks = ValidateTt78Compliance(signedXml, envelope, out var signatureVerified);
+        var checks = ValidateTt78Compliance(signedXml, envelope, out var signatureVerified, allowAdjustment04Ss: false);
         var allPassed = checks.All(c => c.Passed);
 
         return new Tt78HiloPreviewResponse
@@ -483,7 +629,8 @@ public sealed class Tt78HiloXmlService
     private static List<Tt78CheckItemDto> ValidateTt78Compliance(
         string signedXml,
         Tt78HiloEnvelopeDto envelope,
-        out bool signatureVerified)
+        out bool signatureVerified,
+        bool allowAdjustment04Ss = false)
     {
         var checks = new List<Tt78CheckItemDto>(12);
         signatureVerified = false;
@@ -575,10 +722,12 @@ public sealed class Tt78HiloXmlService
             {
                 var qtyOk = decimal.TryParse(ln.SelectSingleNode("SLuong")?.InnerText, NumberStyles.Any, CultureInfo.InvariantCulture, out var qty) && qty > 0m;
                 var priceOk = decimal.TryParse(ln.SelectSingleNode("DGia")?.InnerText, NumberStyles.Any, CultureInfo.InvariantCulture, out var price) && price >= 0m;
-                var totalOk = decimal.TryParse(ln.SelectSingleNode("ThTien")?.InnerText, NumberStyles.Any, CultureInfo.InvariantCulture, out var thTien) && thTien == qty * price;
+                var totalOk = decimal.TryParse(ln.SelectSingleNode("ThTien")?.InnerText, NumberStyles.Any, CultureInfo.InvariantCulture, out var thTien)
+                    && (allowAdjustment04Ss ? Math.Abs(thTien) == qty * price : thTien == qty * price);
                 var tSuat = ln.SelectSingleNode("TSuat")?.InnerText?.Trim() ?? string.Empty;
                 var tChat = ln.SelectSingleNode("TChat")?.InnerText?.Trim() ?? string.Empty;
-                if (!qtyOk || !priceOk || !totalOk || (tSuat != "8%" && tSuat != "10%") || tChat != "1")
+                var tChatValid = allowAdjustment04Ss ? tChat is "1" or "2" : tChat == "1";
+                if (!qtyOk || !priceOk || !totalOk || (tSuat != "8%" && tSuat != "10%") || !tChatValid)
                 {
                     linesOk = false;
                 }
@@ -673,10 +822,11 @@ public sealed class Tt78HiloXmlService
             signatureVerified,
             signatureVerified ? "CheckSignature() == true · Toàn vẹn dữ liệu #InvoiceData & #sigprops." : "Xác thực chữ ký số thất bại."));
 
+        var expectedMsgType = allowAdjustment04Ss ? 300 : 200;
         var envelopeOk = envelope.PBan == "2.1.0"
             && !string.IsNullOrWhiteSpace(envelope.MNGui)
             && !string.IsNullOrWhiteSpace(envelope.MNNhan)
-            && envelope.MLTDiep == 200
+            && envelope.MLTDiep == expectedMsgType
             && !string.IsNullOrWhiteSpace(envelope.MTDiep)
             && !string.IsNullOrWhiteSpace(envelope.MST)
             && envelope.SLuong == 1

@@ -110,7 +110,7 @@ function computeElapsedHours(createdAtUtc) {
 
 function buildVerifyStampUrl(code) {
   if (!code || !String(code).trim()) return null;
-  return safeHttpUrl(`https://ministamp.onrender.com/Verify?batch=${encodeURIComponent(String(code).trim())}`);
+  return `/verify?code=${encodeURIComponent(String(code).trim())}`;
 }
 
 function buildEmpatheticReplyScript(ticket) {

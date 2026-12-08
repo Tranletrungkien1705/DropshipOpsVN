@@ -1545,4 +1545,251 @@ public class DropshipOpsTests
             if (File.Exists(testDbPath)) File.Delete(testDbPath);
         }
     }
+
+    [Fact]
+    public async Task Wave3_Oms15State_Procurement_Wms_Rma_And_SelfContainedVerify_WorkEndToEnd()
+    {
+        var testDbPath = Path.Combine(Path.GetTempPath(), $"dropship_wave3_{Guid.NewGuid():N}.db");
+        try
+        {
+            await using var factory = CreateTestFactory(testDbPath);
+            using var client = factory.CreateClient();
+
+            // 1. OMS Multi-line order + Combo BOM + VietQR 20% Deposit + Split + Rescue
+            var createOrderResp = await client.PostAsJsonAsync("/api/v1/ops-deep/orders", new
+            {
+                customerName = "Phạm Anh Tuấn",
+                phone = "0909333444",
+                channel = "Facebook Ads",
+                province = "Cà Mau",
+                paymentMethod = "COD",
+                priorReturnCount = 0,
+                lines = new[]
+                {
+                    new { skuCode = "COMBO-DESK-PRO", quantity = 1 },
+                    new { skuCode = "TECH-HUB-USB4", quantity = 1 }
+                }
+            });
+            Assert.Equal(HttpStatusCode.Created, createOrderResp.StatusCode);
+            using var createdOrderDoc = JsonDocument.Parse(await createOrderResp.Content.ReadAsStringAsync());
+            var orderObj = createdOrderDoc.RootElement.GetProperty("order");
+            var orderCode = orderObj.GetProperty("orderCode").GetString()!;
+            Assert.Equal("HoldDeposit", orderObj.GetProperty("orderState").GetString());
+            Assert.True(orderObj.GetProperty("vietQrDepositRequired").GetBoolean());
+            Assert.True(orderObj.GetProperty("vietQrDepositAmountVnd").GetDecimal() > 0m);
+            Assert.Equal(2, createdOrderDoc.RootElement.GetProperty("lines").GetArrayLength());
+
+            var depositResp = await client.PostAsJsonAsync($"/api/v1/ops-deep/orders/{orderCode}/vietqr-deposit", new { markPaid = true });
+            Assert.Equal(HttpStatusCode.OK, depositResp.StatusCode);
+            using var depDoc = JsonDocument.Parse(await depositResp.Content.ReadAsStringAsync());
+            Assert.Equal("Confirmed", depDoc.RootElement.GetProperty("orderState").GetString());
+
+            var rescueTrans = await client.PostAsJsonAsync($"/api/v1/ops-deep/orders/{orderCode}/transition", new { targetState = "DeliveryRescue", note = "Giao lần 2 không nghe máy" });
+            Assert.Equal(HttpStatusCode.OK, rescueTrans.StatusCode);
+
+            var rescueExec = await client.PostAsJsonAsync($"/api/v1/ops-deep/orders/{orderCode}/rescue", new { actionNote = "Đã gọi hẹn 19h" });
+            Assert.Equal(HttpStatusCode.OK, rescueExec.StatusCode);
+
+            var splitResp = await client.PostAsync($"/api/v1/ops-deep/orders/{orderCode}/split", null);
+            Assert.Equal(HttpStatusCode.OK, splitResp.StatusCode);
+
+            // 2. Cross-border PO + RMB FX Lock + Consolidation Parcel (volumetric L*W*H/6000)
+            var procGet = await client.GetAsync("/api/v1/ops-deep/procurement");
+            Assert.Equal(HttpStatusCode.OK, procGet.StatusCode);
+
+            var poCreate = await client.PostAsJsonAsync("/api/v1/ops-deep/procurement/po", new
+            {
+                skuCode = "OFF-LIGHTBAR-PRO",
+                quantityOrdered = 120,
+                unitPriceCny = 35m,
+                spotRateVnd = 3550m,
+                lockedRateVnd = 3620m
+            });
+            Assert.Equal(HttpStatusCode.Created, poCreate.StatusCode);
+            using var poDoc = JsonDocument.Parse(await poCreate.Content.ReadAsStringAsync());
+            var poId = poDoc.RootElement.GetProperty("id").GetInt32();
+            var poCode = poDoc.RootElement.GetProperty("poCode").GetString()!;
+
+            var poAdv = await client.PostAsJsonAsync($"/api/v1/ops-deep/procurement/po/{poId}/advance", new { order1688Ref = "1688-TEST-99" });
+            Assert.Equal(HttpStatusCode.OK, poAdv.StatusCode);
+
+            var parcelResp = await client.PostAsJsonAsync("/api/v1/ops-deep/procurement/parcels", new
+            {
+                poCode,
+                cnWaybillCodes = "SF9911, ZTO8822",
+                warehouseHub = "Đông Hưng",
+                actualWeightKg = 45m,
+                lengthCm = 100m,
+                widthCm = 60m,
+                heightCm = 60m,
+                hasCoFormE = true,
+                allocationMethod = "BY_CHARGEABLE_WEIGHT"
+            });
+            Assert.Equal(HttpStatusCode.Created, parcelResp.StatusCode);
+            using var parcelDoc = JsonDocument.Parse(await parcelResp.Content.ReadAsStringAsync());
+            Assert.Equal(60m, parcelDoc.RootElement.GetProperty("volumetricWeightKg").GetDecimal());
+            Assert.Equal(60m, parcelDoc.RootElement.GetProperty("chargeableWeightKg").GetDecimal());
+
+            // 3. WMS Wave Picking + Scan-to-Pack + Return QC Grade C -> auto Debit Note
+            var waveResp = await client.PostAsJsonAsync("/api/v1/ops-deep/wms/waves", new { carrierName = "GHN Express", cutOffSlot = "16:00", orderCodesCsv = orderCode, totalUnits = 2 });
+            Assert.Equal(HttpStatusCode.Created, waveResp.StatusCode);
+            using var waveDoc = JsonDocument.Parse(await waveResp.Content.ReadAsStringAsync());
+            var waveId = waveDoc.RootElement.GetProperty("id").GetInt32();
+
+            var scanResp = await client.PostAsJsonAsync($"/api/v1/ops-deep/wms/waves/{waveId}/scan-to-pack", new { skuCode = "COMBO-DESK-PRO", scannedUnitsIncrement = 2 });
+            Assert.Equal(HttpStatusCode.OK, scanResp.StatusCode);
+            using var scanDoc = JsonDocument.Parse(await scanResp.Content.ReadAsStringAsync());
+            Assert.Equal("VERIFIED", scanDoc.RootElement.GetProperty("scanToPackStatus").GetString());
+
+            var qcResp = await client.PostAsJsonAsync("/api/v1/ops-deep/wms/return-qc", new
+            {
+                orderCode,
+                trackingCode = "GHN-TEST-1",
+                skuCode = "CARE-EMS-NECK",
+                qcGrade = "Grade C",
+                unboxingVideoNote = "Lỗi xưởng test",
+                quantity = 1
+            });
+            Assert.Equal(HttpStatusCode.Created, qcResp.StatusCode);
+            using var qcDoc = JsonDocument.Parse(await qcResp.Content.ReadAsStringAsync());
+            Assert.StartsWith("DN1688-", qcDoc.RootElement.GetProperty("debitNoteCode").GetString());
+
+            // 4. RMA 9-State + Self-contained /verify QR lookup & activation (ZERO ministamp redirect)
+            var rmaResp = await client.PostAsJsonAsync("/api/v1/ops-deep/rma", new
+            {
+                orderCode,
+                skuCode = "OFF-LIGHTBAR-PRO",
+                customerName = "Phạm Anh Tuấn",
+                phone = "0909333444",
+                reason = "Lỗi cảm ứng",
+                refundAmountVnd = 399000m
+            });
+            Assert.Equal(HttpStatusCode.Created, rmaResp.StatusCode);
+            using var rmaDoc = JsonDocument.Parse(await rmaResp.Content.ReadAsStringAsync());
+            var rmaId = rmaDoc.RootElement.GetProperty("id").GetInt32();
+
+            var rmaTrans = await client.PostAsJsonAsync($"/api/v1/ops-deep/rma/{rmaId}/transition", new { targetState = "SupplierChargeback", createReplacementOrder = true });
+            Assert.Equal(HttpStatusCode.OK, rmaTrans.StatusCode);
+
+            var verifyResp = await client.GetAsync("/api/v1/public/verify/QR-LB-2611-001");
+            Assert.Equal(HttpStatusCode.OK, verifyResp.StatusCode);
+            var verifyJson = await verifyResp.Content.ReadAsStringAsync();
+            Assert.DoesNotContain("ministamp.onrender.com", verifyJson, StringComparison.OrdinalIgnoreCase);
+            using var verifyDoc = JsonDocument.Parse(verifyJson);
+            Assert.True(verifyDoc.RootElement.GetProperty("authentic").GetBoolean());
+            Assert.Equal("/verify?code=QR-LB-2611-001", verifyDoc.RootElement.GetProperty("selfContainedVerifyPath").GetString());
+
+            var activateResp = await client.PostAsJsonAsync("/api/v1/public/verify/QR-LB-2611-001/activate", new { phone = "0909333444" });
+            Assert.Equal(HttpStatusCode.OK, activateResp.StatusCode);
+            using var actDoc = JsonDocument.Parse(await activateResp.Content.ReadAsStringAsync());
+            Assert.Equal("ACTIVATED", actDoc.RootElement.GetProperty("activationStatus").GetString());
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(testDbPath)) File.Delete(testDbPath);
+        }
+    }
+
+    [Fact]
+    public async Task Wave4And5_MarginGuard_Reconcile_6Jars_04SsXml_WorkspaceGovernance_And_Exports_Pass()
+    {
+        var testDbPath = Path.Combine(Path.GetTempPath(), $"dropship_wave45_{Guid.NewGuid():N}.db");
+        try
+        {
+            await using var factory = CreateTestFactory(testDbPath);
+            using var client = factory.CreateClient();
+
+            // 1. Margin Guard recalc & 1-click Combo B2B rescue
+            var recalcResp = await client.PostAsJsonAsync("/api/v1/finance-ops/margin-guard/recalculate", new { cnyRateShockPct = 3.0m, extraPlatformFeePct = 1.5m });
+            Assert.Equal(HttpStatusCode.OK, recalcResp.StatusCode);
+
+            var listResp = await client.GetAsync("/api/v1/finance-ops/listings");
+            Assert.Equal(HttpStatusCode.OK, listResp.StatusCode);
+            using var listDoc = JsonDocument.Parse(await listResp.Content.ReadAsStringAsync());
+            var openAlertId = listDoc.RootElement.GetProperty("alerts")[0].GetProperty("id").GetInt32();
+
+            var applyResp = await client.PostAsJsonAsync($"/api/v1/finance-ops/margin-guard/{openAlertId}/action", new { actionType = "COMBO_B2B" });
+            Assert.Equal(HttpStatusCode.OK, applyResp.StatusCode);
+
+            // 2. 3-Way Reconciliation & Dispute Ticket
+            var reconRun = await client.PostAsync("/api/v1/finance-ops/reconciliation/run", null);
+            Assert.Equal(HttpStatusCode.OK, reconRun.StatusCode);
+
+            var reconGet = await client.GetAsync("/api/v1/finance-ops/reconciliation");
+            Assert.Equal(HttpStatusCode.OK, reconGet.StatusCode);
+            using var reconDoc = JsonDocument.Parse(await reconGet.Content.ReadAsStringAsync());
+            var batchToDispute = reconDoc.RootElement.GetProperty("batches").EnumerateArray()
+                .First(b => b.GetProperty("reconcileStatus").GetString() != "MATCHED")
+                .GetProperty("id").GetInt32();
+
+            var dispResp = await client.PostAsync($"/api/v1/finance-ops/reconciliation/{batchToDispute}/dispute", null);
+            Assert.Equal(HttpStatusCode.Created, dispResp.StatusCode);
+
+            // 3. 6-Jar Cashflow & 30-Day Runway
+            var cashResp = await client.GetAsync("/api/v1/finance-ops/cashflow-6jars");
+            Assert.Equal(HttpStatusCode.OK, cashResp.StatusCode);
+            using var cashDoc = JsonDocument.Parse(await cashResp.Content.ReadAsStringAsync());
+            Assert.Equal(6, cashDoc.RootElement.GetProperty("jars").GetArrayLength());
+            Assert.Equal(30, cashDoc.RootElement.GetProperty("runway30Days").GetArrayLength());
+
+            // 4. Auto-TT78 Queue & 04/SS-HĐĐT XML
+            var autoQueueResp = await client.PostAsync("/api/v1/finance-ops/tt78-auto-queue", null);
+            Assert.Equal(HttpStatusCode.OK, autoQueueResp.StatusCode);
+
+            var queueGet = await client.GetAsync("/api/v1/finance-ops/tt78-queue");
+            using var qDoc = JsonDocument.Parse(await queueGet.Content.ReadAsStringAsync());
+            var invId = qDoc.RootElement.GetProperty("items")[0].GetProperty("id").GetInt32();
+
+            var xml04SsResp = await client.GetAsync($"/api/v1/finance-ops/tt78/{invId}/04ss.xml?reason=Hoan%20tre");
+            Assert.Equal(HttpStatusCode.OK, xml04SsResp.StatusCode);
+            var xmlStr = await xml04SsResp.Content.ReadAsStringAsync();
+            Assert.Contains("<TTHDLQuan>", xmlStr);
+            Assert.Contains("<TChat>2</TChat>", xmlStr);
+            Assert.Contains("<TgTTTBChu>", xmlStr);
+            Assert.Contains("<Signature", xmlStr);
+
+            // 5. Wave 5 Onboarding, RBAC 6 Roles, If-Then Rule Execution & Exception Inbox
+            var obPost = await client.PostAsJsonAsync("/api/v1/workspace/onboarding", new
+            {
+                shopName = "Shop Test Public",
+                entityType = "HKD",
+                taxRegime2026 = "HKD_REVENUE_1_3B",
+                activeChannelsCsv = "TikTok Shop,Shopee"
+            });
+            Assert.Equal(HttpStatusCode.OK, obPost.StatusCode);
+
+            var rolesGet = await client.GetAsync("/api/v1/workspace/roles");
+            Assert.Equal(HttpStatusCode.OK, rolesGet.StatusCode);
+            using var rolesDoc = JsonDocument.Parse(await rolesGet.Content.ReadAsStringAsync());
+            Assert.Equal(6, rolesDoc.RootElement.GetProperty("standardRoles").GetArrayLength());
+
+            var rulesGet = await client.GetAsync("/api/v1/workspace/rules");
+            using var rulesDoc = JsonDocument.Parse(await rulesGet.Content.ReadAsStringAsync());
+            var firstRuleId = rulesDoc.RootElement.GetProperty("rules")[0].GetProperty("id").GetInt32();
+
+            var ruleRun = await client.PostAsync($"/api/v1/workspace/rules/{firstRuleId}/run", null);
+            Assert.Equal(HttpStatusCode.OK, ruleRun.StatusCode);
+            using var runDoc = JsonDocument.Parse(await ruleRun.Content.ReadAsStringAsync());
+            Assert.True(runDoc.RootElement.GetProperty("alertsGenerated").GetInt32() >= 1);
+
+            // 6. Ops-Deep Excel (PK) & PDF (%PDF-) exports across sections
+            foreach (var section in new[] { "oms", "procurement", "wms", "rma", "listings", "reconciliation", "tt78", "workspace" })
+            {
+                var xlsxBytes = await (await client.GetAsync($"/api/v1/export/ops-deep/{section}.xlsx")).Content.ReadAsByteArrayAsync();
+                Assert.True(xlsxBytes.Length > 100);
+                Assert.Equal((byte)'P', xlsxBytes[0]);
+                Assert.Equal((byte)'K', xlsxBytes[1]);
+
+                var pdfBytes = await (await client.GetAsync($"/api/v1/export/ops-deep/{section}.pdf")).Content.ReadAsByteArrayAsync();
+                Assert.True(pdfBytes.Length > 500);
+                Assert.Equal("%PDF-", Encoding.ASCII.GetString(pdfBytes, 0, 5));
+            }
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(testDbPath)) File.Delete(testDbPath);
+        }
+    }
 }

@@ -1795,4 +1795,297 @@ public sealed class DropshipExportService
             return "9405.42.90";
         return "3926.90.99";
     }
+
+    // -------------------------------------------------------------------------
+    // WAVE 3-5 DEEP OPERATIONS EXCEL & PDF EXPORTS
+    // -------------------------------------------------------------------------
+    public async Task<byte[]?> ExportOpsDeepWorkbookAsync(AppDbContext db, string section, CancellationToken ct = default)
+    {
+        var key = (section ?? "all").Trim().ToLowerInvariant();
+        var (title, _, kpis, headers, rows) = await BuildOpsDeepDatasetAsync(db, key, ct);
+        if (title == null) return null;
+
+        using var wb = new XLWorkbook();
+
+        var wsSummary = wb.Worksheets.Add("TongHop_KPI");
+        SetupSheetHeader(wsSummary, new[] { "Chỉ số vận hành", "Giá trị", "Ghi chú" }, new double[] { 34, 24, 48 });
+        var r = 2;
+        foreach (var (kLabel, kVal, kSub) in kpis)
+        {
+            wsSummary.Cell(r, 1).Value = kLabel;
+            wsSummary.Cell(r, 2).Value = kVal;
+            wsSummary.Cell(r, 3).Value = kSub;
+            StyleDataRow(wsSummary, r, 3);
+            r++;
+        }
+
+        var wsData = wb.Worksheets.Add(SanitizeSheetName(title));
+        var widths = headers.Select(_ => 22d).ToArray();
+        SetupSheetHeader(wsData, headers, widths);
+        r = 2;
+        foreach (var rowVals in rows)
+        {
+            for (var c = 0; c < headers.Length; c++)
+            {
+                wsData.Cell(r, c + 1).Value = c < rowVals.Length ? (rowVals[c] ?? string.Empty) : string.Empty;
+            }
+            StyleDataRow(wsData, r, headers.Length);
+            r++;
+        }
+
+        return SaveWorkbookToBytes(wb);
+    }
+
+    public async Task<byte[]?> ExportOpsDeepPdfAsync(AppDbContext db, string section, CancellationToken ct = default)
+    {
+        var key = (section ?? "all").Trim().ToLowerInvariant();
+        var (title, subtitle, kpis, headers, rows) = await BuildOpsDeepDatasetAsync(db, key, ct);
+        if (title == null) return null;
+
+        var doc = Document.Create(container =>
+        {
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4.Landscape());
+                page.Margin(22);
+                page.PageColor(Colors.White);
+                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(8.8f).FontColor(SlateDark));
+
+                page.Header().Element(c => RenderReportHeader(
+                    c,
+                    title,
+                    subtitle,
+                    $"Phân hệ: {key.ToUpperInvariant()} · Dữ liệu trực tiếp từ DB DropshipOpsVN",
+                    "OPS DEEP v2"));
+
+                page.Content().PaddingVertical(8).Column(col =>
+                {
+                    col.Spacing(8);
+                    col.Item().Row(row =>
+                    {
+                        row.Spacing(8);
+                        foreach (var (kLabel, kVal, kSub) in kpis.Take(4))
+                        {
+                            row.RelativeItem().Element(k => RenderKpiBox(k, kLabel, kVal, kSub, BrandTeal));
+                        }
+                    });
+
+                    col.Item().Element(s => RenderSectionTitle(s, $"Chi tiết dữ liệu ({rows.Count} dòng)"));
+                    col.Item().Table(table =>
+                    {
+                        table.ColumnsDefinition(cols =>
+                        {
+                            foreach (var _ in headers)
+                            {
+                                cols.RelativeColumn();
+                            }
+                        });
+                        AddTableHeader(table, headers);
+                        foreach (var r in rows.Take(45))
+                        {
+                            AddTableRow(table, r);
+                        }
+                    });
+                });
+
+                page.Footer().Element(RenderReportFooter);
+            });
+        });
+
+        return doc.GeneratePdf();
+    }
+
+    private static string SanitizeSheetName(string name)
+    {
+        var clean = new string(name.Where(ch => ch is not ('[' or ']' or '*' or '?' or '/' or '\\' or ':')).ToArray());
+        return clean.Length > 28 ? clean[..28] : (string.IsNullOrWhiteSpace(clean) ? "ChiTiet" : clean);
+    }
+
+    private static async Task<(string? Title, string Subtitle, List<(string Label, string Value, string Sub)> Kpis, string[] Headers, List<string[]> Rows)> BuildOpsDeepDatasetAsync(
+        AppDbContext db,
+        string key,
+        CancellationToken ct)
+    {
+        switch (key)
+        {
+            case "oms":
+            {
+                var tasks = await db.CodRescueTasks.AsNoTracking().OrderByDescending(x => x.UpdatedAtUtc).ToListAsync(ct);
+                var lines = await db.OrderLines.AsNoTracking().ToListAsync(ct);
+                return (
+                    "OMS 15 Trạng thái & Giải cứu COD",
+                    "Đơn đa dòng, tách/gộp đơn, VietQR cọc 20% & hàng đợi cứu giao hỏng",
+                    new List<(string, string, string)>
+                    {
+                        ("Tổng đơn OMS", tasks.Count.ToString(), "Đơn đa dòng"),
+                        ("Chờ cọc VietQR", tasks.Count(x => x.OrderState == "HoldDeposit").ToString(), "COD >500k / Risk>=70"),
+                        ("Cần giải cứu COD", tasks.Count(x => x.OrderState == "DeliveryRescue").ToString(), "Trước lần giao 3"),
+                        ("Tổng dòng SKU", lines.Count.ToString(), $"{lines.Count(l => l.IsCombo)} dòng Combo BOM")
+                    },
+                    new[] { "Mã đơn", "Khách hàng", "Kênh", "Tỉnh/TP", "Giá trị", "Risk", "Trạng thái 15", "Cọc VietQR", "Hành động giải cứu" },
+                    tasks.Select(t => new[]
+                    {
+                        t.OrderCode, t.CustomerName, t.Channel, t.Province, FmtVnd(t.TotalValueVnd),
+                        $"{t.RiskScore}đ", t.OrderState, t.VietQrDepositRequired ? FmtVnd(t.VietQrDepositAmountVnd) : "Không", t.RescueAction
+                    }).ToList());
+            }
+            case "procurement":
+            {
+                var pos = await db.PurchaseOrders.AsNoTracking().OrderByDescending(x => x.UpdatedAtUtc).ToListAsync(ct);
+                var parcels = await db.ConsolidationParcels.AsNoTracking().ToListAsync(ct);
+                return (
+                    "Thu mua PO 1688 & Gom kiện TQ-VN",
+                    "Đơn đặt xưởng PO, khóa tỷ giá RMB & phân bổ Landed Cost kiện gom",
+                    new List<(string, string, string)>
+                    {
+                        ("Tổng số PO", pos.Count.ToString(), "Xưởng 1688/Taobao"),
+                        ("Tổng giá trị CNY", $"{pos.Sum(p => p.TotalCny):N0}¥", "Đã khóa tỷ giá"),
+                        ("Số kiện gom TQ-VN", parcels.Count.ToString(), "Theo dõi C/O Form E"),
+                        ("Kiện lệch vốn >5%", parcels.Count(p => p.HasVarianceAlert).ToString(), "Cần rà soát Margin")
+                    },
+                    new[] { "Mã PO", "SKU", "Xưởng 1688", "SL", "Đơn giá ¥", "Tỷ giá khóa", "Dự toán vốn", "Trạng thái" },
+                    pos.Select(p => new[]
+                    {
+                        p.PoCode, p.SkuCode, p.SupplierName, p.QuantityOrdered.ToString(),
+                        $"{p.UnitPriceCny:N2}¥", $"{p.LockedRateVnd:N0}đ", FmtVnd(p.ForecastLandedCostVnd), p.Status
+                    }).ToList());
+            }
+            case "wms":
+            {
+                var waves = await db.PickingWaves.AsNoTracking().OrderByDescending(x => x.UpdatedAtUtc).ToListAsync(ct);
+                var qcs = await db.ReturnQcInspections.AsNoTracking().OrderByDescending(x => x.InspectedAtUtc).ToListAsync(ct);
+                return (
+                    "WMS Wave Picking, Scan-to-Pack & QC Hoàn",
+                    "Sóng nhặt hàng theo ĐVVC, xác thực mã vạch & phân hạng QC A/B/C",
+                    new List<(string, string, string)>
+                    {
+                        ("Sóng nhặt hàng", waves.Count.ToString(), "Wave Picking"),
+                        ("Đã Scan-to-Pack", waves.Count(w => w.ScanToPackStatus == "VERIFIED").ToString(), "Khớp 100%"),
+                        ("Tem NĐ 43 đã in", waves.Sum(w => w.Nd43SubLabelCount).ToString(), "Dải QR nội bộ"),
+                        ("Phiếu QC hàng hoàn", qcs.Count.ToString(), $"Grade C: {qcs.Count(q => q.QcGrade == "Grade C")}")
+                    },
+                    new[] { "Mã Wave / QC", "ĐVVC / Đơn", "Chi tiết SKU", "Tiến độ / Hạng QC", "Tem NĐ43 / Debit Note", "Trạng thái" },
+                    waves.Select(w => new[]
+                    {
+                        w.WaveCode, $"{w.CarrierName} ({w.CutOffSlot})", w.OrderCodesCsv,
+                        $"{w.ScannedUnits}/{w.TotalUnits} ({w.ScanToPackStatus})", $"{w.Nd43SubLabelCount} tem", w.Status
+                    }).Concat(qcs.Select(q => new[]
+                    {
+                        q.ReturnCode, q.OrderCode, q.SkuCode, $"{q.QcGrade} · {q.QcAction}",
+                        string.IsNullOrEmpty(q.DebitNoteCode) ? q.SealQrCode : q.DebitNoteCode, "Đã QC"
+                    })).ToList());
+            }
+            case "rma":
+            {
+                var rmas = await db.RmaCases.AsNoTracking().OrderByDescending(x => x.UpdatedAtUtc).ToListAsync(ct);
+                var notes = await db.SupplierDebitNotes.AsNoTracking().ToListAsync(ct);
+                return (
+                    "RMA 9 Trạng thái & Debit Note 1688",
+                    "Xử lý đổi trả RMA, đơn đổi mới 0đ & đòi bồi hoàn xưởng 1688",
+                    new List<(string, string, string)>
+                    {
+                        ("Hồ sơ RMA", rmas.Count.ToString(), "Quy trình 9 bước"),
+                        ("Đơn đổi mới 0đ", rmas.Count(r => !string.IsNullOrEmpty(r.ReplacementOrderCode)).ToString(), "Replacement"),
+                        ("Debit Note 1688", notes.Count.ToString(), "Đòi bồi hoàn xưởng"),
+                        ("Tổng đòi xưởng", $"{notes.Sum(n => n.ClaimAmountCny):N1}¥", FmtVnd(notes.Sum(n => n.ClaimAmountVnd)))
+                    },
+                    new[] { "Mã RMA", "Đơn hàng", "SKU", "Khách hàng", "Trạng thái RMA", "Hạng QC", "Đơn đổi mới", "Hoàn tiền" },
+                    rmas.Select(r => new[]
+                    {
+                        r.RmaCode, r.OrderCode, r.SkuCode, r.CustomerName, r.State, r.QcGrade, r.ReplacementOrderCode, FmtVnd(r.RefundAmountVnd)
+                    }).ToList());
+            }
+            case "listings":
+            {
+                var listings = (await db.ChannelListings.AsNoTracking().ToListAsync(ct))
+                    .OrderBy(x => x.ProjectedNetMarginPct)
+                    .ToList();
+                return (
+                    "Niêm yết Đa sàn & Real-Time Margin Guard",
+                    "Đồng bộ tồn đệm đa kênh & bảo vệ biên lợi nhuận vùng Vàng/Đỏ",
+                    new List<(string, string, string)>
+                    {
+                        ("Tổng Listing", listings.Count.ToString(), "TikTok/Shopee/Lazada/B2B"),
+                        ("Vùng Xanh (>=15%)", listings.Count(l => l.GuardZone == "GREEN").ToString(), "An toàn scale"),
+                        ("Vùng Vàng (5-15%)", listings.Count(l => l.GuardZone == "YELLOW").ToString(), "Cảnh báo biên"),
+                        ("Vùng Đỏ (<5%)", listings.Count(l => l.GuardZone == "RED").ToString(), "Cần Combo B2B/Tạm Ads")
+                    },
+                    new[] { "Mã Listing", "SKU", "Kênh", "Tồn đẩy sàn", "Giá bán", "Giá vốn", "Ads CPA", "Biên ròng %", "Vùng" },
+                    listings.Select(l => new[]
+                    {
+                        l.ListingCode, l.SkuCode, l.ChannelName, l.PushableStock.ToString(),
+                        FmtVnd(l.SalePriceVnd), FmtVnd(l.LandedCostVnd), FmtVnd(l.AdsCpaVnd), $"{l.ProjectedNetMarginPct:0.1}%", l.GuardZone
+                    }).ToList());
+            }
+            case "reconciliation":
+            case "cashflow":
+            {
+                var batches = await db.SettlementBatches.AsNoTracking().OrderByDescending(x => x.SettledAtUtc).ToListAsync(ct);
+                var disputes = await db.CarrierDisputeTickets.AsNoTracking().ToListAsync(ct);
+                return (
+                    "Đối soát 3 Chiều & Khiếu nại Cước",
+                    "Khớp Sao kê Sàn/ĐVVC <-> Đơn OMS <-> Tiền về Bank",
+                    new List<(string, string, string)>
+                    {
+                        ("Phiên đối soát", batches.Count.ToString(), "Sàn & COD"),
+                        ("Tổng chênh lệch", FmtVnd(batches.Sum(b => b.DiscrepancyVnd)), "Bank - Kỳ vọng"),
+                        ("Phạt cân nặng ĐVVC", FmtVnd(batches.Sum(b => b.WeightPenaltyVnd)), "Lệch kg tính cước"),
+                        ("Phiếu khiếu nại", disputes.Count.ToString(), "Carrier/Platform Disputes")
+                    },
+                    new[] { "Mã phiên", "Kênh / ĐVVC", "Đơn hàng", "Kỳ vọng", "Bank về", "Chênh lệch", "Kg thực/ĐVVC", "Trạng thái" },
+                    batches.Select(b => new[]
+                    {
+                        b.BatchCode, b.ChannelOrCarrier, b.OrderCode, FmtVnd(b.ExpectedNetPayoutVnd),
+                        FmtVnd(b.BankCreditedVnd), FmtVnd(b.DiscrepancyVnd), $"{b.ExpectedWeightKg:0.2}/{b.BilledWeightKg:0.2}", b.ReconcileStatus
+                    }).ToList());
+            }
+            case "tt78":
+            {
+                var docs = await db.EInvoiceDocuments.AsNoTracking().OrderByDescending(x => x.UpdatedAtUtc).ToListAsync(ct);
+                return (
+                    "Hàng đợi TT78 & Điều chỉnh 04/SS-HĐĐT",
+                    "Tự động nháp HĐĐT sau Delivered + 7d và XML 04/SS khi hoàn trễ",
+                    new List<(string, string, string)>
+                    {
+                        ("Tổng HĐĐT", docs.Count.ToString(), "Series 1C26TYY"),
+                        ("Chờ phát hành", docs.Count(d => d.Status == "DRAFT_READY").ToString(), "Delivered + 7d"),
+                        ("Đã cấp mã Hilo", docs.Count(d => d.Status == "ISSUED_HILO").ToString(), "HĐ gốc"),
+                        ("Hồ sơ 04/SS", docs.Count(d => d.XmlType == "TT78_04SS_ADJUST").ToString(), "Điều chỉnh giảm")
+                    },
+                    new[] { "Số HĐ", "Ký hiệu", "Mã đơn", "Khách hàng", "MST", "Trước thuế", "VAT", "Tổng thanh toán", "Trạng thái" },
+                    docs.Select(d => new[]
+                    {
+                        d.InvoiceNo, d.SeriesCode, d.OrderCode, d.CustomerName, d.BuyerTaxCode,
+                        FmtVnd(d.TotalPreTaxVnd), FmtVnd(d.VatAmountVnd), FmtVnd(d.TotalAmountVnd), $"{d.Status} ({d.XmlType})"
+                    }).ToList());
+            }
+            case "workspace":
+            case "all":
+            {
+                var rules = await db.AutomationRules.AsNoTracking().ToListAsync(ct);
+                var inbox = await db.ExceptionInboxItems.AsNoTracking().OrderByDescending(x => x.CreatedAtUtc).ToListAsync(ct);
+                var members = await db.ShopRoleMembers.AsNoTracking().ToListAsync(ct);
+                return (
+                    "Quản trị SaaS, RBAC 6 Vai trò & Exception Inbox",
+                    "Quy tắc tự động hóa If-Then, phân quyền nhân sự & cảnh báo ngoại lệ",
+                    new List<(string, string, string)>
+                    {
+                        ("Thành viên RBAC", members.Count.ToString(), "6 vai trò chuẩn"),
+                        ("Rules If-Then", rules.Count.ToString(), $"{rules.Count(r => r.IsEnabled)} đang bật"),
+                        ("Cảnh báo đang mở", inbox.Count(i => i.Status == "OPEN").ToString(), "Exception Inbox"),
+                        ("Mức CRITICAL", inbox.Count(i => i.Severity == "CRITICAL").ToString(), "Ưu tiên xử lý")
+                    },
+                    new[] { "Mã cảnh báo / Rule", "Phân hệ", "Mức độ", "Tiêu đề", "Hành động đề xuất", "Trạng thái" },
+                    inbox.Select(i => new[]
+                    {
+                        i.AlertCode, i.Category, i.Severity, i.Title, i.SuggestedAction, i.Status
+                    }).Concat(rules.Select(r => new[]
+                    {
+                        r.RuleCode, r.TriggerEvent, r.IsEnabled ? "ENABLED" : "PAUSED", r.RuleName, r.LastRunSummary, $"Runs: {r.RunCount}"
+                    })).ToList());
+            }
+            default:
+                return (null, string.Empty, new(), Array.Empty<string>(), new());
+        }
+    }
 }

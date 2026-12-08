@@ -37,6 +37,33 @@ public class AppDbContext : DbContext
     public DbSet<MasterTaxFxRule> MasterTaxFxRules => Set<MasterTaxFxRule>();
     public DbSet<MasterReturnSlaTemplate> MasterReturnSlaTemplates => Set<MasterReturnSlaTemplate>();
 
+    // Wave 3 - Deep Operational Core
+    public DbSet<OrderLine> OrderLines => Set<OrderLine>();
+    public DbSet<OrderStateHistory> OrderStateHistories => Set<OrderStateHistory>();
+    public DbSet<CodRescueTask> CodRescueTasks => Set<CodRescueTask>();
+    public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
+    public DbSet<RmbPaymentLedger> RmbPaymentLedgers => Set<RmbPaymentLedger>();
+    public DbSet<ConsolidationParcel> ConsolidationParcels => Set<ConsolidationParcel>();
+    public DbSet<PickingWave> PickingWaves => Set<PickingWave>();
+    public DbSet<ReturnQcInspection> ReturnQcInspections => Set<ReturnQcInspection>();
+    public DbSet<RmaCase> RmaCases => Set<RmaCase>();
+    public DbSet<SupplierDebitNote> SupplierDebitNotes => Set<SupplierDebitNote>();
+    public DbSet<WarrantyQrRecord> WarrantyQrRecords => Set<WarrantyQrRecord>();
+
+    // Wave 4 - Merchandising, Margin Guard, 3-Way Reconciliation & TT78 04/SS
+    public DbSet<ChannelListing> ChannelListings => Set<ChannelListing>();
+    public DbSet<MarginGuardAlert> MarginGuardAlerts => Set<MarginGuardAlert>();
+    public DbSet<SettlementBatch> SettlementBatches => Set<SettlementBatch>();
+    public DbSet<CarrierDisputeTicket> CarrierDisputeTickets => Set<CarrierDisputeTicket>();
+    public DbSet<EInvoiceDocument> EInvoiceDocuments => Set<EInvoiceDocument>();
+
+    // Wave 5 - Public SaaS Governance
+    public DbSet<WorkspaceOnboarding> WorkspaceOnboardings => Set<WorkspaceOnboarding>();
+    public DbSet<ShopRoleMember> ShopRoleMembers => Set<ShopRoleMember>();
+    public DbSet<WorkspaceAuditLog> WorkspaceAuditLogs => Set<WorkspaceAuditLog>();
+    public DbSet<AutomationRule> AutomationRules => Set<AutomationRule>();
+    public DbSet<ExceptionInboxItem> ExceptionInboxItems => Set<ExceptionInboxItem>();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
@@ -271,6 +298,209 @@ public class AppDbContext : DbContext
             e.ToTable("MasterReturnSlaTemplates");
             e.HasIndex(x => x.TemplateCode).IsUnique();
             e.HasIndex(x => x.Category);
+        });
+
+        // Wave 3
+        modelBuilder.Entity<OrderLine>(e =>
+        {
+            e.ToTable("OrderLines");
+            e.HasIndex(x => x.OrderCode);
+            e.HasIndex(x => x.SkuCode);
+            e.Property(x => x.UnitSalePriceVnd).HasPrecision(18, 2);
+            e.Property(x => x.UnitLandedCostVnd).HasPrecision(18, 2);
+            e.Property(x => x.LineTotalVnd).HasPrecision(18, 2);
+        });
+
+        modelBuilder.Entity<OrderStateHistory>(e =>
+        {
+            e.ToTable("OrderStateHistories");
+            e.HasIndex(x => x.OrderCode);
+            e.HasIndex(x => x.ChangedAtUtc);
+        });
+
+        modelBuilder.Entity<CodRescueTask>(e =>
+        {
+            e.ToTable("CodRescueTasks");
+            e.HasIndex(x => x.OrderCode).IsUnique();
+            e.HasIndex(x => x.OrderState);
+            e.HasIndex(x => x.RescueStatus);
+            e.Property(x => x.TotalValueVnd).HasPrecision(18, 2);
+            e.Property(x => x.VietQrDepositAmountVnd).HasPrecision(18, 2);
+        });
+
+        modelBuilder.Entity<PurchaseOrder>(e =>
+        {
+            e.ToTable("PurchaseOrders");
+            e.HasIndex(x => x.PoCode).IsUnique();
+            e.HasIndex(x => x.Status);
+            e.Property(x => x.UnitPriceCny).HasPrecision(18, 2);
+            e.Property(x => x.SpotRateVnd).HasPrecision(18, 2);
+            e.Property(x => x.LockedRateVnd).HasPrecision(18, 2);
+            e.Property(x => x.TotalCny).HasPrecision(18, 2);
+            e.Property(x => x.ForecastLandedCostVnd).HasPrecision(18, 2);
+        });
+
+        modelBuilder.Entity<RmbPaymentLedger>(e =>
+        {
+            e.ToTable("RmbPaymentLedgers");
+            e.HasIndex(x => x.PoCode);
+            e.Property(x => x.AmountCny).HasPrecision(18, 2);
+            e.Property(x => x.SpotRateVnd).HasPrecision(18, 2);
+            e.Property(x => x.LockedRateVnd).HasPrecision(18, 2);
+            e.Property(x => x.ServiceFeeVnd).HasPrecision(18, 2);
+            e.Property(x => x.FxVarianceVnd).HasPrecision(18, 2);
+        });
+
+        modelBuilder.Entity<ConsolidationParcel>(e =>
+        {
+            e.ToTable("ConsolidationParcels");
+            e.HasIndex(x => x.ParcelCode).IsUnique();
+            e.HasIndex(x => x.PoCode);
+            e.Property(x => x.ActualWeightKg).HasPrecision(10, 3);
+            e.Property(x => x.LengthCm).HasPrecision(10, 2);
+            e.Property(x => x.WidthCm).HasPrecision(10, 2);
+            e.Property(x => x.HeightCm).HasPrecision(10, 2);
+            e.Property(x => x.VolumetricWeightKg).HasPrecision(10, 3);
+            e.Property(x => x.ChargeableWeightKg).HasPrecision(10, 3);
+            e.Property(x => x.TotalIntlFreightVnd).HasPrecision(18, 2);
+            e.Property(x => x.AllocatedUnitLandedCostVnd).HasPrecision(18, 2);
+            e.Property(x => x.ForecastUnitLandedCostVnd).HasPrecision(18, 2);
+            e.Property(x => x.VariancePct).HasPrecision(8, 2);
+        });
+
+        modelBuilder.Entity<PickingWave>(e =>
+        {
+            e.ToTable("PickingWaves");
+            e.HasIndex(x => x.WaveCode).IsUnique();
+            e.HasIndex(x => x.Status);
+        });
+
+        modelBuilder.Entity<ReturnQcInspection>(e =>
+        {
+            e.ToTable("ReturnQcInspections");
+            e.HasIndex(x => x.ReturnCode).IsUnique();
+            e.HasIndex(x => x.QcGrade);
+            e.Property(x => x.UnitCostVnd).HasPrecision(18, 2);
+        });
+
+        modelBuilder.Entity<RmaCase>(e =>
+        {
+            e.ToTable("RmaCases");
+            e.HasIndex(x => x.RmaCode).IsUnique();
+            e.HasIndex(x => x.State);
+            e.Property(x => x.RefundAmountVnd).HasPrecision(18, 2);
+        });
+
+        modelBuilder.Entity<SupplierDebitNote>(e =>
+        {
+            e.ToTable("SupplierDebitNotes");
+            e.HasIndex(x => x.DebitNoteCode).IsUnique();
+            e.HasIndex(x => x.Status);
+            e.Property(x => x.ClaimAmountCny).HasPrecision(18, 2);
+            e.Property(x => x.ClaimAmountVnd).HasPrecision(18, 2);
+        });
+
+        modelBuilder.Entity<WarrantyQrRecord>(e =>
+        {
+            e.ToTable("WarrantyQrRecords");
+            e.HasIndex(x => x.QrCode).IsUnique();
+            e.HasIndex(x => x.BatchCode);
+            e.HasIndex(x => x.SkuCode);
+        });
+
+        // Wave 4
+        modelBuilder.Entity<ChannelListing>(e =>
+        {
+            e.ToTable("ChannelListings");
+            e.HasIndex(x => x.ListingCode).IsUnique();
+            e.HasIndex(x => x.SkuCode);
+            e.HasIndex(x => x.GuardZone);
+            e.Property(x => x.SalePriceVnd).HasPrecision(18, 2);
+            e.Property(x => x.LandedCostVnd).HasPrecision(18, 2);
+            e.Property(x => x.PlatformFeePct).HasPrecision(6, 2);
+            e.Property(x => x.AdsCpaVnd).HasPrecision(18, 2);
+            e.Property(x => x.ProjectedNetProfitVnd).HasPrecision(18, 2);
+            e.Property(x => x.ProjectedNetMarginPct).HasPrecision(8, 2);
+        });
+
+        modelBuilder.Entity<MarginGuardAlert>(e =>
+        {
+            e.ToTable("MarginGuardAlerts");
+            e.HasIndex(x => x.ListingCode);
+            e.HasIndex(x => x.Severity);
+            e.Property(x => x.CurrentMarginPct).HasPrecision(8, 2);
+            e.Property(x => x.CurrentProfitVnd).HasPrecision(18, 2);
+        });
+
+        modelBuilder.Entity<SettlementBatch>(e =>
+        {
+            e.ToTable("SettlementBatches");
+            e.HasIndex(x => x.BatchCode).IsUnique();
+            e.HasIndex(x => x.ReconcileStatus);
+            e.Property(x => x.ExpectedNetPayoutVnd).HasPrecision(18, 2);
+            e.Property(x => x.PlatformSettledVnd).HasPrecision(18, 2);
+            e.Property(x => x.BankCreditedVnd).HasPrecision(18, 2);
+            e.Property(x => x.DiscrepancyVnd).HasPrecision(18, 2);
+            e.Property(x => x.ExpectedWeightKg).HasPrecision(10, 3);
+            e.Property(x => x.BilledWeightKg).HasPrecision(10, 3);
+            e.Property(x => x.WeightPenaltyVnd).HasPrecision(18, 2);
+        });
+
+        modelBuilder.Entity<CarrierDisputeTicket>(e =>
+        {
+            e.ToTable("CarrierDisputeTickets");
+            e.HasIndex(x => x.DisputeCode).IsUnique();
+            e.HasIndex(x => x.Status);
+            e.Property(x => x.ClaimAmountVnd).HasPrecision(18, 2);
+        });
+
+        modelBuilder.Entity<EInvoiceDocument>(e =>
+        {
+            e.ToTable("EInvoiceDocuments");
+            e.HasIndex(x => x.InvoiceNo).IsUnique();
+            e.HasIndex(x => x.OrderCode);
+            e.HasIndex(x => x.Status);
+            e.Property(x => x.TotalPreTaxVnd).HasPrecision(18, 2);
+            e.Property(x => x.VatRatePct).HasPrecision(6, 2);
+            e.Property(x => x.VatAmountVnd).HasPrecision(18, 2);
+            e.Property(x => x.TotalAmountVnd).HasPrecision(18, 2);
+        });
+
+        // Wave 5
+        modelBuilder.Entity<WorkspaceOnboarding>(e =>
+        {
+            e.ToTable("WorkspaceOnboardings");
+            e.HasIndex(x => x.WorkspaceCode).IsUnique();
+        });
+
+        modelBuilder.Entity<ShopRoleMember>(e =>
+        {
+            e.ToTable("ShopRoleMembers");
+            e.HasIndex(x => x.MemberCode).IsUnique();
+            e.HasIndex(x => x.RoleCode);
+            e.Property(x => x.ApprovalLimitVnd).HasPrecision(18, 2);
+        });
+
+        modelBuilder.Entity<WorkspaceAuditLog>(e =>
+        {
+            e.ToTable("WorkspaceAuditLogs");
+            e.HasIndex(x => x.CreatedAtUtc);
+            e.HasIndex(x => x.ActionType);
+        });
+
+        modelBuilder.Entity<AutomationRule>(e =>
+        {
+            e.ToTable("AutomationRules");
+            e.HasIndex(x => x.RuleCode).IsUnique();
+            e.HasIndex(x => x.IsEnabled);
+        });
+
+        modelBuilder.Entity<ExceptionInboxItem>(e =>
+        {
+            e.ToTable("ExceptionInboxItems");
+            e.HasIndex(x => x.AlertCode).IsUnique();
+            e.HasIndex(x => x.Severity);
+            e.HasIndex(x => x.Status);
         });
     }
 }

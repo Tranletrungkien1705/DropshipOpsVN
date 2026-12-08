@@ -15,6 +15,15 @@ import AfterSalesPage from './pages/AfterSalesPage';
 import ShipmentLedgerView from './components/sourcing/ShipmentLedgerView';
 import PlaybooksEcosystemView from './components/sourcing/PlaybooksEcosystemView';
 import VideoRenderStudioView from './components/sourcing/VideoRenderStudioView';
+import OmsDeepWorkspacePage from './pages/deep/OmsDeepWorkspacePage';
+import ProcurementPoPage from './pages/deep/ProcurementPoPage';
+import WmsDeepPage from './pages/deep/WmsDeepPage';
+import RmaDebitNotesPage from './pages/deep/RmaDebitNotesPage';
+import PublicVerifyPage from './pages/deep/PublicVerifyPage';
+import ChannelListingsMarginPage from './pages/deep/ChannelListingsMarginPage';
+import ReconcileCashflowPage from './pages/deep/ReconcileCashflowPage';
+import Tt78AutoQueuePage from './pages/deep/Tt78AutoQueuePage';
+import WorkspaceGovernancePage from './pages/deep/WorkspaceGovernancePage';
 import { api } from './api/client';
 
 const MAX_WARMUP_RETRIES = 24;
@@ -45,8 +54,10 @@ const SUB_ALIASES = {
 };
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState('overview');
-  const [subView, setSubView] = useState('command-center');
+  const isVerifyPath = typeof window !== 'undefined' && window.location.pathname.toLowerCase().startsWith('/verify');
+  const initialVerifyCode = typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('code') || '') : '';
+  const [activeTab, setActiveTab] = useState(isVerifyPath ? 'finance-law' : 'overview');
+  const [subView, setSubView] = useState(isVerifyPath ? 'verify-qr' : 'command-center');
   const [navContext, setNavContext] = useState({
     ledgerSubTab: 'overview',
     afterSalesTab: 'tickets',
@@ -204,7 +215,8 @@ export default function App() {
       items: [
         { id: 'suppliers', label: 'NCC 1688 & Mạnh/Yếu', iconName: 'store', count: sharedOffers.length || 120 },
         { id: 'scanner', label: 'Job Quét Live & Tin TMĐT', iconName: 'zap' },
-        { id: 'arbitrage', label: 'Phá vỡ Giá vốn & 15 Ngành', iconName: 'trendingUp' }
+        { id: 'arbitrage', label: 'Phá vỡ Giá vốn & 15 Ngành', iconName: 'trendingUp' },
+        { id: 'channel-listings', label: 'Niêm yết Đa sàn & Margin Guard', iconName: 'layers' }
       ]
     },
     workflows: {
@@ -218,7 +230,11 @@ export default function App() {
       title: 'Đơn hàng, COD & Kho',
       items: [
         { id: 'orders-cod', label: 'Đơn hàng & Chống bom COD', iconName: 'shoppingBag' },
-        { id: 'warehouse-gps', label: 'Kho vận, Lô hàng & Bản đồ GPS', iconName: 'package' }
+        { id: 'warehouse-gps', label: 'Kho vận, Lô hàng & Bản đồ GPS', iconName: 'package' },
+        { id: 'oms-deep', label: 'OMS 15 Trạng thái & Giải cứu COD', iconName: 'zap' },
+        { id: 'procurement-po', label: 'Thu mua PO & Gom kiện TQ-VN', iconName: 'store' },
+        { id: 'wms-deep', label: 'WMS Wave Pick / Scan-to-Pack / QC Hoàn', iconName: 'listChecks' },
+        { id: 'rma-debit', label: 'RMA 9 Bước & Đòi Xưởng 1688', iconName: 'award' }
       ]
     },
     'content-koc': {
@@ -233,7 +249,11 @@ export default function App() {
       items: [
         { id: 'tax-pnl', label: 'P&L, 7 Chế độ Thuế & Kế toán', iconName: 'calculator' },
         { id: 'after-sales', label: 'CSKH, Bảo hành & Nhãn NĐ 43', iconName: 'award' },
-        { id: 'playbooks', label: '12 Playbook Luật & 35 App', iconName: 'shieldCheck', count: 12 }
+        { id: 'playbooks', label: '12 Playbook Luật & 35 App', iconName: 'shieldCheck', count: 12 },
+        { id: 'reconcile-cashflow', label: 'Đối soát 3 Chiều & Dòng tiền 6 Hũ', iconName: 'wallet' },
+        { id: 'tt78-auto', label: 'Tự động TT78 & 04/SS', iconName: 'stickyNote' },
+        { id: 'verify-qr', label: 'Tra cứu Bảo hành QR (/verify)', iconName: 'search' },
+        { id: 'workspace-gov', label: 'Quản trị Shop (Onboarding, RBAC 6 Vai trò, Rules If-Then & Exception Inbox)', iconName: 'sliders' }
       ]
     }
   }), [sharedOffers.length, health.workflowCount]);
@@ -488,7 +508,7 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'sourcing' && (
+            {activeTab === 'sourcing' && subView !== 'channel-listings' && (
               <SourcingHubPage
                 subView={subView}
                 offers={sharedOffers}
@@ -500,6 +520,10 @@ export default function App() {
                 onOpenVideoStudio={handleOpenVideoStudio}
                 notify={notify}
               />
+            )}
+
+            {activeTab === 'sourcing' && subView === 'channel-listings' && (
+              <ChannelListingsMarginPage notify={notify} />
             )}
 
             {activeTab === 'workflows' && subView === 'validation-14d' && (
@@ -547,6 +571,22 @@ export default function App() {
                 onSelectSubView={handleLedgerSubViewNav}
                 onNavigate={handleNavigate}
               />
+            )}
+
+            {activeTab === 'orders-fulfill' && subView === 'oms-deep' && (
+              <OmsDeepWorkspacePage notify={notify} />
+            )}
+
+            {activeTab === 'orders-fulfill' && subView === 'procurement-po' && (
+              <ProcurementPoPage notify={notify} />
+            )}
+
+            {activeTab === 'orders-fulfill' && subView === 'wms-deep' && (
+              <WmsDeepPage notify={notify} />
+            )}
+
+            {activeTab === 'orders-fulfill' && subView === 'rma-debit' && (
+              <RmaDebitNotesPage notify={notify} onNavigate={handleNavigate} />
             )}
 
             {activeTab === 'content-koc' && subView === 'video-studio' && (
@@ -597,6 +637,22 @@ export default function App() {
                 onSelectSubView={handleLedgerSubViewNav}
                 onNavigate={handleNavigate}
               />
+            )}
+
+            {activeTab === 'finance-law' && subView === 'reconcile-cashflow' && (
+              <ReconcileCashflowPage notify={notify} />
+            )}
+
+            {activeTab === 'finance-law' && subView === 'tt78-auto' && (
+              <Tt78AutoQueuePage notify={notify} />
+            )}
+
+            {activeTab === 'finance-law' && subView === 'verify-qr' && (
+              <PublicVerifyPage notify={notify} initialCode={initialVerifyCode} />
+            )}
+
+            {activeTab === 'finance-law' && subView === 'workspace-gov' && (
+              <WorkspaceGovernancePage notify={notify} />
             )}
           </div>
         </main>
