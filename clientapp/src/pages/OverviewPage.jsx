@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icons';
 import ExportButton from '../components/ExportButton';
+import Tt78XmlPreviewModal from '../components/Tt78XmlPreviewModal';
 import { api, fmtDate, fmtMoney } from '../api/client';
 import { safeHttpUrl } from '../utils/safety';
 
@@ -96,6 +97,7 @@ export default function OverviewPage({ onNavigate, notify }) {
   const [warmupAttempt, setWarmupAttempt] = useState(0);
   const [error, setError] = useState('');
   const [viewMode, setViewMode] = useState('all');
+  const [tt78ModalOpen, setTt78ModalOpen] = useState(false);
 
   const notifyRef = useRef(notify);
   useEffect(() => {
@@ -207,6 +209,7 @@ export default function OverviewPage({ onNavigate, notify }) {
   const marketAlerts = Array.isArray(overviewData?.marketAlerts) ? overviewData.marketAlerts : [];
   const lowStockAlerts = Array.isArray(warehouse?.lowStockAlerts) ? warehouse.lowStockAlerts : [];
   const batches = Array.isArray(ledgerData?.batches) ? ledgerData.batches : [];
+  const primaryBatch = batches[0] || { id: 1, batchCode: 'LOT-202612-001', skuCode: 'SKU-01', productName: 'Lô hàng #1' };
 
   const totalSkus = sourcing.totalSkus ?? 0;
   const winnersCount = sourcing.winnersCount ?? 0;
@@ -757,6 +760,15 @@ export default function OverviewPage({ onNavigate, notify }) {
             fallbackName="DropshipOpsVN-BangKe-Thue-KOC.pdf"
             notify={notify}
           />
+          <button
+            type="button"
+            className="btn ghost xs"
+            onClick={() => setTt78ModalOpen(true)}
+            title="Xem kiểm định 12 tiêu chí TT78 2.1.0, chữ ký XAdES-BES & JSON đẩy Cổng Hilo CQT"
+          >
+            <Icon name="shieldCheck" size={13} />
+            <span>XML TT78 / Hilo</span>
+          </button>
           {sourcing.lastScanAtUtc && (
             <span className="muted" style={{ fontSize: 11.5 }}>
               Đồng bộ: <strong className="tnum">{fmtDate(sourcing.lastScanAtUtc)}</strong>
@@ -1123,6 +1135,18 @@ export default function OverviewPage({ onNavigate, notify }) {
           )}
         </section>
       </div>
+
+      <Tt78XmlPreviewModal
+        open={tt78ModalOpen}
+        onClose={() => setTt78ModalOpen(false)}
+        title={`HĐĐT TT78 2.1.0 & Payload Hilo · Lô ${primaryBatch.batchCode || `#${primaryBatch.id}`}`}
+        subtitle={`${primaryBatch.skuCode || ''} · ${primaryBatch.productName || ''}`}
+        previewKey={`overview-batch-${primaryBatch.id}`}
+        loadPreview={() => api.export.batchTt78Preview(primaryBatch.id)}
+        downloadUrl={() => api.export.batchTt78XmlUrl(primaryBatch.id)}
+        fallbackFilename={`DropshipOpsVN-TT78-Hilo-${primaryBatch.batchCode || primaryBatch.id}.xml`}
+        notify={notify}
+      />
     </div>
   );
 }
