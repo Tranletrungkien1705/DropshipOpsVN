@@ -8,6 +8,10 @@ using DropshipOpsVN.Interfaces;
 using DropshipOpsVN.Services;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
+using VinaCore.Core;
+using VinaCore.Core.Copilot;
+
+PdfLayoutWriter.EnsureFontResolver();
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -18,7 +22,10 @@ if (!string.IsNullOrWhiteSpace(portEnv) && int.TryParse(portEnv, out int port))
 }
 
 DbUtil.ConfigureDatabase(builder.Services, builder.Configuration);
-var (usePostgres, _) = DbUtil.ResolveConnection(builder.Configuration);
+var (usePostgres, resolvedConn) = DbUtil.ResolveConnection(builder.Configuration);
+var platformConn = usePostgres
+    ? new Npgsql.NpgsqlConnectionStringBuilder(resolvedConn) { SearchPath = "dropshipops,public" }.ConnectionString
+    : resolvedConn;
 
 // Đăng ký toàn bộ dịch vụ công khai DropshipOpsVN
 builder.Services.AddSingleton<DatabaseReadyState>();
@@ -39,6 +46,32 @@ builder.Services.AddSingleton<Tt78HiloXmlService>();
 builder.Services.AddSingleton<OperationsDeepService>();
 builder.Services.AddSingleton<FinanceOpsService>();
 builder.Services.AddSingleton<ConsentStoreService>();
+
+builder.Services.AddSingleton<IVinaCopilotTool, SearchHighMargin1688SkusTool>();
+builder.Services.AddSingleton<IVinaCopilotTool, CalculateOrderProfitAndTax2026Tool>();
+builder.Services.AddSingleton<IVinaCopilotTool, ListHighRiskCodOrdersTool>();
+builder.Services.AddSingleton<IVinaCopilotTool, CreateCrossborderPoDraftTool>();
+builder.Services.AddSingleton<IVinaCopilotTool, GetSixJarCashflowSummaryTool>();
+builder.Services.AddVinaCorePlatform(opts =>
+{
+    opts.ConnectionString = platformConn;
+    opts.SystemCode = "DropshipOpsVN";
+    opts.ResolveActor = DropshipCopilotHelper.ResolveActor;
+    opts.Persona = new VinaCopilotPersona(
+        BotName: "DropshipCopilot",
+        SystemCode: "DropshipOpsVN",
+        RoleTitle: "Chủ shop Public · Sourcing · Vận hành đơn · KOC",
+        WelcomeMessage: "Xin chào! Tôi là DropshipCopilot — trợ lý AI vận hành Dropshipping VN. Tôi có thể tìm SKU 1688 biên ròng cao, tính lãi ròng & thuế 2026 (Shopee/TikTok), lọc đơn bom hàng COD, xem dòng tiền 6 hũ hoặc lập PO nhập hàng nháp (qua Thẻ Xác Nhận).",
+        SuggestedPrompts:
+        [
+            "Tìm top SKU 1688 biên ròng cao nhất không bẫy giá",
+            "Tính lãi ròng và thuế 2026 giá bán 299k giá vốn 110k kênh TikTok Shop",
+            "Danh sách đơn hàng rủi ro bom COD cao cần xử lý",
+            "Tổng hợp dòng tiền 6 hũ và runway 30 ngày",
+            "Tạo nháp PO nhập 100 cái SKU OFF-LIGHTBAR-PRO"
+        ],
+        SystemInstruction: "Bạn là DropshipCopilot của cổng 100% Public DropshipOpsVN. Luôn tra cứu số liệu thực từ DB, giải thích rõ ràng bằng tiếng Việt và không tạo liên kết nội bộ bên ngoài.");
+});
 
 static SocketsHttpHandler CreateSsrfSafeHttpHandler() => new()
 {
@@ -211,6 +244,7 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 
 app.MapControllers();
+app.MapVinaCopilotEndpoints("/api/v1/copilot", DropshipCopilotHelper.ResolveActor);
 
 app.MapGet("/healthz", () => Results.Ok(new { status = "ok", service = "DropshipOpsVN" }));
 

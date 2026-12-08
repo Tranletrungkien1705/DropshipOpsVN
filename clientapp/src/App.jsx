@@ -26,6 +26,8 @@ import ReconcileCashflowPage from './pages/deep/ReconcileCashflowPage';
 import Tt78AutoQueuePage from './pages/deep/Tt78AutoQueuePage';
 import WorkspaceGovernancePage from './pages/deep/WorkspaceGovernancePage';
 import { api } from './api/client';
+import './vinacore-ui/styles/vinacore-responsive.css';
+import { VinaCopilotDrawer } from './vinacore-ui';
 
 const MAX_WARMUP_RETRIES = 24;
 const WARMUP_DELAY_MS = 2500;
@@ -690,6 +692,20 @@ export default function App() {
       />
 
       <Toast toasts={toasts} onDismiss={dismissToast} />
+
+      <VinaCopilotDrawer
+        botName="DropshipCopilot"
+        roleLabel="Chủ shop Public · Sourcing · Vận hành · KOC"
+        suggestedPrompts={[
+          'Tìm top SKU 1688 biên ròng cao nhất không bẫy giá',
+          'Tính lãi ròng và thuế 2026 giá bán 299k giá vốn 110k kênh TikTok Shop',
+          'Danh sách đơn hàng rủi ro bom COD cao cần xử lý',
+          'Tổng hợp dòng tiền 6 hũ và runway 30 ngày',
+          'Tạo nháp PO nhập 100 cái SKU OFF-LIGHTBAR-PRO'
+        ]}
+        welcomeMessage="Xin chào! Tôi là DropshipCopilot — trợ lý AI vận hành Dropshipping VN. Tôi có thể tìm SKU 1688 biên ròng cao, tính lãi ròng & thuế 2026 (Shopee/TikTok), lọc đơn bom hàng COD, xem dòng tiền 6 hũ hoặc lập PO nhập hàng nháp (qua Thẻ Xác Nhận)."
+        onActionConfirmed={() => refreshHealthAndCatalog()}
+      />
     </div>
   );
 }
