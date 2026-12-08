@@ -777,6 +777,63 @@ export default function OverviewPage({ onNavigate, notify }) {
         </div>
       </div>
 
+      {/* Quick-Jump KPI Tiles to BI Reports (8) & Master Data Hub (10) */}
+      <div className="hub-quick-tiles">
+        <button
+          type="button"
+          className="hub-quick-tile"
+          onClick={() => go('reports', 'revenue-pnl')}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+            <div className="kpi-icon tone-ok" style={{ width: 42, height: 42 }}>
+              <Icon name="barChart" size={20} />
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--brand)', textTransform: 'uppercase' }}>
+                Phân hệ BI · 8 Báo cáo Quản trị
+              </div>
+              <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text)' }}>
+                Báo cáo Doanh thu &amp; Lợi nhuận Ròng P&amp;L
+              </div>
+              <div className="muted" style={{ fontSize: 11.8 }}>
+                Lãi sau thuế {totalBatches} lô: <strong className="mono">{fmtMoney(totalNetProfitAfterTaxVnd)}</strong> · Tổng đơn: <strong className="mono">{totalOrders}</strong> · Xuất Excel/PDF
+              </div>
+            </div>
+          </div>
+          <span className="btn sm" style={{ flexShrink: 0 }}>
+            <span>Mở Báo cáo</span>
+            <Icon name="arrowRight" size={14} />
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className="hub-quick-tile"
+          onClick={() => go('masters', 'products')}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+            <div className="kpi-icon tone-info" style={{ width: 42, height: 42 }}>
+              <Icon name="layers" size={20} />
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--info)', textTransform: 'uppercase' }}>
+                Nền tảng Dữ liệu Chuẩn · CRUD Thực
+              </div>
+              <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text)' }}>
+                Danh mục Master Data (10 Bảng)
+              </div>
+              <div className="muted" style={{ fontSize: 11.8 }}>
+                SKU · 15 Ngành · NCC · Kho/ĐVVC · 8 Kênh · Blacklist COD · KOC · Combo · Thuế 2026
+              </div>
+            </div>
+          </div>
+          <span className="btn ghost sm" style={{ flexShrink: 0 }}>
+            <span>Mở Master (10)</span>
+            <Icon name="arrowRight" size={14} />
+          </span>
+        </button>
+      </div>
+
       {/* Visual 3-Swimlane x 4-Column Interactive Workflow Flowchart (12 Clickable Blocks) */}
       <div className="ov-lanes">
         {swimlanes.map((lane) => (

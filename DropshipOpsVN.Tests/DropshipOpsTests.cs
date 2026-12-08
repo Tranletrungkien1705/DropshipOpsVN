@@ -1342,4 +1342,207 @@ public class DropshipOpsTests
         Assert.Equal(1, env.GetProperty("XmlData").GetArrayLength());
         Assert.False(string.IsNullOrWhiteSpace(env.GetProperty("XmlData")[0].GetProperty("Xml").GetString()));
     }
+
+    [Fact]
+    public async Task Healthz_ReturnsInstant200Ok_AndFrontendBundleHasZeroPortalOrBrandLeaks()
+    {
+        var testDbPath = Path.Combine(Path.GetTempPath(), $"dropship_healthz_{Guid.NewGuid():N}.db");
+        try
+        {
+            await using var factory = CreateTestFactory(testDbPath);
+            using var client = factory.CreateClient();
+
+            var resp = await client.GetAsync("/healthz");
+            Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+            Assert.Equal("ok", doc.RootElement.GetProperty("status").GetString());
+            Assert.Equal("DropshipOpsVN", doc.RootElement.GetProperty("service").GetString());
+
+            var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
+            var assetFiles = Directory.GetFiles(Path.Combine(root, "wwwroot", "assets"), "index-*.js");
+            Assert.NotEmpty(assetFiles);
+            foreach (var jsFile in assetFiles)
+            {
+                var js = File.ReadAllText(jsFile);
+                Assert.DoesNotContain("https://minisso.onrender.com", js, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("idocNet", js, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("eCore", js, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(testDbPath)) File.Delete(testDbPath);
+        }
+    }
+
+    [Fact]
+    public async Task Masters_CatalogCrudPaginationAndAll10Exports_WorkEndToEnd()
+    {
+        var testDbPath = Path.Combine(Path.GetTempPath(), $"dropship_masters_{Guid.NewGuid():N}.db");
+        try
+        {
+            await using var factory = CreateTestFactory(testDbPath);
+            using var client = factory.CreateClient();
+
+            // 1. Catalog returns all 10 master tables with exact seeded counts
+            var catResp = await client.GetAsync("/api/v1/masters/catalog");
+            Assert.Equal(HttpStatusCode.OK, catResp.StatusCode);
+            using var catDoc = JsonDocument.Parse(await catResp.Content.ReadAsStringAsync());
+            Assert.Equal(10, catDoc.RootElement.GetProperty("totalTables").GetInt32());
+            Assert.Equal(137, catDoc.RootElement.GetProperty("totalRecords").GetInt32());
+
+            var expectedCounts = new Dictionary<string, int>
+            {
+                ["products"] = 20,
+                ["categories"] = 15,
+                ["suppliers"] = 16,
+                ["warehouses"] = 12,
+                ["channels"] = 8,
+                ["customers"] = 18,
+                ["koc-creators"] = 14,
+                ["price-combos"] = 12,
+                ["tax-fx-rules"] = 10,
+                ["return-sla-templates"] = 12
+            };
+
+            foreach (var (key, count) in expectedCounts)
+            {
+                // Paged GET
+                var listResp = await client.GetAsync($"/api/v1/masters/{key}?page=1&pageSize=15");
+                Assert.Equal(HttpStatusCode.OK, listResp.StatusCode);
+                using var listDoc = JsonDocument.Parse(await listResp.Content.ReadAsStringAsync());
+                Assert.Equal(count, listDoc.RootElement.GetProperty("totalItems").GetInt32());
+
+                // Excel export (.xlsx PK)
+                var xlsxResp = await client.GetAsync($"/api/v1/export/masters/{key}.xlsx");
+                Assert.Equal(HttpStatusCode.OK, xlsxResp.StatusCode);
+                var xlsxBytes = await xlsxResp.Content.ReadAsByteArrayAsync();
+                Assert.True(xlsxBytes.Length > 100);
+                Assert.Equal((byte)'P', xlsxBytes[0]);
+                Assert.Equal((byte)'K', xlsxBytes[1]);
+                using var ms = new MemoryStream(xlsxBytes);
+                using var wb = new XLWorkbook(ms);
+                Assert.True(wb.Worksheet(1).RowsUsed().Count() >= count + 1);
+
+                // PDF export (%PDF-)
+                var pdfResp = await client.GetAsync($"/api/v1/export/masters/{key}.pdf");
+                Assert.Equal(HttpStatusCode.OK, pdfResp.StatusCode);
+                var pdfBytes = await pdfResp.Content.ReadAsByteArrayAsync();
+                Assert.True(pdfBytes.Length > 500);
+                Assert.Equal("%PDF-", Encoding.ASCII.GetString(pdfBytes, 0, 5));
+            }
+
+            // 2. CRUD round-trip on MasterProducts
+            var createResp = await client.PostAsJsonAsync("/api/v1/masters/products", new
+            {
+                skuCode = "MST-TEST-SKU-01",
+                productName = "Đèn bàn học chống cận Test",
+                variantName = "Trắng / 12W",
+                categoryCode = "CAT-OFF",
+                supplierCode = "SUP-SZ-OPT",
+                weightKg = 0.45m,
+                baseCostVnd = 110000m,
+                wholesaleCostVnd = 95000m,
+                retailPriceVnd = 329000m,
+                minMarginPct = 22m,
+                subLabelStatus = "Đạt chuẩn NĐ 43",
+                isActive = true
+            });
+            Assert.Equal(HttpStatusCode.Created, createResp.StatusCode);
+            using var createdDoc = JsonDocument.Parse(await createResp.Content.ReadAsStringAsync());
+            var createdId = createdDoc.RootElement.GetProperty("id").GetInt32();
+
+            var updateResp = await client.PutAsJsonAsync($"/api/v1/masters/products/{createdId}", new
+            {
+                skuCode = "MST-TEST-SKU-01",
+                productName = "Đèn bàn học chống cận Pro Updated",
+                variantName = "Xám / 15W",
+                categoryCode = "CAT-OFF",
+                retailPriceVnd = 359000m
+            });
+            Assert.Equal(HttpStatusCode.OK, updateResp.StatusCode);
+            using var updatedDoc = JsonDocument.Parse(await updateResp.Content.ReadAsStringAsync());
+            Assert.Equal("Đèn bàn học chống cận Pro Updated", updatedDoc.RootElement.GetProperty("productName").GetString());
+
+            var delResp = await client.DeleteAsync($"/api/v1/masters/products/{createdId}");
+            Assert.Equal(HttpStatusCode.NoContent, delResp.StatusCode);
+
+            // 3. Reject internal portal imageUrl
+            var badCreate = await client.PostAsJsonAsync("/api/v1/masters/products", new
+            {
+                skuCode = "MST-BAD-URL",
+                productName = "Bad URL",
+                categoryCode = "CAT-OFF",
+                imageUrl = "https://minisso.onrender.com/logo.png"
+            });
+            Assert.Equal(HttpStatusCode.BadRequest, badCreate.StatusCode);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(testDbPath)) File.Delete(testDbPath);
+        }
+    }
+
+    [Fact]
+    public async Task Reports_All8BiReportsAndExcelPdfExports_ReturnRealDataAndValidBinaries()
+    {
+        var testDbPath = Path.Combine(Path.GetTempPath(), $"dropship_reports_{Guid.NewGuid():N}.db");
+        try
+        {
+            await using var factory = CreateTestFactory(testDbPath);
+            using var client = factory.CreateClient();
+
+            var catResp = await client.GetAsync("/api/v1/reports/catalog");
+            Assert.Equal(HttpStatusCode.OK, catResp.StatusCode);
+            using var catDoc = JsonDocument.Parse(await catResp.Content.ReadAsStringAsync());
+            Assert.Equal(8, catDoc.RootElement.GetProperty("totalReports").GetInt32());
+
+            var reportKeys = new[]
+            {
+                "revenue-pnl",
+                "sku-profitability",
+                "inventory-aging",
+                "cod-fulfillment",
+                "cashflow-reconciliation",
+                "marketing-koc-roas",
+                "tax-tt78-register",
+                "after-sales-quality"
+            };
+
+            foreach (var key in reportKeys)
+            {
+                var jsonResp = await client.GetAsync($"/api/v1/reports/{key}?page=1&pageSize=15");
+                Assert.Equal(HttpStatusCode.OK, jsonResp.StatusCode);
+                using var rDoc = JsonDocument.Parse(await jsonResp.Content.ReadAsStringAsync());
+                Assert.Equal(key, rDoc.RootElement.GetProperty("reportKey").GetString());
+                Assert.True(rDoc.RootElement.GetProperty("kpis").GetArrayLength() >= 4);
+                Assert.True(rDoc.RootElement.GetProperty("columns").GetArrayLength() >= 5);
+                Assert.True(rDoc.RootElement.GetProperty("totalItems").GetInt32() > 0);
+
+                var xlsxResp = await client.GetAsync($"/api/v1/export/reports/{key}.xlsx");
+                Assert.Equal(HttpStatusCode.OK, xlsxResp.StatusCode);
+                var xlsxBytes = await xlsxResp.Content.ReadAsByteArrayAsync();
+                Assert.True(xlsxBytes.Length > 100);
+                Assert.Equal((byte)'P', xlsxBytes[0]);
+                Assert.Equal((byte)'K', xlsxBytes[1]);
+                using var ms = new MemoryStream(xlsxBytes);
+                using var wb = new XLWorkbook(ms);
+                Assert.Equal(2, wb.Worksheets.Count);
+                Assert.Equal("TongHop_KPI", wb.Worksheet(1).Name);
+
+                var pdfResp = await client.GetAsync($"/api/v1/export/reports/{key}.pdf");
+                Assert.Equal(HttpStatusCode.OK, pdfResp.StatusCode);
+                var pdfBytes = await pdfResp.Content.ReadAsByteArrayAsync();
+                Assert.True(pdfBytes.Length > 500);
+                Assert.Equal("%PDF-", Encoding.ASCII.GetString(pdfBytes, 0, 5));
+            }
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(testDbPath)) File.Delete(testDbPath);
+        }
+    }
 }

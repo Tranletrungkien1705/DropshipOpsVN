@@ -25,6 +25,18 @@ public class AppDbContext : DbContext
     public DbSet<ShipmentExpenseItem> ShipmentExpenseItems => Set<ShipmentExpenseItem>();
     public DbSet<WarehouseMovementLog> WarehouseMovementLogs => Set<WarehouseMovementLog>();
 
+    // 10 Master Data Entities
+    public DbSet<MasterProduct> MasterProducts => Set<MasterProduct>();
+    public DbSet<MasterCategory> MasterCategories => Set<MasterCategory>();
+    public DbSet<MasterSupplier> MasterSuppliers => Set<MasterSupplier>();
+    public DbSet<MasterWarehouse> MasterWarehouses => Set<MasterWarehouse>();
+    public DbSet<MasterSalesChannel> MasterSalesChannels => Set<MasterSalesChannel>();
+    public DbSet<MasterCustomer> MasterCustomers => Set<MasterCustomer>();
+    public DbSet<MasterKocCreator> MasterKocCreators => Set<MasterKocCreator>();
+    public DbSet<MasterPriceCombo> MasterPriceCombos => Set<MasterPriceCombo>();
+    public DbSet<MasterTaxFxRule> MasterTaxFxRules => Set<MasterTaxFxRule>();
+    public DbSet<MasterReturnSlaTemplate> MasterReturnSlaTemplates => Set<MasterReturnSlaTemplate>();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
@@ -160,6 +172,105 @@ public class AppDbContext : DbContext
             e.ToTable("WarehouseMovementLogs");
             e.HasIndex(x => x.BatchId);
             e.HasIndex(x => x.MovedAtUtc);
+        });
+
+        modelBuilder.Entity<MasterProduct>(e =>
+        {
+            e.ToTable("MasterProducts");
+            e.HasIndex(x => x.SkuCode).IsUnique();
+            e.HasIndex(x => x.CategoryCode);
+            e.Property(x => x.WeightKg).HasPrecision(10, 3);
+            e.Property(x => x.BaseCostVnd).HasPrecision(18, 2);
+            e.Property(x => x.WholesaleCostVnd).HasPrecision(18, 2);
+            e.Property(x => x.RetailPriceVnd).HasPrecision(18, 2);
+            e.Property(x => x.MinMarginPct).HasPrecision(6, 2);
+        });
+
+        modelBuilder.Entity<MasterCategory>(e =>
+        {
+            e.ToTable("MasterCategories");
+            e.HasIndex(x => x.CategoryCode).IsUnique();
+            e.Property(x => x.TikTokFeePct).HasPrecision(6, 2);
+            e.Property(x => x.ShopeeFeePct).HasPrecision(6, 2);
+            e.Property(x => x.LazadaFeePct).HasPrecision(6, 2);
+            e.Property(x => x.VatRatePct).HasPrecision(6, 2);
+            e.Property(x => x.DefaultCodReturnPct).HasPrecision(6, 2);
+            e.Property(x => x.MinSafeMarginPct).HasPrecision(6, 2);
+        });
+
+        modelBuilder.Entity<MasterSupplier>(e =>
+        {
+            e.ToTable("MasterSuppliers");
+            e.HasIndex(x => x.SupplierCode).IsUnique();
+            e.HasIndex(x => x.Platform);
+            e.Property(x => x.Rating).HasPrecision(4, 2);
+            e.Property(x => x.RepeatBuyerPct).HasPrecision(6, 2);
+            e.Property(x => x.DefectRatePct).HasPrecision(6, 2);
+        });
+
+        modelBuilder.Entity<MasterWarehouse>(e =>
+        {
+            e.ToTable("MasterWarehouses");
+            e.HasIndex(x => x.Code).IsUnique();
+            e.HasIndex(x => x.Type);
+            e.Property(x => x.FreightRatePerKgVnd).HasPrecision(18, 2);
+            e.Property(x => x.BaseDomesticFeeVnd).HasPrecision(18, 2);
+            e.Property(x => x.ReturnFeeVnd).HasPrecision(18, 2);
+        });
+
+        modelBuilder.Entity<MasterSalesChannel>(e =>
+        {
+            e.ToTable("MasterSalesChannels");
+            e.HasIndex(x => x.ChannelCode).IsUnique();
+            e.Property(x => x.CommissionPct).HasPrecision(6, 2);
+            e.Property(x => x.PaymentFeePct).HasPrecision(6, 2);
+            e.Property(x => x.FreeshipXtraPct).HasPrecision(6, 2);
+            e.Property(x => x.VoucherSubsidyPct).HasPrecision(6, 2);
+        });
+
+        modelBuilder.Entity<MasterCustomer>(e =>
+        {
+            e.ToTable("MasterCustomers");
+            e.HasIndex(x => x.CustomerCode).IsUnique();
+            e.HasIndex(x => x.IsBlacklisted);
+            e.Property(x => x.TotalSpentVnd).HasPrecision(18, 2);
+        });
+
+        modelBuilder.Entity<MasterKocCreator>(e =>
+        {
+            e.ToTable("MasterKocCreators");
+            e.HasIndex(x => x.CreatorCode).IsUnique();
+            e.Property(x => x.CommissionPct).HasPrecision(6, 2);
+            e.Property(x => x.PitTaxPct).HasPrecision(6, 2);
+            e.Property(x => x.BookingFeeVnd).HasPrecision(18, 2);
+            e.Property(x => x.AvgRoas).HasPrecision(8, 2);
+        });
+
+        modelBuilder.Entity<MasterPriceCombo>(e =>
+        {
+            e.ToTable("MasterPriceCombos");
+            e.HasIndex(x => x.PriceCode).IsUnique();
+            e.Property(x => x.BaseCostVnd).HasPrecision(18, 2);
+            e.Property(x => x.SalePriceVnd).HasPrecision(18, 2);
+            e.Property(x => x.GrossMarginPct).HasPrecision(6, 2);
+        });
+
+        modelBuilder.Entity<MasterTaxFxRule>(e =>
+        {
+            e.ToTable("MasterTaxFxRules");
+            e.HasIndex(x => x.RuleCode).IsUnique();
+            e.Property(x => x.CnyVndRate).HasPrecision(18, 2);
+            e.Property(x => x.VatPct).HasPrecision(6, 2);
+            e.Property(x => x.PitOrCitPct).HasPrecision(6, 2);
+            e.Property(x => x.DefaultAdsPct).HasPrecision(6, 2);
+            e.Property(x => x.PackagingCostVnd).HasPrecision(18, 2);
+        });
+
+        modelBuilder.Entity<MasterReturnSlaTemplate>(e =>
+        {
+            e.ToTable("MasterReturnSlaTemplates");
+            e.HasIndex(x => x.TemplateCode).IsUnique();
+            e.HasIndex(x => x.Category);
         });
     }
 }

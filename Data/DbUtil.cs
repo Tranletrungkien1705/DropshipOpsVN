@@ -358,7 +358,180 @@ CREATE TABLE IF NOT EXISTS ""WarehouseMovementLogs"" (
     ""MovedAtUtc"" TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ""IX_WarehouseMovementLogs_BatchId"" ON ""WarehouseMovementLogs"" (""BatchId"");
-CREATE INDEX IF NOT EXISTS ""IX_WarehouseMovementLogs_MovedAtUtc"" ON ""WarehouseMovementLogs"" (""MovedAtUtc"");");
+CREATE INDEX IF NOT EXISTS ""IX_WarehouseMovementLogs_MovedAtUtc"" ON ""WarehouseMovementLogs"" (""MovedAtUtc"");
+
+CREATE TABLE IF NOT EXISTS ""MasterProducts"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_MasterProducts"" PRIMARY KEY AUTOINCREMENT,
+    ""SkuCode"" TEXT NOT NULL,
+    ""ProductName"" TEXT NOT NULL,
+    ""VariantName"" TEXT NOT NULL DEFAULT '',
+    ""CategoryCode"" TEXT NOT NULL,
+    ""SupplierCode"" TEXT NOT NULL DEFAULT '',
+    ""Barcode"" TEXT NOT NULL DEFAULT '',
+    ""WeightKg"" NUMERIC NOT NULL DEFAULT 0.35,
+    ""DimensionsCm"" TEXT NOT NULL DEFAULT '20x15x8',
+    ""HsCode"" TEXT NOT NULL DEFAULT '',
+    ""BaseCostVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""WholesaleCostVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""RetailPriceVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""MinMarginPct"" NUMERIC NOT NULL DEFAULT 15,
+    ""SubLabelStatus"" TEXT NOT NULL DEFAULT 'Đạt chuẩn NĐ 43',
+    ""ImageUrl"" TEXT NOT NULL DEFAULT '',
+    ""IsActive"" INTEGER NOT NULL DEFAULT 1,
+    ""UpdatedAtUtc"" TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_MasterProducts_SkuCode"" ON ""MasterProducts"" (""SkuCode"");
+CREATE INDEX IF NOT EXISTS ""IX_MasterProducts_CategoryCode"" ON ""MasterProducts"" (""CategoryCode"");
+
+CREATE TABLE IF NOT EXISTS ""MasterCategories"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_MasterCategories"" PRIMARY KEY AUTOINCREMENT,
+    ""CategoryCode"" TEXT NOT NULL,
+    ""CategoryName"" TEXT NOT NULL,
+    ""TikTokFeePct"" NUMERIC NOT NULL DEFAULT 0,
+    ""ShopeeFeePct"" NUMERIC NOT NULL DEFAULT 0,
+    ""LazadaFeePct"" NUMERIC NOT NULL DEFAULT 0,
+    ""VatRatePct"" NUMERIC NOT NULL DEFAULT 8,
+    ""DefaultCodReturnPct"" NUMERIC NOT NULL DEFAULT 12,
+    ""MinSafeMarginPct"" NUMERIC NOT NULL DEFAULT 15,
+    ""IsActive"" INTEGER NOT NULL DEFAULT 1,
+    ""UpdatedAtUtc"" TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_MasterCategories_CategoryCode"" ON ""MasterCategories"" (""CategoryCode"");
+
+CREATE TABLE IF NOT EXISTS ""MasterSuppliers"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_MasterSuppliers"" PRIMARY KEY AUTOINCREMENT,
+    ""SupplierCode"" TEXT NOT NULL,
+    ""SupplierName"" TEXT NOT NULL,
+    ""Platform"" TEXT NOT NULL DEFAULT '1688',
+    ""ClusterRegion"" TEXT NOT NULL DEFAULT '',
+    ""Badge"" TEXT NOT NULL DEFAULT '',
+    ""Rating"" NUMERIC NOT NULL DEFAULT 4.8,
+    ""YearsActive"" INTEGER NOT NULL DEFAULT 5,
+    ""RepeatBuyerPct"" NUMERIC NOT NULL DEFAULT 32,
+    ""MoqUnits"" INTEGER NOT NULL DEFAULT 5,
+    ""LeadTimeDays"" INTEGER NOT NULL DEFAULT 7,
+    ""DefectRatePct"" NUMERIC NOT NULL DEFAULT 1.2,
+    ""ContactChannel"" TEXT NOT NULL DEFAULT '',
+    ""IsActive"" INTEGER NOT NULL DEFAULT 1,
+    ""UpdatedAtUtc"" TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_MasterSuppliers_SupplierCode"" ON ""MasterSuppliers"" (""SupplierCode"");
+CREATE INDEX IF NOT EXISTS ""IX_MasterSuppliers_Platform"" ON ""MasterSuppliers"" (""Platform"");
+
+CREATE TABLE IF NOT EXISTS ""MasterWarehouses"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_MasterWarehouses"" PRIMARY KEY AUTOINCREMENT,
+    ""Code"" TEXT NOT NULL,
+    ""Name"" TEXT NOT NULL,
+    ""Type"" TEXT NOT NULL DEFAULT 'Kho VN',
+    ""Location"" TEXT NOT NULL DEFAULT '',
+    ""FreightRatePerKgVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""BaseDomesticFeeVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""ReturnFeeVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""AvgTransitDays"" INTEGER NOT NULL DEFAULT 3,
+    ""CapacityUnits"" INTEGER NOT NULL DEFAULT 10000,
+    ""IsActive"" INTEGER NOT NULL DEFAULT 1,
+    ""UpdatedAtUtc"" TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_MasterWarehouses_Code"" ON ""MasterWarehouses"" (""Code"");
+CREATE INDEX IF NOT EXISTS ""IX_MasterWarehouses_Type"" ON ""MasterWarehouses"" (""Type"");
+
+CREATE TABLE IF NOT EXISTS ""MasterSalesChannels"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_MasterSalesChannels"" PRIMARY KEY AUTOINCREMENT,
+    ""ChannelCode"" TEXT NOT NULL,
+    ""ChannelName"" TEXT NOT NULL,
+    ""Platform"" TEXT NOT NULL DEFAULT 'TikTok Shop',
+    ""StoreHandle"" TEXT NOT NULL DEFAULT '',
+    ""CommissionPct"" NUMERIC NOT NULL DEFAULT 0,
+    ""PaymentFeePct"" NUMERIC NOT NULL DEFAULT 0,
+    ""FreeshipXtraPct"" NUMERIC NOT NULL DEFAULT 0,
+    ""VoucherSubsidyPct"" NUMERIC NOT NULL DEFAULT 0,
+    ""SettlementDays"" INTEGER NOT NULL DEFAULT 7,
+    ""IsActive"" INTEGER NOT NULL DEFAULT 1,
+    ""UpdatedAtUtc"" TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_MasterSalesChannels_ChannelCode"" ON ""MasterSalesChannels"" (""ChannelCode"");
+
+CREATE TABLE IF NOT EXISTS ""MasterCustomers"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_MasterCustomers"" PRIMARY KEY AUTOINCREMENT,
+    ""CustomerCode"" TEXT NOT NULL,
+    ""FullName"" TEXT NOT NULL,
+    ""Phone"" TEXT NOT NULL,
+    ""Province"" TEXT NOT NULL DEFAULT 'TP. Hồ Chí Minh',
+    ""CustomerType"" TEXT NOT NULL DEFAULT 'B2C',
+    ""TotalOrders"" INTEGER NOT NULL DEFAULT 0,
+    ""DeliveredOrders"" INTEGER NOT NULL DEFAULT 0,
+    ""ReturnedOrders"" INTEGER NOT NULL DEFAULT 0,
+    ""TotalSpentVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""CodRiskScore"" INTEGER NOT NULL DEFAULT 0,
+    ""IsBlacklisted"" INTEGER NOT NULL DEFAULT 0,
+    ""Notes"" TEXT NOT NULL DEFAULT '',
+    ""UpdatedAtUtc"" TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_MasterCustomers_CustomerCode"" ON ""MasterCustomers"" (""CustomerCode"");
+CREATE INDEX IF NOT EXISTS ""IX_MasterCustomers_IsBlacklisted"" ON ""MasterCustomers"" (""IsBlacklisted"");
+
+CREATE TABLE IF NOT EXISTS ""MasterKocCreators"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_MasterKocCreators"" PRIMARY KEY AUTOINCREMENT,
+    ""CreatorCode"" TEXT NOT NULL,
+    ""CreatorName"" TEXT NOT NULL,
+    ""ChannelPlatform"" TEXT NOT NULL DEFAULT 'TikTok Shop',
+    ""Handle"" TEXT NOT NULL,
+    ""FollowersCount"" INTEGER NOT NULL DEFAULT 0,
+    ""CommissionPct"" NUMERIC NOT NULL DEFAULT 15,
+    ""PitTaxPct"" NUMERIC NOT NULL DEFAULT 7,
+    ""BookingFeeVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""AvgRoas"" NUMERIC NOT NULL DEFAULT 4.2,
+    ""Status"" TEXT NOT NULL DEFAULT 'Đang hợp tác',
+    ""UpdatedAtUtc"" TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_MasterKocCreators_CreatorCode"" ON ""MasterKocCreators"" (""CreatorCode"");
+
+CREATE TABLE IF NOT EXISTS ""MasterPriceCombos"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_MasterPriceCombos"" PRIMARY KEY AUTOINCREMENT,
+    ""PriceCode"" TEXT NOT NULL,
+    ""ComboName"" TEXT NOT NULL,
+    ""TargetChannel"" TEXT NOT NULL DEFAULT 'TikTok Shop',
+    ""SkuComposition"" TEXT NOT NULL DEFAULT '',
+    ""BaseCostVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""SalePriceVnd"" NUMERIC NOT NULL DEFAULT 0,
+    ""GrossMarginPct"" NUMERIC NOT NULL DEFAULT 0,
+    ""PromoType"" TEXT NOT NULL DEFAULT 'Combo tăng AOV',
+    ""ValidFrom"" TEXT NOT NULL DEFAULT '2026-01-01',
+    ""ValidTo"" TEXT NOT NULL DEFAULT '2026-12-31',
+    ""IsActive"" INTEGER NOT NULL DEFAULT 1,
+    ""UpdatedAtUtc"" TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_MasterPriceCombos_PriceCode"" ON ""MasterPriceCombos"" (""PriceCode"");
+
+CREATE TABLE IF NOT EXISTS ""MasterTaxFxRules"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_MasterTaxFxRules"" PRIMARY KEY AUTOINCREMENT,
+    ""RuleCode"" TEXT NOT NULL,
+    ""RuleName"" TEXT NOT NULL,
+    ""RegimeType"" TEXT NOT NULL DEFAULT 'CORP_SMALL_17',
+    ""CnyVndRate"" NUMERIC NOT NULL DEFAULT 3550,
+    ""VatPct"" NUMERIC NOT NULL DEFAULT 8,
+    ""PitOrCitPct"" NUMERIC NOT NULL DEFAULT 17,
+    ""DefaultAdsPct"" NUMERIC NOT NULL DEFAULT 14,
+    ""PackagingCostVnd"" NUMERIC NOT NULL DEFAULT 3500,
+    ""EffectiveYear"" INTEGER NOT NULL DEFAULT 2026,
+    ""IsActive"" INTEGER NOT NULL DEFAULT 1,
+    ""UpdatedAtUtc"" TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_MasterTaxFxRules_RuleCode"" ON ""MasterTaxFxRules"" (""RuleCode"");
+
+CREATE TABLE IF NOT EXISTS ""MasterReturnSlaTemplates"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_MasterReturnSlaTemplates"" PRIMARY KEY AUTOINCREMENT,
+    ""TemplateCode"" TEXT NOT NULL,
+    ""Category"" TEXT NOT NULL DEFAULT 'Mẫu ZNS',
+    ""Title"" TEXT NOT NULL,
+    ""SlaHours"" INTEGER NOT NULL DEFAULT 24,
+    ""TriggerEvent"" TEXT NOT NULL DEFAULT '',
+    ""ContentPreview"" TEXT NOT NULL DEFAULT '',
+    ""IsActive"" INTEGER NOT NULL DEFAULT 1,
+    ""UpdatedAtUtc"" TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_MasterReturnSlaTemplates_TemplateCode"" ON ""MasterReturnSlaTemplates"" (""TemplateCode"");
+CREATE INDEX IF NOT EXISTS ""IX_MasterReturnSlaTemplates_Category"" ON ""MasterReturnSlaTemplates"" (""Category"");");
         }
         else if (db.Database.IsNpgsql())
         {
@@ -633,7 +806,180 @@ CREATE TABLE IF NOT EXISTS ""dropshipops"".""WarehouseMovementLogs"" (
     ""MovedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
 );",
                 "CREATE INDEX IF NOT EXISTS \"IX_WarehouseMovementLogs_BatchId\" ON \"dropshipops\".\"WarehouseMovementLogs\" (\"BatchId\");",
-                "CREATE INDEX IF NOT EXISTS \"IX_WarehouseMovementLogs_MovedAtUtc\" ON \"dropshipops\".\"WarehouseMovementLogs\" (\"MovedAtUtc\");"
+                "CREATE INDEX IF NOT EXISTS \"IX_WarehouseMovementLogs_MovedAtUtc\" ON \"dropshipops\".\"WarehouseMovementLogs\" (\"MovedAtUtc\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""MasterProducts"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""SkuCode"" character varying(60) NOT NULL,
+    ""ProductName"" character varying(200) NOT NULL,
+    ""VariantName"" character varying(120) NOT NULL DEFAULT '',
+    ""CategoryCode"" character varying(60) NOT NULL,
+    ""SupplierCode"" character varying(60) NOT NULL DEFAULT '',
+    ""Barcode"" character varying(60) NOT NULL DEFAULT '',
+    ""WeightKg"" numeric(10,3) NOT NULL DEFAULT 0.35,
+    ""DimensionsCm"" character varying(60) NOT NULL DEFAULT '20x15x8',
+    ""HsCode"" character varying(32) NOT NULL DEFAULT '',
+    ""BaseCostVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""WholesaleCostVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""RetailPriceVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""MinMarginPct"" numeric(6,2) NOT NULL DEFAULT 15,
+    ""SubLabelStatus"" character varying(60) NOT NULL DEFAULT 'Đạt chuẩn NĐ 43',
+    ""ImageUrl"" character varying(400) NOT NULL DEFAULT '',
+    ""IsActive"" boolean NOT NULL DEFAULT true,
+    ""UpdatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_MasterProducts_SkuCode\" ON \"dropshipops\".\"MasterProducts\" (\"SkuCode\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_MasterProducts_CategoryCode\" ON \"dropshipops\".\"MasterProducts\" (\"CategoryCode\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""MasterCategories"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""CategoryCode"" character varying(60) NOT NULL,
+    ""CategoryName"" character varying(120) NOT NULL,
+    ""TikTokFeePct"" numeric(6,2) NOT NULL DEFAULT 0,
+    ""ShopeeFeePct"" numeric(6,2) NOT NULL DEFAULT 0,
+    ""LazadaFeePct"" numeric(6,2) NOT NULL DEFAULT 0,
+    ""VatRatePct"" numeric(6,2) NOT NULL DEFAULT 8,
+    ""DefaultCodReturnPct"" numeric(6,2) NOT NULL DEFAULT 12,
+    ""MinSafeMarginPct"" numeric(6,2) NOT NULL DEFAULT 15,
+    ""IsActive"" boolean NOT NULL DEFAULT true,
+    ""UpdatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_MasterCategories_CategoryCode\" ON \"dropshipops\".\"MasterCategories\" (\"CategoryCode\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""MasterSuppliers"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""SupplierCode"" character varying(60) NOT NULL,
+    ""SupplierName"" character varying(180) NOT NULL,
+    ""Platform"" character varying(60) NOT NULL DEFAULT '1688',
+    ""ClusterRegion"" character varying(100) NOT NULL DEFAULT '',
+    ""Badge"" character varying(80) NOT NULL DEFAULT '',
+    ""Rating"" numeric(4,2) NOT NULL DEFAULT 4.8,
+    ""YearsActive"" integer NOT NULL DEFAULT 5,
+    ""RepeatBuyerPct"" numeric(6,2) NOT NULL DEFAULT 32,
+    ""MoqUnits"" integer NOT NULL DEFAULT 5,
+    ""LeadTimeDays"" integer NOT NULL DEFAULT 7,
+    ""DefectRatePct"" numeric(6,2) NOT NULL DEFAULT 1.2,
+    ""ContactChannel"" character varying(160) NOT NULL DEFAULT '',
+    ""IsActive"" boolean NOT NULL DEFAULT true,
+    ""UpdatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_MasterSuppliers_SupplierCode\" ON \"dropshipops\".\"MasterSuppliers\" (\"SupplierCode\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_MasterSuppliers_Platform\" ON \"dropshipops\".\"MasterSuppliers\" (\"Platform\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""MasterWarehouses"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""Code"" character varying(60) NOT NULL,
+    ""Name"" character varying(180) NOT NULL,
+    ""Type"" character varying(60) NOT NULL DEFAULT 'Kho VN',
+    ""Location"" character varying(160) NOT NULL DEFAULT '',
+    ""FreightRatePerKgVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""BaseDomesticFeeVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""ReturnFeeVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""AvgTransitDays"" integer NOT NULL DEFAULT 3,
+    ""CapacityUnits"" integer NOT NULL DEFAULT 10000,
+    ""IsActive"" boolean NOT NULL DEFAULT true,
+    ""UpdatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_MasterWarehouses_Code\" ON \"dropshipops\".\"MasterWarehouses\" (\"Code\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_MasterWarehouses_Type\" ON \"dropshipops\".\"MasterWarehouses\" (\"Type\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""MasterSalesChannels"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""ChannelCode"" character varying(60) NOT NULL,
+    ""ChannelName"" character varying(120) NOT NULL,
+    ""Platform"" character varying(60) NOT NULL DEFAULT 'TikTok Shop',
+    ""StoreHandle"" character varying(120) NOT NULL DEFAULT '',
+    ""CommissionPct"" numeric(6,2) NOT NULL DEFAULT 0,
+    ""PaymentFeePct"" numeric(6,2) NOT NULL DEFAULT 0,
+    ""FreeshipXtraPct"" numeric(6,2) NOT NULL DEFAULT 0,
+    ""VoucherSubsidyPct"" numeric(6,2) NOT NULL DEFAULT 0,
+    ""SettlementDays"" integer NOT NULL DEFAULT 7,
+    ""IsActive"" boolean NOT NULL DEFAULT true,
+    ""UpdatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_MasterSalesChannels_ChannelCode\" ON \"dropshipops\".\"MasterSalesChannels\" (\"ChannelCode\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""MasterCustomers"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""CustomerCode"" character varying(60) NOT NULL,
+    ""FullName"" character varying(160) NOT NULL,
+    ""Phone"" character varying(40) NOT NULL,
+    ""Province"" character varying(80) NOT NULL DEFAULT 'TP. Hồ Chí Minh',
+    ""CustomerType"" character varying(30) NOT NULL DEFAULT 'B2C',
+    ""TotalOrders"" integer NOT NULL DEFAULT 0,
+    ""DeliveredOrders"" integer NOT NULL DEFAULT 0,
+    ""ReturnedOrders"" integer NOT NULL DEFAULT 0,
+    ""TotalSpentVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""CodRiskScore"" integer NOT NULL DEFAULT 0,
+    ""IsBlacklisted"" boolean NOT NULL DEFAULT false,
+    ""Notes"" character varying(400) NOT NULL DEFAULT '',
+    ""UpdatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_MasterCustomers_CustomerCode\" ON \"dropshipops\".\"MasterCustomers\" (\"CustomerCode\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_MasterCustomers_IsBlacklisted\" ON \"dropshipops\".\"MasterCustomers\" (\"IsBlacklisted\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""MasterKocCreators"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""CreatorCode"" character varying(60) NOT NULL,
+    ""CreatorName"" character varying(140) NOT NULL,
+    ""ChannelPlatform"" character varying(60) NOT NULL DEFAULT 'TikTok Shop',
+    ""Handle"" character varying(100) NOT NULL,
+    ""FollowersCount"" integer NOT NULL DEFAULT 0,
+    ""CommissionPct"" numeric(6,2) NOT NULL DEFAULT 15,
+    ""PitTaxPct"" numeric(6,2) NOT NULL DEFAULT 7,
+    ""BookingFeeVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""AvgRoas"" numeric(8,2) NOT NULL DEFAULT 4.2,
+    ""Status"" character varying(40) NOT NULL DEFAULT 'Đang hợp tác',
+    ""UpdatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_MasterKocCreators_CreatorCode\" ON \"dropshipops\".\"MasterKocCreators\" (\"CreatorCode\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""MasterPriceCombos"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""PriceCode"" character varying(60) NOT NULL,
+    ""ComboName"" character varying(180) NOT NULL,
+    ""TargetChannel"" character varying(80) NOT NULL DEFAULT 'TikTok Shop',
+    ""SkuComposition"" character varying(240) NOT NULL DEFAULT '',
+    ""BaseCostVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""SalePriceVnd"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""GrossMarginPct"" numeric(6,2) NOT NULL DEFAULT 0,
+    ""PromoType"" character varying(80) NOT NULL DEFAULT 'Combo tăng AOV',
+    ""ValidFrom"" character varying(32) NOT NULL DEFAULT '2026-01-01',
+    ""ValidTo"" character varying(32) NOT NULL DEFAULT '2026-12-31',
+    ""IsActive"" boolean NOT NULL DEFAULT true,
+    ""UpdatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_MasterPriceCombos_PriceCode\" ON \"dropshipops\".\"MasterPriceCombos\" (\"PriceCode\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""MasterTaxFxRules"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""RuleCode"" character varying(60) NOT NULL,
+    ""RuleName"" character varying(180) NOT NULL,
+    ""RegimeType"" character varying(60) NOT NULL DEFAULT 'CORP_SMALL_17',
+    ""CnyVndRate"" numeric(18,2) NOT NULL DEFAULT 3550,
+    ""VatPct"" numeric(6,2) NOT NULL DEFAULT 8,
+    ""PitOrCitPct"" numeric(6,2) NOT NULL DEFAULT 17,
+    ""DefaultAdsPct"" numeric(6,2) NOT NULL DEFAULT 14,
+    ""PackagingCostVnd"" numeric(18,2) NOT NULL DEFAULT 3500,
+    ""EffectiveYear"" integer NOT NULL DEFAULT 2026,
+    ""IsActive"" boolean NOT NULL DEFAULT true,
+    ""UpdatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_MasterTaxFxRules_RuleCode\" ON \"dropshipops\".\"MasterTaxFxRules\" (\"RuleCode\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""MasterReturnSlaTemplates"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""TemplateCode"" character varying(60) NOT NULL,
+    ""Category"" character varying(60) NOT NULL DEFAULT 'Mẫu ZNS',
+    ""Title"" character varying(180) NOT NULL,
+    ""SlaHours"" integer NOT NULL DEFAULT 24,
+    ""TriggerEvent"" character varying(120) NOT NULL DEFAULT '',
+    ""ContentPreview"" character varying(600) NOT NULL DEFAULT '',
+    ""IsActive"" boolean NOT NULL DEFAULT true,
+    ""UpdatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_MasterReturnSlaTemplates_TemplateCode\" ON \"dropshipops\".\"MasterReturnSlaTemplates\" (\"TemplateCode\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_MasterReturnSlaTemplates_Category\" ON \"dropshipops\".\"MasterReturnSlaTemplates\" (\"Category\");"
             };
 
             try

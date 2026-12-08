@@ -16,6 +16,7 @@ public static class DropshipOpsSeeder
     {
         await SourcingSeeder.SeedAsync(db, ct);
         await ShipmentLedgerSeeder.SeedAsync(db, ct);
+        await MasterDataSeeder.SeedAsync(db, ct);
 
         var now = DateTime.UtcNow;
         await SeedWorkflowsAsync(db, now, ct);

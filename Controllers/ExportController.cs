@@ -19,17 +19,23 @@ public class ExportController : ControllerBase
     private readonly AppDbContext _db;
     private readonly DropshipExportService _export;
     private readonly Tt78HiloXmlService _tt78Xml;
+    private readonly MasterDataService _masters;
+    private readonly BiReportsService _reports;
     private readonly DatabaseReadyState _readyState;
 
     public ExportController(
         AppDbContext db,
         DropshipExportService export,
         Tt78HiloXmlService tt78Xml,
+        MasterDataService masters,
+        BiReportsService reports,
         DatabaseReadyState readyState)
     {
         _db = db;
         _export = export;
         _tt78Xml = tt78Xml;
+        _masters = masters;
+        _reports = reports;
         _readyState = readyState;
     }
 
@@ -215,6 +221,106 @@ public class ExportController : ControllerBase
         }
 
         return File(bytes, PdfMimeType, $"DropshipOpsVN-PhieuBaoHanh-{id}.pdf");
+    }
+
+    [HttpGet("masters/{key}.xlsx")]
+    public async Task<IActionResult> ExportMasterXlsx(
+        string key,
+        [FromQuery] string? q = null,
+        CancellationToken ct = default)
+    {
+        if (!_readyState.IsReady) return DbWarmingUpResponse();
+
+        var dataset = await _masters.GetExportDatasetAsync(_db, key, q, ct);
+        if (dataset == null)
+        {
+            return NotFound(new { message = $"Không tìm thấy danh mục Master '{key}'." });
+        }
+
+        var bytes = _export.ExportMasterWorkbook(dataset);
+        return File(bytes, XlsxMimeType, $"DropshipOpsVN-Master-{dataset.Key}-{DateTime.UtcNow:yyyyMMdd}.xlsx");
+    }
+
+    [HttpGet("masters/{key}.pdf")]
+    public async Task<IActionResult> ExportMasterPdf(
+        string key,
+        [FromQuery] string? q = null,
+        CancellationToken ct = default)
+    {
+        if (!_readyState.IsReady) return DbWarmingUpResponse();
+
+        var dataset = await _masters.GetExportDatasetAsync(_db, key, q, ct);
+        if (dataset == null)
+        {
+            return NotFound(new { message = $"Không tìm thấy danh mục Master '{key}'." });
+        }
+
+        var bytes = _export.ExportMasterPdf(dataset);
+        return File(bytes, PdfMimeType, $"DropshipOpsVN-Master-{dataset.Key}-{DateTime.UtcNow:yyyyMMdd}.pdf");
+    }
+
+    [HttpGet("reports/{reportKey}.xlsx")]
+    public async Task<IActionResult> ExportReportXlsx(
+        string reportKey,
+        [FromQuery] string? channel = null,
+        [FromQuery] string? category = null,
+        [FromQuery] string? q = null,
+        [FromQuery] DateTime? from = null,
+        [FromQuery] DateTime? to = null,
+        CancellationToken ct = default)
+    {
+        if (!_readyState.IsReady) return DbWarmingUpResponse();
+
+        var report = await _reports.BuildReportAsync(_db, reportKey, new BiReportFilter
+        {
+            Channel = channel,
+            Category = category,
+            Query = q,
+            FromUtc = from,
+            ToUtc = to,
+            Page = 1,
+            PageSize = 500
+        }, ct);
+
+        if (report == null)
+        {
+            return NotFound(new { message = $"Không tìm thấy báo cáo '{reportKey}'." });
+        }
+
+        var bytes = _export.ExportBiReportWorkbook(report);
+        return File(bytes, XlsxMimeType, $"DropshipOpsVN-BaoCao-{report.ReportKey}-{DateTime.UtcNow:yyyyMMdd}.xlsx");
+    }
+
+    [HttpGet("reports/{reportKey}.pdf")]
+    public async Task<IActionResult> ExportReportPdf(
+        string reportKey,
+        [FromQuery] string? channel = null,
+        [FromQuery] string? category = null,
+        [FromQuery] string? q = null,
+        [FromQuery] DateTime? from = null,
+        [FromQuery] DateTime? to = null,
+        CancellationToken ct = default)
+    {
+        if (!_readyState.IsReady) return DbWarmingUpResponse();
+
+        var report = await _reports.BuildReportAsync(_db, reportKey, new BiReportFilter
+        {
+            Channel = channel,
+            Category = category,
+            Query = q,
+            FromUtc = from,
+            ToUtc = to,
+            Page = 1,
+            PageSize = 500
+        }, ct);
+
+        if (report == null)
+        {
+            return NotFound(new { message = $"Không tìm thấy báo cáo '{reportKey}'." });
+        }
+
+        var bytes = _export.ExportBiReportPdf(report);
+        return File(bytes, PdfMimeType, $"DropshipOpsVN-BaoCao-{report.ReportKey}-{DateTime.UtcNow:yyyyMMdd}.pdf");
     }
 
     private IActionResult DbWarmingUpResponse()

@@ -5,6 +5,8 @@ import CommandPalette from './components/CommandPalette';
 import Toast from './components/Toast';
 import Icon from './components/Icons';
 import OverviewPage from './pages/OverviewPage';
+import MasterDataHubPage from './pages/MasterDataHubPage';
+import ReportsAnalyticsHubPage from './pages/ReportsAnalyticsHubPage';
 import SourcingHubPage from './pages/SourcingHubPage';
 import WorkflowBuilderPage from './pages/WorkflowBuilderPage';
 import OrdersCodPage from './pages/OrdersCodPage';
@@ -49,6 +51,8 @@ export default function App() {
     ledgerSubTab: 'overview',
     afterSalesTab: 'tickets',
     batchId: null,
+    masterKey: 'products',
+    reportKey: 'revenue-pnl',
     nonce: 0
   });
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -167,6 +171,34 @@ export default function App() {
         { id: 'command-center', label: 'Luồng Vận hành 12 Khối', iconName: 'gitBranch' }
       ]
     },
+    masters: {
+      title: 'Danh mục Master (10)',
+      items: [
+        { id: 'products', label: '01. Vật phẩm / SKU & Biến thể', iconName: 'layers' },
+        { id: 'categories', label: '02. Ngành hàng & Phí 2026', iconName: 'tag' },
+        { id: 'suppliers', label: '03. Xưởng 1688 / Taobao / VN', iconName: 'store' },
+        { id: 'warehouses', label: '04. Kho bãi & ĐVVC', iconName: 'package' },
+        { id: 'channels', label: '05. Kênh bán & Gian hàng', iconName: 'globe' },
+        { id: 'customers', label: '06. Khách hàng & Blacklist COD', iconName: 'users' },
+        { id: 'koc-creators', label: '07. Hồ sơ KOC / Affiliate', iconName: 'star' },
+        { id: 'price-combos', label: '08. Bảng giá & Combo AOV', iconName: 'calculator' },
+        { id: 'tax-fx-rules', label: '09. Biểu thuế 2026 & Tỷ giá', iconName: 'shieldCheck' },
+        { id: 'return-sla-templates', label: '10. Lý do Hoàn, SLA & ZNS', iconName: 'mail' }
+      ]
+    },
+    reports: {
+      title: 'Báo cáo & Doanh thu (8)',
+      items: [
+        { id: 'revenue-pnl', label: '01. Doanh thu & Net P&L', iconName: 'barChart' },
+        { id: 'sku-profitability', label: '02. Hiệu quả SKU 5 Kênh', iconName: 'trendingUp' },
+        { id: 'inventory-aging', label: '03. Nhập-Xuất-Tồn & Tuổi tồn', iconName: 'package' },
+        { id: 'cod-fulfillment', label: '04. Giao nhận & Hoàn COD', iconName: 'shoppingBag' },
+        { id: 'cashflow-reconciliation', label: '05. Dòng tiền & Đối soát', iconName: 'wallet' },
+        { id: 'marketing-koc-roas', label: '06. Ads, Video & KOC ROAS', iconName: 'play' },
+        { id: 'tax-tt78-register', label: '07. Thuế 2026 & HĐĐT TT78', iconName: 'shieldCheck' },
+        { id: 'after-sales-quality', label: '08. Bảo hành & Lỗi Xưởng', iconName: 'award' }
+      ]
+    },
     sourcing: {
       title: 'Nguồn hàng & Quét Live',
       items: [
@@ -235,6 +267,8 @@ export default function App() {
       ledgerSubTab: opts?.ledgerSubTab || defaultLedgerSub,
       afterSalesTab: normalizedAfterSalesTab,
       batchId: opts?.batchId ?? null,
+      masterKey: resolvedTab === 'masters' ? resolvedSub : prev.masterKey,
+      reportKey: resolvedTab === 'reports' ? resolvedSub : prev.reportKey,
       nonce: prev.nonce + 1
     }));
   }, [subMenus]);
@@ -281,6 +315,20 @@ export default function App() {
       hint: 'Luồng Nghiệp vụ',
       iconName: 'gitBranch',
       action: () => handleNavigate('overview', 'command-center')
+    },
+    {
+      id: 'cmd-masters',
+      label: 'Danh mục Master Data (10 Bảng chuẩn hóa)',
+      hint: 'Master Data',
+      iconName: 'layers',
+      action: () => handleNavigate('masters', 'products')
+    },
+    {
+      id: 'cmd-reports',
+      label: 'Báo cáo Doanh thu, Lãi Ròng P&L & Vận hành BI (8)',
+      hint: 'Báo cáo & Doanh thu',
+      iconName: 'barChart',
+      action: () => handleNavigate('reports', 'revenue-pnl')
     },
     {
       id: 'cmd-suppliers',
@@ -383,15 +431,17 @@ export default function App() {
       />
 
       <div className="ops-body">
-        <Sidebar
-          title={activeMenu.title}
-          items={activeMenu.items}
-          activeSub={subView}
-          onSelectSub={(nextSub) => handleNavigate(activeTab, nextSub)}
-          collapsed={sidebarCollapsed}
-          onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
-          footerText="DropshipOps VN"
-        />
+        {activeTab !== 'masters' && activeTab !== 'reports' && (
+          <Sidebar
+            title={activeMenu.title}
+            items={activeMenu.items}
+            activeSub={subView}
+            onSelectSub={(nextSub) => handleNavigate(activeTab, nextSub)}
+            collapsed={sidebarCollapsed}
+            onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+            footerText="DropshipOps VN"
+          />
+        )}
 
         <main className="ops-main">
           <div className="ops-subbar">
@@ -421,6 +471,20 @@ export default function App() {
                 notify={notify}
                 health={health}
                 sharedOffers={sharedOffers}
+              />
+            )}
+
+            {activeTab === 'masters' && (
+              <MasterDataHubPage
+                initialMasterKey={navContext.masterKey || subView || 'products'}
+                notify={notify}
+              />
+            )}
+
+            {activeTab === 'reports' && (
+              <ReportsAnalyticsHubPage
+                initialReportKey={navContext.reportKey || subView || 'revenue-pnl'}
+                notify={notify}
               />
             )}
 

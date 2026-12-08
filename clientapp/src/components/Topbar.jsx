@@ -3,11 +3,13 @@ import Icon from './Icons';
 
 export const TOP_TABS = [
   { id: 'overview', label: 'Luồng Nghiệp vụ', iconName: 'gitBranch' },
+  { id: 'masters', label: 'Danh mục Master (10)', iconName: 'layers' },
+  { id: 'reports', label: 'Báo cáo & Doanh thu (8)', iconName: 'barChart' },
   { id: 'sourcing', label: 'Nguồn & Quét Live', iconName: 'store' },
-  { id: 'workflows', label: 'Cấu hình Workflow', iconName: 'sliders' },
+  { id: 'workflows', label: 'Workflow', iconName: 'sliders' },
   { id: 'orders-fulfill', label: 'Đơn, COD & Kho', iconName: 'shoppingBag' },
   { id: 'content-koc', label: 'Video & KOC', iconName: 'play' },
-  { id: 'finance-law', label: 'Thuế, CSKH & Luật', iconName: 'shieldCheck' }
+  { id: 'finance-law', label: 'Thuế & CSKH', iconName: 'shieldCheck' }
 ];
 
 export default function Topbar({ activeTab, onSelectTab, onOpenCmd, dbProvider }) {

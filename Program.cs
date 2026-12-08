@@ -35,6 +35,8 @@ builder.Services.AddSingleton<LiveMarketCrawlerService>();
 builder.Services.AddSingleton<VideoScriptService>();
 builder.Services.AddSingleton<DropshipWorkflowService>();
 builder.Services.AddSingleton<OrderCodService>();
+builder.Services.AddSingleton<MasterDataService>();
+builder.Services.AddSingleton<BiReportsService>();
 builder.Services.AddSingleton<DropshipExportService>();
 builder.Services.AddSingleton<Tt78HiloXmlService>();
 
@@ -209,6 +211,8 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 
 app.MapControllers();
+
+app.MapGet("/healthz", () => Results.Ok(new { status = "ok", service = "DropshipOpsVN" }));
 
 var webRoot = app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot");
 if (File.Exists(Path.Combine(webRoot, "index.html")))

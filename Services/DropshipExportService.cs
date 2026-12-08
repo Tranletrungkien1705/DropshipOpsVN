@@ -1192,6 +1192,319 @@ public sealed class DropshipExportService
     }
 
     // -------------------------------------------------------------------------
+    // 11. MASTER DATA EXCEL & PDF EXPORTS (10 TABLES)
+    // -------------------------------------------------------------------------
+    public byte[] ExportMasterWorkbook(MasterExportDataset dataset)
+    {
+        using var wb = new XLWorkbook();
+        var sheetName = SanitizeWorksheetName($"Master_{dataset.Key}");
+        var ws = wb.Worksheets.Add(sheetName);
+
+        var cols = dataset.Columns;
+        var headers = cols.Select(c => c.Label).ToArray();
+        var widths = cols.Select(c => Math.Clamp(c.Width, 10, 48)).ToArray();
+        SetupSheetHeader(ws, headers, widths);
+
+        var rowIdx = 2;
+        foreach (var row in dataset.Rows)
+        {
+            for (var c = 0; c < cols.Count; c++)
+            {
+                var col = cols[c];
+                var cell = ws.Cell(rowIdx, c + 1);
+                row.TryGetValue(col.Key, out var rawVal);
+                WriteTypedExcelCell(cell, rawVal, col.Type);
+            }
+            StyleDataRow(ws, rowIdx, cols.Count);
+            rowIdx++;
+        }
+
+        return SaveWorkbookToBytes(wb);
+    }
+
+    public byte[] ExportMasterPdf(MasterExportDataset dataset)
+    {
+        var visibleCols = dataset.Columns.Where(c => !c.HideInTable).Take(10).ToList();
+        if (visibleCols.Count == 0) visibleCols = dataset.Columns.Take(10).ToList();
+
+        var doc = Document.Create(container =>
+        {
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4.Landscape());
+                page.Margin(22);
+                page.PageColor(Colors.White);
+                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(8.5f).FontColor(SlateDark));
+
+                page.Header().Element(h => RenderReportHeader(
+                    h,
+                    $"DANH MỤC MASTER: {dataset.Title}",
+                    dataset.Description,
+                    $"Tổng số bản ghi: {dataset.Rows.Count:N0} · Chuẩn hóa DropshipOpsVN 2026",
+                    "MASTER DATA"));
+
+                page.Content().PaddingTop(8).Column(col =>
+                {
+                    col.Spacing(8);
+                    col.Item().Table(table =>
+                    {
+                        table.ColumnsDefinition(cd =>
+                        {
+                            foreach (var c in visibleCols)
+                            {
+                                cd.RelativeColumn((float)Math.Max(1.0, c.Width / 12.0));
+                            }
+                        });
+
+                        AddTableHeader(table, visibleCols.Select(c => c.Label).ToArray());
+
+                        foreach (var row in dataset.Rows.Take(80))
+                        {
+                            var vals = visibleCols.Select(c =>
+                            {
+                                row.TryGetValue(c.Key, out var raw);
+                                return FormatPdfValue(raw, c.Type);
+                            }).ToArray();
+                            AddTableRow(table, vals);
+                        }
+                    });
+                });
+
+                page.Footer().Element(RenderReportFooter);
+            });
+        });
+
+        return doc.GeneratePdf();
+    }
+
+    // -------------------------------------------------------------------------
+    // 12. BI REPORTS EXCEL & PDF EXPORTS (8 REPORTS)
+    // -------------------------------------------------------------------------
+    public byte[] ExportBiReportWorkbook(BiReportResult report)
+    {
+        using var wb = new XLWorkbook();
+
+        // Sheet 1: TongHop_KPI
+        var wsSum = wb.Worksheets.Add("TongHop_KPI");
+        SetupSheetHeader(wsSum, new[] { "Chỉ tiêu KPI", "Giá trị hiển thị", "Giá trị số", "Diễn giải" }, new double[] { 34, 24, 20, 44 });
+        var r = 2;
+        foreach (var kpi in report.Kpis)
+        {
+            wsSum.Cell(r, 1).Value = kpi.Label;
+            wsSum.Cell(r, 2).Value = SafeExcelText(kpi.Value);
+            wsSum.Cell(r, 3).Value = (double)kpi.RawValue;
+            wsSum.Cell(r, 3).Style.NumberFormat.Format = "#,##0.##";
+            wsSum.Cell(r, 4).Value = SafeExcelText(kpi.Sub);
+            StyleDataRow(wsSum, r, 4);
+            r++;
+        }
+
+        if (report.ChartSeries.Count > 0)
+        {
+            r += 1;
+            wsSum.Cell(r, 1).Value = report.PrimaryChartTitle;
+            wsSum.Cell(r, 1).Style.Font.Bold = true;
+            r++;
+            foreach (var pt in report.ChartSeries)
+            {
+                wsSum.Cell(r, 1).Value = SafeExcelText(pt.Label);
+                wsSum.Cell(r, 2).Value = (double)pt.PrimaryValue;
+                wsSum.Cell(r, 2).Style.NumberFormat.Format = "#,##0.##";
+                wsSum.Cell(r, 3).Value = (double)pt.SecondaryValue;
+                wsSum.Cell(r, 3).Style.NumberFormat.Format = "#,##0.##";
+                wsSum.Cell(r, 4).Value = $"{pt.Pct:0.0}%";
+                StyleDataRow(wsSum, r, 4);
+                r++;
+            }
+        }
+
+        // Sheet 2: ChiTiet_DuLieu
+        var wsDetail = wb.Worksheets.Add(SanitizeWorksheetName($"ChiTiet_{report.ReportKey}"));
+        var cols = report.Columns;
+        SetupSheetHeader(
+            wsDetail,
+            cols.Select(c => c.Label).ToArray(),
+            cols.Select(c => Math.Clamp(c.Width, 10, 48)).ToArray());
+
+        var rowIdx = 2;
+        foreach (var row in report.AllRows)
+        {
+            for (var c = 0; c < cols.Count; c++)
+            {
+                var col = cols[c];
+                row.TryGetValue(col.Key, out var rawVal);
+                WriteTypedExcelCell(wsDetail.Cell(rowIdx, c + 1), rawVal, col.Format);
+            }
+            StyleDataRow(wsDetail, rowIdx, cols.Count);
+            rowIdx++;
+        }
+
+        return SaveWorkbookToBytes(wb);
+    }
+
+    public byte[] ExportBiReportPdf(BiReportResult report)
+    {
+        var visibleCols = report.Columns.Take(10).ToList();
+
+        var doc = Document.Create(container =>
+        {
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4.Landscape());
+                page.Margin(22);
+                page.PageColor(Colors.White);
+                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(8.5f).FontColor(SlateDark));
+
+                page.Header().Element(h => RenderReportHeader(
+                    h,
+                    report.Title,
+                    report.Subtitle,
+                    $"Tổng dòng dữ liệu: {report.TotalItems:N0} · Kênh: {report.Filters.GetValueOrDefault("channel") ?? "Tất cả"} · Ngành: {report.Filters.GetValueOrDefault("category") ?? "Tất cả"}",
+                    "BI REPORT 2026"));
+
+                page.Content().PaddingTop(8).Column(col =>
+                {
+                    col.Spacing(8);
+
+                    if (report.Kpis.Count > 0)
+                    {
+                        col.Item().Row(row =>
+                        {
+                            row.Spacing(8);
+                            foreach (var kpi in report.Kpis.Take(5))
+                            {
+                                var hex = kpi.Tone switch
+                                {
+                                    "ok" => SuccessText,
+                                    "danger" => DangerText,
+                                    "warn" => WarningText,
+                                    _ => BrandTeal
+                                };
+                                row.RelativeItem().Element(box => RenderKpiBox(box, kpi.Label, kpi.Value, kpi.Sub, hex));
+                            }
+                        });
+                    }
+
+                    if (report.ChartSeries.Count > 0)
+                    {
+                        col.Item().Element(s => RenderSectionTitle(s, report.PrimaryChartTitle));
+                        col.Item().Table(t =>
+                        {
+                            t.ColumnsDefinition(cd =>
+                            {
+                                cd.RelativeColumn(2.5f);
+                                cd.RelativeColumn(1.5f);
+                                cd.RelativeColumn(1.5f);
+                                cd.RelativeColumn(1.0f);
+                            });
+                            AddTableHeader(t, "Nhóm / Trục phân tích", "Chỉ số chính", "Chỉ số đối chiếu", "Tỷ lệ");
+                            foreach (var pt in report.ChartSeries.Take(8))
+                            {
+                                AddTableRow(t, pt.Label, $"{pt.PrimaryValue:N0}", $"{pt.SecondaryValue:N0}", $"{pt.Pct:0.0}%");
+                            }
+                        });
+                    }
+
+                    col.Item().Element(s => RenderSectionTitle(s, $"Bảng dữ liệu chi tiết ({Math.Min(report.AllRows.Count, 80)}/{report.AllRows.Count} dòng)"));
+                    col.Item().Table(table =>
+                    {
+                        table.ColumnsDefinition(cd =>
+                        {
+                            foreach (var c in visibleCols)
+                            {
+                                cd.RelativeColumn((float)Math.Max(1.0, c.Width / 12.0));
+                            }
+                        });
+
+                        AddTableHeader(table, visibleCols.Select(c => c.Label).ToArray());
+
+                        foreach (var row in report.AllRows.Take(80))
+                        {
+                            var vals = visibleCols.Select(c =>
+                            {
+                                row.TryGetValue(c.Key, out var raw);
+                                return FormatPdfValue(raw, c.Format);
+                            }).ToArray();
+                            AddTableRow(table, vals);
+                        }
+                    });
+                });
+
+                page.Footer().Element(RenderReportFooter);
+            });
+        });
+
+        return doc.GeneratePdf();
+    }
+
+    private static string SanitizeWorksheetName(string raw)
+    {
+        var cleaned = new string(raw.Where(ch => ch != ':' && ch != '\\' && ch != '/' && ch != '?' && ch != '*' && ch != '[' && ch != ']').ToArray());
+        return cleaned.Length > 31 ? cleaned[..31] : cleaned;
+    }
+
+    private static string SafeExcelText(string? val)
+    {
+        if (string.IsNullOrEmpty(val)) return string.Empty;
+        return val[0] is '=' or '+' or '-' or '@' ? "'" + val : val;
+    }
+
+    private static void WriteTypedExcelCell(IXLCell cell, object? rawVal, string type)
+    {
+        if (rawVal == null)
+        {
+            cell.Value = string.Empty;
+            return;
+        }
+
+        if (rawVal is bool b)
+        {
+            cell.Value = b ? "Có / Bật" : "Không";
+            cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+            return;
+        }
+
+        if (rawVal is int or long or decimal or double or float)
+        {
+            var dec = Convert.ToDecimal(rawVal);
+            if (type == "money")
+            {
+                SetVndCell(cell, dec);
+            }
+            else if (type == "pct")
+            {
+                SetPctCell(cell, dec);
+            }
+            else
+            {
+                cell.Value = (double)dec;
+                cell.Style.NumberFormat.Format = dec % 1 == 0 ? "#,##0" : "#,##0.##";
+                cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+            }
+            return;
+        }
+
+        cell.Value = SafeExcelText(Convert.ToString(rawVal));
+    }
+
+    private static string FormatPdfValue(object? rawVal, string type)
+    {
+        if (rawVal == null) return "—";
+        if (rawVal is bool b) return b ? "Đang bật" : "Không";
+        if (rawVal is int or long or decimal or double or float)
+        {
+            var dec = Convert.ToDecimal(rawVal);
+            return type switch
+            {
+                "money" => FmtVnd(dec),
+                "pct" => $"{dec:0.0}%",
+                _ => dec % 1 == 0 ? $"{dec:N0}" : $"{dec:0.##}"
+            };
+        }
+        return Convert.ToString(rawVal) ?? string.Empty;
+    }
+
+    // -------------------------------------------------------------------------
     // SHARED HELPERS (ClosedXML & QuestPDF)
     // -------------------------------------------------------------------------
     private static void SetupSheetHeader(IXLWorksheet ws, string[] headers, double[] widths)

@@ -167,6 +167,22 @@ export const api = {
   advanceLedgerStage: (batchId, body = {}) =>
     request(`/api/v1/ledger/batches/${batchId}/advance-stage`, { method: 'POST', body: JSON.stringify(body) }),
 
+  // 10 Master Data Catalog & Full CRUD
+  getMastersCatalog: (options = {}) => request('/api/v1/masters/catalog', options),
+  getMasterList: (key, params = {}, options = {}) =>
+    request(`/api/v1/masters/${encodeURIComponent(key)}${toQs(params)}`, options),
+  createMasterRecord: (key, body) =>
+    request(`/api/v1/masters/${encodeURIComponent(key)}`, { method: 'POST', body: JSON.stringify(body) }),
+  updateMasterRecord: (key, id, body) =>
+    request(`/api/v1/masters/${encodeURIComponent(key)}/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  deleteMasterRecord: (key, id) =>
+    request(`/api/v1/masters/${encodeURIComponent(key)}/${id}`, { method: 'DELETE' }),
+
+  // 8 Real Revenue & Operational BI Reports
+  getReportsCatalog: (options = {}) => request('/api/v1/reports/catalog', options),
+  getBiReport: (reportKey, params = {}, options = {}) =>
+    request(`/api/v1/reports/${encodeURIComponent(reportKey)}${toQs(params)}`, options),
+
   // Export Excel (.xlsx) & PDF (.pdf)
   export: {
     sourcingXlsxUrl: (params = {}) => `/api/v1/export/sourcing.xlsx${toQs(params)}`,
@@ -182,7 +198,11 @@ export const api = {
     kocXlsxUrl: () => '/api/v1/export/koc.xlsx',
     kocTaxPdfUrl: () => '/api/v1/export/koc/tax-statement.pdf',
     afterSalesXlsxUrl: () => '/api/v1/export/after-sales.xlsx',
-    afterSalesWarrantyPdfUrl: (id) => `/api/v1/export/after-sales/${id}/warranty.pdf`
+    afterSalesWarrantyPdfUrl: (id) => `/api/v1/export/after-sales/${id}/warranty.pdf`,
+    masterXlsxUrl: (key, params = {}) => `/api/v1/export/masters/${encodeURIComponent(key)}.xlsx${toQs(params)}`,
+    masterPdfUrl: (key, params = {}) => `/api/v1/export/masters/${encodeURIComponent(key)}.pdf${toQs(params)}`,
+    reportXlsxUrl: (reportKey, params = {}) => `/api/v1/export/reports/${encodeURIComponent(reportKey)}.xlsx${toQs(params)}`,
+    reportPdfUrl: (reportKey, params = {}) => `/api/v1/export/reports/${encodeURIComponent(reportKey)}.pdf${toQs(params)}`
   }
 };
 
