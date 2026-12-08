@@ -2,12 +2,12 @@ import React from 'react';
 import Icon from './Icons';
 
 export const TOP_TABS = [
-  { id: 'overview', label: 'Luồng Nghiệp vụ', iconName: 'gitBranch' },
-  { id: 'masters', label: 'Danh mục Master (10)', iconName: 'layers' },
-  { id: 'reports', label: 'Báo cáo & Doanh thu (8)', iconName: 'barChart' },
-  { id: 'sourcing', label: 'Nguồn & Quét Live', iconName: 'store' },
+  { id: 'overview', label: 'Luồng 12 Khối', iconName: 'gitBranch' },
+  { id: 'masters', label: 'Master (10)', iconName: 'layers' },
+  { id: 'reports', label: 'Báo cáo (8)', iconName: 'barChart' },
+  { id: 'sourcing', label: 'Nguồn 1688', iconName: 'store' },
   { id: 'workflows', label: 'Workflow', iconName: 'sliders' },
-  { id: 'orders-fulfill', label: 'Đơn, COD & Kho', iconName: 'shoppingBag' },
+  { id: 'orders-fulfill', label: 'Đơn & Kho', iconName: 'shoppingBag' },
   { id: 'content-koc', label: 'Video & KOC', iconName: 'play' },
   { id: 'finance-law', label: 'Thuế & CSKH', iconName: 'shieldCheck' }
 ];
