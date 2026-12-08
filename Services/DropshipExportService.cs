@@ -3,14 +3,11 @@ using DropshipOpsVN.Data;
 using DropshipOpsVN.Interfaces;
 using DropshipOpsVN.Models;
 using Microsoft.EntityFrameworkCore;
-using QuestPDF.Fluent;
-using QuestPDF.Helpers;
-using QuestPDF.Infrastructure;
 
 namespace DropshipOpsVN.Services;
 
 /// <summary>
-/// Dịch vụ xuất báo cáo Excel (.xlsx via ClosedXML) và PDF (.pdf via QuestPDF) chuẩn Tiếng Việt trên Windows &amp; Linux Docker.
+/// Dịch vụ xuất báo cáo Excel (.xlsx via ClosedXML) và PDF (.pdf via PdfSharpCore) chuẩn Tiếng Việt trên Windows &amp; Linux Docker.
 /// </summary>
 public sealed class DropshipExportService
 {
@@ -27,8 +24,6 @@ public sealed class DropshipExportService
     private const string WarningText = "#92400E";
     private const string DangerBg = "#FEF2F2";
     private const string DangerText = "#991B1B";
-
-    private static readonly string PdfFont = OperatingSystem.IsLinux() ? "DejaVu Sans" : "Arial";
 
     private static readonly string[] CategoryOrder =
     {
@@ -48,11 +43,6 @@ public sealed class DropshipExportService
         "Quà tặng Doanh nghiệp B2B",
         "Đồ chơi Giáo dục & STEM"
     };
-
-    static DropshipExportService()
-    {
-        QuestPDF.Settings.License = LicenseType.Community;
-    }
 
     private readonly ISourcingCalculatorService _calc;
     private readonly SourcingIntelligenceService _intelligence;
@@ -244,193 +234,109 @@ public sealed class DropshipExportService
         var ma = dto.MultiAngle;
         var comp = ma.ComplianceOps;
 
-        var doc = Document.Create(container =>
+        using var pdf = new PdfLayoutWriter(
+            "DROPSHIPOPS VN · BÁO CÁO PHÂN TÍCH SKU 360°",
+            $"{dto.SkuCode} — {dto.ProductName}",
+            $"Ngành: {dto.Category} ({dto.SubNiche}) · Xưởng: {dto.SupplierName} ({dto.BadgeTier} {dto.TrustScore:0.0}★) · Tỷ giá {opt.CnyRate:N0}đ/¥ · Hoàn {opt.ReturnRatePct:0}%",
+            [$"Xuất lúc {DateTime.UtcNow.AddHours(7):dd/MM/yyyy HH:mm}"],
+            $"DropshipOpsVN · Phân tích SKU {dto.SkuCode}",
+            landscape: false,
+            badgeText: dto.Verdict);
+
+        pdf.AddKpiRow(
+        [
+            ("Vốn lẻ / Vốn lô >500kg", $"{FmtVnd(dto.LandedCostRetailVnd)} / {FmtVnd(dto.LandedCostBulkVnd)}", $"Lô mẫu {dto.SampleOrderQtyUsed} sp · MOQ {dto.Moq}", "teal"),
+            ("Giá TikTok / Mục tiêu", $"{FmtVnd(dto.MarketPriceTikTokVn)} / {FmtVnd(dto.TargetSalePriceVnd)}", $"Hệ số {dto.PriceMultiple:0.00}x · Biên gộp {dto.GrossMarginPct:0.0}%", "ink"),
+            ("Lãi ròng & Biên ròng", $"{FmtSignedVnd(dto.NetProfitVnd)} ({dto.NetMarginPct:0.0}%)", $"Phí sàn {dto.PlatformFeePctApplied:0.#}% + {FmtVnd(dto.FixedOrderFeeVnd)}", dto.NetProfitVnd >= 0 ? "ok" : "danger"),
+            ("Kênh tối ưu & Kết luận", dto.Verdict, dto.BestPlatforms.Count > 0 ? dto.BestPlatforms[0] : opt.Channel, GetVerdictTone(dto.Verdict))
+        ]);
+
+        pdf.AddParagraph(dto.VerdictReason, italic: true);
+
+        pdf.AddSectionHeading("1. Bảng Đối chiếu 6 Sàn TMĐT & Nguồn hàng (1688 -> Tổng kho VN)");
+        pdf.AddTable(
+            ["Nền tảng", "Vai trò", "Giá ước tính", "Thời gian / Tin cậy", "Ghi chú & Phí sàn"],
+            [2.2f, 1.5f, 1.3f, 1.7f, 3.3f],
+            dto.PlatformBenchmarks.Select(pb => (IReadOnlyList<string>)
+            [
+                pb.PlatformName,
+                pb.RoleLabel,
+                FmtVnd(pb.EstimatedPriceVnd),
+                $"{pb.LeadTimeLabel}\n{pb.TrustLevel}",
+                pb.Note
+            ]).ToList(),
+            [false, false, true, false, false]);
+
+        pdf.AddSectionHeading("2. Ma trận 4 Kịch bản P&L (Bán lẻ / Combo / C/O Form E / B2B)");
+        pdf.AddTable(
+            ["Kịch bản", "SL", "Vốn/đơn", "Giá bán", "Phí & Ads", "Lãi ròng (Biên)", "Kết luận"],
+            [2.3f, 0.7f, 1.3f, 1.3f, 1.4f, 1.4f, 1.6f],
+            ma.Scenarios.Select(sc => (IReadOnlyList<string>)
+            [
+                sc.Title,
+                $"{sc.PackSize}",
+                FmtVnd(sc.UnitLandedCostVnd),
+                FmtVnd(sc.SalePriceVnd),
+                FmtVnd(sc.PlatformAndAdsCostVnd + sc.ReturnLossVnd),
+                $"{FmtSignedVnd(sc.NetProfitPerOrderVnd)} ({sc.NetMarginPct:0.0}%)",
+                sc.Verdict
+            ]).ToList(),
+            [false, true, true, true, true, true, false]);
+
+        pdf.AddSectionHeading("3. Bảng Đối thủ Định danh tại Việt Nam (2025–2026)");
+        pdf.AddTable(
+            ["Đối thủ", "Kênh", "Khoảng giá", "Lợi thế của họ", "Khe hở ta đánh vào"],
+            [2.1f, 1.4f, 1.7f, 2.4f, 2.4f],
+            ma.Competitors.Select(cp => (IReadOnlyList<string>)
+            [
+                cp.CompetitorName,
+                cp.Channel,
+                $"{cp.PriceRangeLabel} ({cp.TypicalPackSize})",
+                cp.EdgeOverUs,
+                cp.WeaknessToExploit
+            ]).ToList());
+
+        pdf.AddSectionHeading("4. Phản biện Bull vs Bear & Điểm nghẽn Đánh giá 1–2★");
+        var bullLines = ma.BullCase.Select(b => $"• {b}").ToList();
+        if (!string.IsNullOrWhiteSpace(ma.GoCriteria)) bullLines.Add($"Điều kiện GO: {ma.GoCriteria}");
+        var bearLines = ma.BearCase.Select(b => $"• {b}").ToList();
+        if (!string.IsNullOrWhiteSpace(ma.StopLossCriteria)) bearLines.Add($"Cắt lỗ / STOP: {ma.StopLossCriteria}");
+        pdf.AddTwoColumnInfoBoxes(
+            "KỊCH BẢN LẠC QUAN (BULL CASE)", bullLines,
+            "KỊCH BẢN RỦI RO (BEAR CASE)", bearLines,
+            leftTone: "ok", rightTone: "danger");
+
+        if (ma.BuyerPainPoints.Count > 0)
         {
-            container.Page(page =>
-            {
-                ConfigureA4Page(page);
+            pdf.AddTable(
+                ["Nỗi đau Khách hàng (1–2★)", "Tần suất", "Giải pháp hóa giải & Tăng điểm 5★"],
+                [3.5f, 1.7f, 4.8f],
+                ma.BuyerPainPoints.Select(pp => (IReadOnlyList<string>)
+                [
+                    pp.Complaint, pp.FrequencyLabel, pp.WinningCounterMove
+                ]).ToList());
+        }
 
-                page.Header().Element(h => RenderReportHeader(
-                    h,
-                    "BÁO CÁO PHÂN TÍCH SKU 360°",
-                    $"{dto.SkuCode} — {dto.ProductName}",
-                    $"Ngành: {dto.Category} ({dto.SubNiche}) · Xưởng: {dto.SupplierName} ({dto.BadgeTier} {dto.TrustScore:0.0}★) · Tỷ giá {opt.CnyRate:N0}đ/¥ · Hoàn {opt.ReturnRatePct:0}%",
-                    dto.Verdict));
+        pdf.AddSectionHeading("5. Khung Pháp lý: HS Code, C/O Form E & Phí sàn 2026");
+        pdf.AddBulletBox(string.Empty,
+        [
+            $"• Mã HS tham chiếu: {comp.HsCodeHint}",
+            $"• Thuế NK MFN vs C/O Form E: {comp.ImportDutyMfnVsFormE}",
+            $"• Kiểm tra chuyên ngành / Hợp quy: {comp.SpecializedInspection}",
+            $"• Phí sàn 2026 — Shopee: {comp.ShopeeFee2026} | TikTok: {comp.TikTokFee2026} | Lazada: {comp.LazadaFee2026}",
+            $"• Tỷ lệ hoàn COD ngành: {comp.TypicalCodReturnBand} · Đóng gói & Bảo hành: {comp.PackagingAndWarrantyNote}"
+        ], tone: "slate");
 
-                page.Content().PaddingVertical(10).Column(col =>
-                {
-                    col.Spacing(10);
+        pdf.AddSectionHeading("6. Chiến lược Cost-Down & Combo B2B");
+        var strategyLines = new List<string>
+        {
+            $"• Chiến lược Cost-Down: {(string.IsNullOrWhiteSpace(dto.CostDownStrategy) ? "Đàm phán OEM trắng bỏ hộp màu, ghép lô >500kg đi line chính ngạch." : dto.CostDownStrategy)}",
+            $"• Ý tưởng Combo / B2B: {(string.IsNullOrWhiteSpace(dto.ComboIdea) ? "Ghép bộ 2–3 món nâng AOV > 250.000đ giảm tỷ trọng phí hạ tầng 3.000đ." : dto.ComboIdea)}"
+        };
+        if (!string.IsNullOrWhiteSpace(dto.Notes)) strategyLines.Add($"• Ghi chú vận hành: {dto.Notes}");
+        pdf.AddBulletBox(string.Empty, strategyLines, tone: "teal");
 
-                    // 4 KPI Cards
-                    col.Item().Row(r =>
-                    {
-                        r.Spacing(8);
-                        r.RelativeItem().Element(c => RenderKpiBox(c, "Vốn lẻ / Vốn lô >500kg",
-                            $"{FmtVnd(dto.LandedCostRetailVnd)} / {FmtVnd(dto.LandedCostBulkVnd)}",
-                            $"Lô mẫu {dto.SampleOrderQtyUsed} sp · MOQ {dto.Moq}", BrandTeal));
-                        r.RelativeItem().Element(c => RenderKpiBox(c, "Giá TikTok / Mục tiêu",
-                            $"{FmtVnd(dto.MarketPriceTikTokVn)} / {FmtVnd(dto.TargetSalePriceVnd)}",
-                            $"Hệ số {dto.PriceMultiple:0.00}x · Biên gộp {dto.GrossMarginPct:0.0}%", SlateDark));
-                        r.RelativeItem().Element(c => RenderKpiBox(c, "Lãi ròng & Biên ròng",
-                            $"{FmtSignedVnd(dto.NetProfitVnd)} ({dto.NetMarginPct:0.0}%)",
-                            $"Phí sàn {dto.PlatformFeePctApplied:0.#}% + {FmtVnd(dto.FixedOrderFeeVnd)}",
-                            dto.NetProfitVnd >= 0 ? SuccessText : DangerText));
-                        r.RelativeItem().Element(c => RenderKpiBox(c, "Kênh tối ưu & Kết luận",
-                            dto.Verdict,
-                            dto.BestPlatforms.Count > 0 ? dto.BestPlatforms[0] : opt.Channel,
-                            GetVerdictTextColor(dto.Verdict)));
-                    });
-
-                    col.Item().Text(dto.VerdictReason).FontSize(8.8f).Italic().FontColor(SlateMuted);
-
-                    // 6 Platform Benchmarks Table
-                    col.Item().Element(s => RenderSectionTitle(s, "1. Bảng Đối chiếu 6 Sàn TMĐT & Nguồn hàng (1688 -> Tổng kho VN)"));
-                    col.Item().Table(t =>
-                    {
-                        t.ColumnsDefinition(c =>
-                        {
-                            c.RelativeColumn(2.4f);
-                            c.RelativeColumn(1.6f);
-                            c.RelativeColumn(1.3f);
-                            c.RelativeColumn(1.6f);
-                            c.RelativeColumn(3.1f);
-                        });
-                        AddTableHeader(t, "Nền tảng", "Vai trò", "Giá ước tính", "Thời gian / Tin cậy", "Ghi chú & Phí sàn");
-                        foreach (var pb in dto.PlatformBenchmarks)
-                        {
-                            AddTableRow(t, pb.PlatformName, pb.RoleLabel, FmtVnd(pb.EstimatedPriceVnd), $"{pb.LeadTimeLabel}\n{pb.TrustLevel}", pb.Note);
-                        }
-                    });
-
-                    // 4 Economics Scenarios
-                    col.Item().Element(s => RenderSectionTitle(s, "2. Ma trận 4 Kịch bản P&L (Bán lẻ / Combo / C/O Form E / B2B)"));
-                    col.Item().Table(t =>
-                    {
-                        t.ColumnsDefinition(c =>
-                        {
-                            c.RelativeColumn(2.3f);
-                            c.RelativeColumn(0.8f);
-                            c.RelativeColumn(1.3f);
-                            c.RelativeColumn(1.3f);
-                            c.RelativeColumn(1.4f);
-                            c.RelativeColumn(1.3f);
-                            c.RelativeColumn(1.6f);
-                        });
-                        AddTableHeader(t, "Kịch bản", "SL", "Vốn/đơn", "Giá bán", "Phí & Ads", "Lãi ròng (Biên)", "Kết luận");
-                        foreach (var sc in ma.Scenarios)
-                        {
-                            AddTableRow(t,
-                                sc.Title,
-                                $"{sc.PackSize}",
-                                FmtVnd(sc.UnitLandedCostVnd),
-                                FmtVnd(sc.SalePriceVnd),
-                                FmtVnd(sc.PlatformAndAdsCostVnd + sc.ReturnLossVnd),
-                                $"{FmtSignedVnd(sc.NetProfitPerOrderVnd)} ({sc.NetMarginPct:0.0}%)",
-                                sc.Verdict);
-                        }
-                    });
-
-                    // Competitors
-                    col.Item().Element(s => RenderSectionTitle(s, "3. Bảng Đối thủ Định danh tại Việt Nam (2025–2026)"));
-                    col.Item().Table(t =>
-                    {
-                        t.ColumnsDefinition(c =>
-                        {
-                            c.RelativeColumn(2.2f);
-                            c.RelativeColumn(1.5f);
-                            c.RelativeColumn(1.7f);
-                            c.RelativeColumn(2.3f);
-                            c.RelativeColumn(2.3f);
-                        });
-                        AddTableHeader(t, "Đối thủ", "Kênh", "Khoảng giá", "Lợi thế của họ", "Khe hở ta đánh vào");
-                        foreach (var cp in ma.Competitors)
-                        {
-                            AddTableRow(t, cp.CompetitorName, cp.Channel, $"{cp.PriceRangeLabel}\n({cp.TypicalPackSize})", cp.EdgeOverUs, cp.WeaknessToExploit);
-                        }
-                    });
-
-                    // Bull vs Bear + 1-2 Star Pain Points
-                    col.Item().Element(s => RenderSectionTitle(s, "4. Phản biện Bull vs Bear & Điểm nghẽn Đánh giá 1–2★"));
-                    col.Item().Row(r =>
-                    {
-                        r.Spacing(8);
-                        r.RelativeItem().Border(1).BorderColor(BrandTealBorder).Background(SuccessBg).Padding(8).Column(bc =>
-                        {
-                            bc.Spacing(3);
-                            bc.Item().Text("KỊCH BẢN LẠC QUAN (BULL CASE)").Bold().FontSize(9f).FontColor(SuccessText);
-                            foreach (var b in ma.BullCase)
-                            {
-                                bc.Item().Text($"• {b}").FontSize(8.5f);
-                            }
-                            if (!string.IsNullOrWhiteSpace(ma.GoCriteria))
-                            {
-                                bc.Item().PaddingTop(3).Text($"Điều kiện GO: {ma.GoCriteria}").Bold().FontSize(8.2f).FontColor(SuccessText);
-                            }
-                        });
-                        r.RelativeItem().Border(1).BorderColor("#FECACA").Background(DangerBg).Padding(8).Column(br =>
-                        {
-                            br.Spacing(3);
-                            br.Item().Text("KỊCH BẢN RỦI RO (BEAR CASE)").Bold().FontSize(9f).FontColor(DangerText);
-                            foreach (var b in ma.BearCase)
-                            {
-                                br.Item().Text($"• {b}").FontSize(8.5f);
-                            }
-                            if (!string.IsNullOrWhiteSpace(ma.StopLossCriteria))
-                            {
-                                br.Item().PaddingTop(3).Text($"Cắt lỗ / STOP: {ma.StopLossCriteria}").Bold().FontSize(8.2f).FontColor(DangerText);
-                            }
-                        });
-                    });
-
-                    if (ma.BuyerPainPoints.Count > 0)
-                    {
-                        col.Item().Table(t =>
-                        {
-                            t.ColumnsDefinition(c =>
-                            {
-                                c.RelativeColumn(3.5f);
-                                c.RelativeColumn(1.7f);
-                                c.RelativeColumn(4.8f);
-                            });
-                            AddTableHeader(t, "Nỗi đau Khách hàng (1–2★)", "Tần suất", "Giải pháp hóa giải & Tăng điểm 5★");
-                            foreach (var pp in ma.BuyerPainPoints)
-                            {
-                                AddTableRow(t, pp.Complaint, pp.FrequencyLabel, pp.WinningCounterMove);
-                            }
-                        });
-                    }
-
-                    // Legal & Compliance 2026
-                    col.Item().Element(s => RenderSectionTitle(s, "5. Khung Pháp lý: HS Code, C/O Form E & Phí sàn 2026"));
-                    col.Item().Border(1).BorderColor(BorderLight).Background(ZebraBg).Padding(8).Column(lc =>
-                    {
-                        lc.Spacing(3);
-                        lc.Item().Text($"• Mã HS tham chiếu: {comp.HsCodeHint}").FontSize(8.7f);
-                        lc.Item().Text($"• Thuế NK MFN vs C/O Form E: {comp.ImportDutyMfnVsFormE}").FontSize(8.7f);
-                        lc.Item().Text($"• Kiểm tra chuyên ngành / Hợp quy: {comp.SpecializedInspection}").FontSize(8.7f);
-                        lc.Item().Text($"• Phí sàn 2026 — Shopee: {comp.ShopeeFee2026} | TikTok: {comp.TikTokFee2026} | Lazada: {comp.LazadaFee2026}").FontSize(8.7f);
-                        lc.Item().Text($"• Tỷ lệ hoàn COD ngành: {comp.TypicalCodReturnBand} · Đóng gói & Bảo hành: {comp.PackagingAndWarrantyNote}").FontSize(8.7f);
-                    });
-
-                    // Cost-Down & Combo Strategy
-                    col.Item().Element(s => RenderSectionTitle(s, "6. Chiến lược Cost-Down & Combo B2B"));
-                    col.Item().Border(1).BorderColor(BrandTealBorder).Background(BrandTealSoft).Padding(8).Column(sc =>
-                    {
-                        sc.Spacing(3);
-                        sc.Item().Text($"• Chiến lược Cost-Down: {(string.IsNullOrWhiteSpace(dto.CostDownStrategy) ? "Đàm phán OEM trắng bỏ hộp màu, ghép lô >500kg đi line chính ngạch." : dto.CostDownStrategy)}").FontSize(8.8f);
-                        sc.Item().Text($"• Ý tưởng Combo / B2B: {(string.IsNullOrWhiteSpace(dto.ComboIdea) ? "Ghép bộ 2–3 món nâng AOV > 250.000đ giảm tỷ trọng phí hạ tầng 3.000đ." : dto.ComboIdea)}").FontSize(8.8f);
-                        if (!string.IsNullOrWhiteSpace(dto.Notes))
-                        {
-                            sc.Item().Text($"• Ghi chú vận hành: {dto.Notes}").FontSize(8.5f).FontColor(SlateMuted);
-                        }
-                    });
-                });
-
-                page.Footer().Element(RenderReportFooter);
-            });
-        });
-
-        return doc.GeneratePdf();
+        return pdf.Build();
     }
 
     // -------------------------------------------------------------------------
@@ -607,129 +513,70 @@ public sealed class DropshipExportService
         var br = batch.Breakdown;
         var cmp = _ledger.CompareAllRegimes(BuildSimReqFromBatch(batch));
 
-        var doc = Document.Create(container =>
+        using var pdf = new PdfLayoutWriter(
+            "DROPSHIPOPS VN · PHIẾU QUYẾT TOÁN LÔ HÀNG, P&L 7 CHẾ ĐỘ THUẾ 2026 & 7 BÚT TOÁN KÉP",
+            $"{batch.BatchCode} — {batch.ProductName}",
+            $"SKU: {batch.SkuCode} · NCC: {batch.SupplierName} · HS Code: {batch.HsCode} · {(batch.HasCoFormE ? "Có C/O Form E (0% NK)" : "Không C/O Form E")} · Tờ khai: {batch.CustomsDeclarationNo}",
+            [$"Xuất lúc {DateTime.UtcNow.AddHours(7):dd/MM/yyyy HH:mm}"],
+            $"DropshipOpsVN · Quyết toán lô {batch.BatchCode}",
+            landscape: false,
+            badgeText: batch.SlaStatus);
+
+        pdf.AddKpiRow(
+        [
+            ("Tổng vốn Landed Lô", FmtVnd(br.TotalLandedBatchCostVnd), $"Vốn/SP: {FmtVnd(br.LandedCostPerUnitVnd)} ({br.SellableUnits} sp bán)", "teal"),
+            ("Doanh thu dự kiến", FmtVnd(br.ProjectedRevenueVnd), $"Thực thu: {FmtVnd(br.RealizedRevenueVnd)} · Đã bán {batch.QuantitySold}/{batch.QuantityOrdered}", "ink"),
+            ("Tổng Thuế phải nộp", FmtVnd(br.TotalTaxPayableVnd), $"Tiết kiệm C/O Form E: {FmtVnd(br.CoFormEDutySavingsVnd)}", "warn"),
+            ("Lãi ròng sau thuế", FmtSignedVnd(br.NetProfitAfterTaxVnd), $"Biên ròng {br.NetMarginAfterTaxPct:0.0}% · ROI {br.RoiPct:0.0}% · Hòa vốn {br.BreakEvenUnits} sp", br.NetProfitAfterTaxVnd >= 0 ? "ok" : "danger")
+        ]);
+
+        pdf.AddSectionHeading($"1. Quyết toán Giá vốn & P&L Chế độ hiện hành ({br.TaxRegimeLabel})");
+        pdf.AddTable(
+            ["Khoản mục quyết toán", "Giá trị VNĐ", "Diễn giải / Tham chiếu"],
+            [4.3f, 2.3f, 3.4f],
+            [
+                ["Tiền hàng tại xưởng TQ", FmtVnd(br.FactoryTotalVnd), $"{batch.QuantityOrdered} sp × {batch.FactoryUnitPriceCny:0.##}¥ × {batch.CnyRate:N0}đ"],
+                ["Cước nội địa TQ + Cước quốc tế + Thủ tục HQ", FmtVnd(br.DomesticCnFreightVnd + br.InternationalFreightVnd + br.CustomsBrokerFeeVnd), $"CIF: {FmtVnd(br.CifValueVnd)}"],
+                ["Thuế Nhập khẩu & Thuế VAT khâu NK", FmtVnd(br.ImportDutyVnd + br.ImportVatVnd), $"NK {FmtVnd(br.ImportDutyVnd)} · VAT NK {FmtVnd(br.ImportVatVnd)}"],
+                ["Chi phí phát sinh kho / kiểm định / tem", FmtVnd(br.TotalIncidentalExpensesVnd), $"VAT đầu vào chi phí: {FmtVnd(br.ExpenseInputVatVnd)}"],
+                ["Phí sàn TMĐT + Ads + Tổn thất hoàn COD", FmtVnd(br.PlatformFeeVnd + br.AdsCostVnd + br.CodReturnLossVnd), $"Sàn {batch.PlatformFeePct:0.#}% · Hoàn {batch.ReturnRatePct:0.#}%"],
+                ["VAT nội địa phải nộp (sau khấu trừ)", FmtVnd(br.NetVatPayableVnd), $"VAT ra {FmtVnd(br.DomesticOutputVatVnd)} - VAT khấu trừ {FmtVnd(br.DeductibleInputVatVnd)}"],
+                ["Thuế Thu nhập (TNDN / TNCN HKD)", FmtVnd(br.IncomeTaxVnd), br.TaxLawReference],
+                ["LÃI RÒNG SAU THUẾ THỰC NHẬN", FmtSignedVnd(br.NetProfitAfterTaxVnd), $"Biên ròng {br.NetMarginAfterTaxPct:0.0}% · ROI {br.RoiPct:0.0}%"]
+            ],
+            [false, true, false]);
+
+        pdf.AddSectionHeading("2. Đối chiếu 7 Chế độ Thuế Việt Nam 2026 (Tối ưu cấu trúc pháp nhân)");
+        pdf.AddTable(
+            ["Chế độ thuế 2026", "Ngưỡng DT", "Thuế NK/VAT", "Tổng thuế", "Lãi ròng", "Ghi chú"],
+            [3.1f, 1.4f, 1.5f, 1.4f, 1.6f, 1.0f],
+            cmp.Regimes.Select(r => (IReadOnlyList<string>)
+            [
+                r.RegimeName,
+                r.RevenueTierLabel,
+                FmtVnd(r.Breakdown.ImportDutyVnd + r.Breakdown.NetVatPayableVnd),
+                FmtVnd(r.Breakdown.TotalTaxPayableVnd),
+                $"{FmtSignedVnd(r.Breakdown.NetProfitAfterTaxVnd)} ({r.Breakdown.NetMarginAfterTaxPct:0.0}%)",
+                r.IsHighestNetProfit ? "Tối ưu" : (r.VatDeductionEligible ? "Khấu trừ" : "Trực tiếp")
+            ]).ToList(),
+            [false, false, true, true, true, false]);
+
+        pdf.AddSectionHeading("3. 7 Bút toán Hạch toán Kép Chuẩn Thông tư 133/2016/TT-BTC");
+        pdf.AddTable(
+            ["#", "Chứng từ", "Chặng", "Nợ", "Có", "Diễn giải", "Số tiền"],
+            [0.5f, 1.5f, 2.2f, 0.9f, 0.9f, 2.6f, 1.4f],
+            batch.AccountingEntries.Select(je => (IReadOnlyList<string>)
+            [
+                $"{je.LineNo}", je.VoucherCode, je.StageLabel, je.DebitAccount, je.CreditAccount, je.Description, FmtVnd(je.AmountVnd)
+            ]).ToList(),
+            [true, false, false, true, true, false, true]);
+
+        if (br.LegalNotes.Count > 0)
         {
-            container.Page(page =>
-            {
-                ConfigureA4Page(page);
+            pdf.AddBulletBox("LƯU Ý PHÁP LÝ & KIỂM TOÁN THUẾ 2026", br.LegalNotes.Select(n => $"• {n}").ToList(), tone: "teal");
+        }
 
-                page.Header().Element(h => RenderReportHeader(
-                    h,
-                    "PHIẾU QUYẾT TOÁN LÔ HÀNG, P&L 7 CHẾ ĐỘ THUẾ 2026 & 7 BÚT TOÁN KÉP",
-                    $"{batch.BatchCode} — {batch.ProductName}",
-                    $"SKU: {batch.SkuCode} · NCC: {batch.SupplierName} · HS Code: {batch.HsCode} · {(batch.HasCoFormE ? "Có C/O Form E (0% NK)" : "Không C/O Form E")} · Tờ khai: {batch.CustomsDeclarationNo}",
-                    batch.SlaStatus));
-
-                page.Content().PaddingVertical(10).Column(col =>
-                {
-                    col.Spacing(10);
-
-                    // 4 KPI Cards
-                    col.Item().Row(r =>
-                    {
-                        r.Spacing(8);
-                        r.RelativeItem().Element(c => RenderKpiBox(c, "Tổng vốn Landed Lô",
-                            FmtVnd(br.TotalLandedBatchCostVnd),
-                            $"Vốn/SP: {FmtVnd(br.LandedCostPerUnitVnd)} ({br.SellableUnits} sp bán)", BrandTeal));
-                        r.RelativeItem().Element(c => RenderKpiBox(c, "Doanh thu dự kiến",
-                            FmtVnd(br.ProjectedRevenueVnd),
-                            $"Thực thu: {FmtVnd(br.RealizedRevenueVnd)} · Đã bán {batch.QuantitySold}/{batch.QuantityOrdered}", SlateDark));
-                        r.RelativeItem().Element(c => RenderKpiBox(c, "Tổng Thuế phải nộp",
-                            FmtVnd(br.TotalTaxPayableVnd),
-                            $"Tiết kiệm C/O Form E: {FmtVnd(br.CoFormEDutySavingsVnd)}", WarningText));
-                        r.RelativeItem().Element(c => RenderKpiBox(c, "Lãi ròng sau thuế",
-                            FmtSignedVnd(br.NetProfitAfterTaxVnd),
-                            $"Biên ròng {br.NetMarginAfterTaxPct:0.0}% · ROI {br.RoiPct:0.0}% · Hòa vốn {br.BreakEvenUnits} sp",
-                            br.NetProfitAfterTaxVnd >= 0 ? SuccessText : DangerText));
-                    });
-
-                    // P&L Waterfall
-                    col.Item().Element(s => RenderSectionTitle(s, $"1. Quyết toán Giá vốn & P&L Chế độ hiện hành ({br.TaxRegimeLabel})"));
-                    col.Item().Table(t =>
-                    {
-                        t.ColumnsDefinition(c =>
-                        {
-                            c.RelativeColumn(4.5f);
-                            c.RelativeColumn(2.5f);
-                            c.RelativeColumn(3.0f);
-                        });
-                        AddTableHeader(t, "Khoản mục quyết toán", "Giá trị VNĐ", "Diễn giải / Tham chiếu");
-                        AddTableRow(t, "Tiền hàng tại xưởng TQ", FmtVnd(br.FactoryTotalVnd), $"{batch.QuantityOrdered} sp × {batch.FactoryUnitPriceCny:0.##}¥ × {batch.CnyRate:N0}đ");
-                        AddTableRow(t, "Cước nội địa TQ + Cước quốc tế + Thủ tục HQ", FmtVnd(br.DomesticCnFreightVnd + br.InternationalFreightVnd + br.CustomsBrokerFeeVnd), $"CIF: {FmtVnd(br.CifValueVnd)}");
-                        AddTableRow(t, "Thuế Nhập khẩu & Thuế VAT khâu NK", FmtVnd(br.ImportDutyVnd + br.ImportVatVnd), $"NK {FmtVnd(br.ImportDutyVnd)} · VAT NK {FmtVnd(br.ImportVatVnd)}");
-                        AddTableRow(t, "Chi phí phát sinh kho / kiểm định / tem", FmtVnd(br.TotalIncidentalExpensesVnd), $"VAT đầu vào chi phí: {FmtVnd(br.ExpenseInputVatVnd)}");
-                        AddTableRow(t, "Phí sàn TMĐT + Ads + Tổn thất hoàn COD", FmtVnd(br.PlatformFeeVnd + br.AdsCostVnd + br.CodReturnLossVnd), $"Sàn {batch.PlatformFeePct:0.#}% · Hoàn {batch.ReturnRatePct:0.#}%");
-                        AddTableRow(t, "VAT nội địa phải nộp (sau khấu trừ)", FmtVnd(br.NetVatPayableVnd), $"VAT ra {FmtVnd(br.DomesticOutputVatVnd)} - VAT khấu trừ {FmtVnd(br.DeductibleInputVatVnd)}");
-                        AddTableRow(t, "Thuế Thu nhập (TNDN / TNCN HKD)", FmtVnd(br.IncomeTaxVnd), br.TaxLawReference);
-                        AddTableRow(t, "LÃI RÒNG SAU THUẾ THỰC NHẬN", FmtSignedVnd(br.NetProfitAfterTaxVnd), $"Biên ròng {br.NetMarginAfterTaxPct:0.0}% · ROI {br.RoiPct:0.0}%");
-                    });
-
-                    // 7 Tax Regimes Comparison
-                    col.Item().Element(s => RenderSectionTitle(s, "2. Đối chiếu 7 Chế độ Thuế Việt Nam 2026 (Tối ưu cấu trúc pháp nhân)"));
-                    col.Item().Table(t =>
-                    {
-                        t.ColumnsDefinition(c =>
-                        {
-                            c.RelativeColumn(3.2f);
-                            c.RelativeColumn(1.4f);
-                            c.RelativeColumn(1.5f);
-                            c.RelativeColumn(1.5f);
-                            c.RelativeColumn(1.4f);
-                            c.RelativeColumn(1.0f);
-                        });
-                        AddTableHeader(t, "Chế độ thuế 2026", "Ngưỡng DT", "Thuế NK/VAT", "Tổng thuế", "Lãi ròng", "Ghi chú");
-                        foreach (var r in cmp.Regimes)
-                        {
-                            AddTableRow(t,
-                                r.RegimeName,
-                                r.RevenueTierLabel,
-                                FmtVnd(r.Breakdown.ImportDutyVnd + r.Breakdown.NetVatPayableVnd),
-                                FmtVnd(r.Breakdown.TotalTaxPayableVnd),
-                                $"{FmtSignedVnd(r.Breakdown.NetProfitAfterTaxVnd)} ({r.Breakdown.NetMarginAfterTaxPct:0.0}%)",
-                                r.IsHighestNetProfit ? "Tối ưu" : (r.VatDeductionEligible ? "Khấu trừ" : "Trực tiếp"));
-                        }
-                    });
-
-                    // 7 Accounting Double Entries
-                    col.Item().Element(s => RenderSectionTitle(s, "3. 7 Bút toán Hạch toán Kép Chuẩn Thông tư 133/2016/TT-BTC"));
-                    col.Item().Table(t =>
-                    {
-                        t.ColumnsDefinition(c =>
-                        {
-                            c.RelativeColumn(0.6f);
-                            c.RelativeColumn(1.5f);
-                            c.RelativeColumn(2.2f);
-                            c.RelativeColumn(1.0f);
-                            c.RelativeColumn(1.0f);
-                            c.RelativeColumn(2.4f);
-                            c.RelativeColumn(1.3f);
-                        });
-                        AddTableHeader(t, "#", "Chứng từ", "Chặng", "Nợ", "Có", "Diễn giải", "Số tiền");
-                        foreach (var je in batch.AccountingEntries)
-                        {
-                            AddTableRow(t, $"{je.LineNo}", je.VoucherCode, je.StageLabel, je.DebitAccount, je.CreditAccount, je.Description, FmtVnd(je.AmountVnd));
-                        }
-                    });
-
-                    if (br.LegalNotes.Count > 0)
-                    {
-                        col.Item().Border(1).BorderColor(BrandTealBorder).Background(BrandTealSoft).Padding(8).Column(ln =>
-                        {
-                            ln.Spacing(2);
-                            ln.Item().Text("LƯU Ý PHÁP LÝ & KIỂM TOÁN THUẾ 2026").Bold().FontSize(8.8f).FontColor(BrandTeal);
-                            foreach (var note in br.LegalNotes)
-                            {
-                                ln.Item().Text($"• {note}").FontSize(8.4f);
-                            }
-                        });
-                    }
-                });
-
-                page.Footer().Element(RenderReportFooter);
-            });
-        });
-
-        return doc.GeneratePdf();
+        return pdf.Build();
     }
 
     // -------------------------------------------------------------------------
@@ -789,111 +636,70 @@ public sealed class DropshipExportService
         var risk = _codService.EvaluateCodRisk(order.PaymentMethod, order.TotalValueVnd, order.Channel, order.PriorReturnCount, order.Province);
         var miniStampCode = $"MS-2026-{order.SkuCode.ToUpperInvariant()}";
 
-        var doc = Document.Create(container =>
-        {
-            container.Page(page =>
-            {
-                ConfigureA4Page(page);
+        using var pdf = new PdfLayoutWriter(
+            "DROPSHIPOPS VN · PHIẾU GIAO HÀNG, ĐÓNG GÓI & CẢNH BÁO RỦI RO COD",
+            $"Đơn hàng {order.OrderCode} — {order.Channel}",
+            $"ĐVVC: {order.CarrierName} · Thanh toán: {order.PaymentMethod} · Trạng thái: {order.Status} · Ngày tạo: {order.CreatedAtUtc:dd/MM/yyyy HH:mm} UTC",
+            [$"Xuất lúc {DateTime.UtcNow.AddHours(7):dd/MM/yyyy HH:mm}"],
+            $"DropshipOpsVN · Phiếu giao {order.OrderCode}",
+            landscape: false,
+            badgeText: order.RiskLevel);
 
-                page.Header().Element(h => RenderReportHeader(
-                    h,
-                    "PHIẾU GIAO HÀNG, ĐÓNG GÓI & CẢNH BÁO RỦI RO COD",
-                    $"Đơn hàng {order.OrderCode} — {order.Channel}",
-                    $"ĐVVC: {order.CarrierName} · Thanh toán: {order.PaymentMethod} · Trạng thái: {order.Status} · Ngày tạo: {order.CreatedAtUtc:dd/MM/yyyy HH:mm} UTC",
-                    order.RiskLevel));
+        pdf.AddTwoColumnInfoBoxes(
+            "THÔNG TIN NGƯỜI NHẬN",
+            [
+                $"• Khách hàng: {order.CustomerName}",
+                $"• Số điện thoại: {order.MaskedPhone}",
+                $"• Tỉnh / TP giao: {order.Province}",
+                $"• Lịch sử hoàn trước đó: {order.PriorReturnCount} lần · ZNS: {(order.ZnsConfirmed ? "Đã xác nhận" : "Chưa xác nhận")}"
+            ],
+            "THÔNG TIN VẬN ĐƠN & THU HỘ",
+            [
+                $"• Mã đơn: {order.OrderCode}",
+                $"• Hãng vận chuyển: {order.CarrierName}",
+                $"• Phương thức: {order.PaymentMethod}",
+                $"• Thu hộ COD: {(order.PaymentMethod == "COD" ? FmtVnd(order.TotalValueVnd) : "0đ (Đã thanh toán VietQR)")}"
+            ],
+            leftTone: "slate", rightTone: "teal");
 
-                page.Content().PaddingVertical(10).Column(col =>
-                {
-                    col.Spacing(10);
+        pdf.AddSectionHeading("1. Chi tiết Sản phẩm Xuất kho & Tem QR MiniStamp");
+        pdf.AddTable(
+            ["Mã SKU", "Tên sản phẩm & Quy cách tem", "SL", "Đơn giá", "Thành tiền"],
+            [2.0f, 4.0f, 0.8f, 1.6f, 1.6f],
+            [
+                [order.SkuCode, $"{order.ProductName}\nTem QR MiniStamp: {miniStampCode}", $"{order.Quantity}", FmtVnd(order.UnitSalePriceVnd), FmtVnd(order.TotalValueVnd)]
+            ],
+            [false, false, true, true, true]);
 
-                    // Customer & Delivery Info
-                    col.Item().Row(r =>
-                    {
-                        r.Spacing(8);
-                        r.RelativeItem().Border(1).BorderColor(BorderLight).Background(ZebraBg).Padding(9).Column(c =>
-                        {
-                            c.Spacing(3);
-                            c.Item().Text("THÔNG TIN NGƯỜI NHẬN").Bold().FontSize(9f).FontColor(BrandTeal);
-                            c.Item().Text($"• Khách hàng: {order.CustomerName}").FontSize(9f);
-                            c.Item().Text($"• Số điện thoại: {order.MaskedPhone}").FontSize(9f);
-                            c.Item().Text($"• Tỉnh / TP giao: {order.Province}").FontSize(9f);
-                            c.Item().Text($"• Lịch sử hoàn trước đó: {order.PriorReturnCount} lần · ZNS: {(order.ZnsConfirmed ? "Đã xác nhận" : "Chưa xác nhận")}").FontSize(8.8f);
-                        });
-                        r.RelativeItem().Border(1).BorderColor(BorderLight).Background(ZebraBg).Padding(9).Column(c =>
-                        {
-                            c.Spacing(3);
-                            c.Item().Text("THÔNG TIN VẬN ĐƠN & THU HỘ").Bold().FontSize(9f).FontColor(BrandTeal);
-                            c.Item().Text($"• Mã đơn: {order.OrderCode}").FontSize(9f);
-                            c.Item().Text($"• Hãng vận chuyển: {order.CarrierName}").FontSize(9f);
-                            c.Item().Text($"• Phương thức: {order.PaymentMethod}").FontSize(9f);
-                            c.Item().Text($"• Thu hộ COD: {(order.PaymentMethod == "COD" ? FmtVnd(order.TotalValueVnd) : "0đ (Đã thanh toán VietQR)")}").Bold().FontSize(9.5f).FontColor(BrandTeal);
-                        });
-                    });
+        pdf.AddSectionHeading("2. Waterfall P&L Đơn hàng");
+        pdf.AddTable(
+            ["Khoản mục", "Số tiền VNĐ", "Ghi chú"],
+            [4.5f, 2.5f, 3.0f],
+            [
+                ["(+) Doanh thu đơn hàng", FmtVnd(order.TotalValueVnd), $"{order.Quantity} sp × {FmtVnd(order.UnitSalePriceVnd)}"],
+                ["(-) Giá vốn hàng hóa (Landed Cost)", $"-{FmtVnd(order.LandedCostTotalVnd)}", "Giá nhập TQ/Kho VN về tay"],
+                ["(-) Phí sàn, Ads & Vận chuyển", $"-{FmtVnd(order.PlatformAndShipCostVnd)}", $"Kênh {order.Channel} · {order.CarrierName}"],
+                ["(=) LÃI RÒNG ĐƠN HÀNG", FmtSignedVnd(order.NetProfitVnd), order.Status == "Hoàn COD" ? "Đã trừ thiệt hại hoàn COD" : "Dự kiến khi giao thành công"]
+            ],
+            [false, true, false]);
 
-                    // Product Table
-                    col.Item().Element(s => RenderSectionTitle(s, "1. Chi tiết Sản phẩm Xuất kho & Tem QR MiniStamp"));
-                    col.Item().Table(t =>
-                    {
-                        t.ColumnsDefinition(c =>
-                        {
-                            c.RelativeColumn(2.0f);
-                            c.RelativeColumn(4.0f);
-                            c.RelativeColumn(0.8f);
-                            c.RelativeColumn(1.6f);
-                            c.RelativeColumn(1.6f);
-                        });
-                        AddTableHeader(t, "Mã SKU", "Tên sản phẩm & Quy cách tem", "SL", "Đơn giá", "Thành tiền");
-                        AddTableRow(t, order.SkuCode, $"{order.ProductName}\nTem QR MiniStamp: {miniStampCode}", $"{order.Quantity}", FmtVnd(order.UnitSalePriceVnd), FmtVnd(order.TotalValueVnd));
-                    });
+        var riskTone = order.RiskScore > 60 ? "danger" : (order.RiskScore >= 35 ? "warn" : "ok");
+        pdf.AddSectionHeading("3. Đánh giá & Cảnh báo Rủi ro Bom COD");
+        var riskLines = new List<string> { $"Điểm rủi ro COD: {order.RiskScore}/100 ({order.RiskLevel}) — {order.RecommendedAction}" };
+        riskLines.AddRange(risk.RiskFactors.Select(f => $"• {f}"));
+        pdf.AddBulletBox(string.Empty, riskLines, tone: riskTone);
 
-                    // Waterfall P&L
-                    col.Item().Element(s => RenderSectionTitle(s, "2. Waterfall P&L Đơn hàng"));
-                    col.Item().Table(t =>
-                    {
-                        t.ColumnsDefinition(c =>
-                        {
-                            c.RelativeColumn(4.5f);
-                            c.RelativeColumn(2.5f);
-                            c.RelativeColumn(3.0f);
-                        });
-                        AddTableHeader(t, "Khoản mục", "Số tiền VNĐ", "Ghi chú");
-                        AddTableRow(t, "(+) Doanh thu đơn hàng", FmtVnd(order.TotalValueVnd), $"{order.Quantity} sp × {FmtVnd(order.UnitSalePriceVnd)}");
-                        AddTableRow(t, "(-) Giá vốn hàng hóa (Landed Cost)", $"-{FmtVnd(order.LandedCostTotalVnd)}", "Giá nhập TQ/Kho VN về tay");
-                        AddTableRow(t, "(-) Phí sàn, Ads & Vận chuyển", $"-{FmtVnd(order.PlatformAndShipCostVnd)}", $"Kênh {order.Channel} · {order.CarrierName}");
-                        AddTableRow(t, "(=) LÃI RÒNG ĐƠN HÀNG", FmtSignedVnd(order.NetProfitVnd), order.Status == "Hoàn COD" ? "Đã trừ thiệt hại hoàn COD" : "Dự kiến khi giao thành công");
-                    });
+        pdf.AddBulletBox(
+            "LƯU Ý BẮT BUỘC KHI ĐÓNG GÓI — NHÃN PHỤ NĐ 43/2017 & TEM QR MINISTAMP",
+            [
+                "1. Kiểm tra đủ nhãn phụ tiếng Việt (Tên hàng, Xuất xứ TQ, Đơn vị NK & PP, HDSD, Cảnh báo an toàn) theo NĐ 43/2017 & NĐ 111/2021.",
+                $"2. Dán tem QR niêm phong {miniStampCode} trên mép hộp và quay clip đóng gói rõ mã vận đơn để chống tráo hoàn."
+            ],
+            tone: "teal");
 
-                    // Anti-COD-Bomb Alert
-                    var riskBg = order.RiskScore > 60 ? DangerBg : (order.RiskScore >= 35 ? WarningBg : SuccessBg);
-                    var riskColor = order.RiskScore > 60 ? DangerText : (order.RiskScore >= 35 ? WarningText : SuccessText);
-                    col.Item().Element(s => RenderSectionTitle(s, "3. Đánh giá & Cảnh báo Rủi ro Bom COD"));
-                    col.Item().Border(1).BorderColor(riskColor).Background(riskBg).Padding(9).Column(rc =>
-                    {
-                        rc.Spacing(3);
-                        rc.Item().Text($"Điểm rủi ro COD: {order.RiskScore}/100 ({order.RiskLevel}) — {order.RecommendedAction}").Bold().FontSize(9.2f).FontColor(riskColor);
-                        foreach (var f in risk.RiskFactors)
-                        {
-                            rc.Item().Text($"• {f}").FontSize(8.6f);
-                        }
-                    });
+        pdf.AddSignatureRow(["Người lập phiếu", "Kho đóng gói (QC)", "ĐVVC bàn giao", "Khách hàng ký nhận"]);
 
-                    // ND43 Label Reminder & Signatures
-                    col.Item().Border(1).BorderColor(BrandTealBorder).Background(BrandTealSoft).Padding(8).Column(nd =>
-                    {
-                        nd.Spacing(2);
-                        nd.Item().Text("LƯU Ý BẮT BUỘC KHI ĐÓNG GÓI — NHÃN PHỤ NĐ 43/2017 & TEM QR MINISTAMP").Bold().FontSize(8.8f).FontColor(BrandTeal);
-                        nd.Item().Text("1. Kiểm tra đủ nhãn phụ tiếng Việt (Tên hàng, Xuất xứ TQ, Đơn vị NK & PP, HDSD, Cảnh báo an toàn) theo NĐ 43/2017 & NĐ 111/2021.").FontSize(8.4f);
-                        nd.Item().Text($"2. Dán tem QR niêm phong {miniStampCode} trên mép hộp và quay clip đóng gói rõ mã vận đơn để chống tráo hoàn.").FontSize(8.4f);
-                    });
-
-                    col.Item().Element(s => RenderSignatureRow(s, new[] { "Người lập phiếu", "Kho đóng gói (QC)", "ĐVVC bàn giao", "Khách hàng ký nhận" }));
-                });
-
-                page.Footer().Element(RenderReportFooter);
-            });
-        });
-
-        return doc.GeneratePdf();
+        return pdf.Build();
     }
 
     // -------------------------------------------------------------------------
@@ -966,86 +772,52 @@ public sealed class DropshipExportService
         var totalNet = campaigns.Sum(x => x.NetPayoutToKocVnd);
         var totalBooking = campaigns.Sum(x => x.BookingFeeVnd);
 
-        var doc = Document.Create(container =>
-        {
-            container.Page(page =>
-            {
-                ConfigureA4Page(page);
+        using var pdf = new PdfLayoutWriter(
+            "DROPSHIPOPS VN · BẢNG KÊ ĐỐI SOÁT CHIẾN DỊCH KOC & CHỨNG TỪ KHẤU TRỪ THUẾ 2026",
+            "Quyết toán Hoa hồng Affiliate 7% (NĐ 117/2025) & TNCN Booking 10% (TT 111/2013)",
+            $"Tổng số chiến dịch: {campaigns.Count} · Kỳ đối soát: {DateTime.UtcNow:MM/yyyy} · Tuân thủ NĐ 117/2025/NĐ-CP & Điều 25 TT 111/2013/TT-BTC",
+            [$"Xuất lúc {DateTime.UtcNow.AddHours(7):dd/MM/yyyy HH:mm}"],
+            "DropshipOpsVN · Đối soát thuế KOC 2026",
+            landscape: false,
+            badgeText: "ĐỐI SOÁT THUẾ 2026");
 
-                page.Header().Element(h => RenderReportHeader(
-                    h,
-                    "BẢNG KÊ ĐỐI SOÁT CHIẾN DỊCH KOC & CHỨNG TỪ KHẤU TRỪ THUẾ 2026",
-                    "Quyết toán Hoa hồng Affiliate 7% (NĐ 117/2025) & TNCN Booking 10% (TT 111/2013)",
-                    $"Tổng số chiến dịch: {campaigns.Count} · Kỳ đối soát: {DateTime.UtcNow:MM/yyyy} · Tuân thủ NĐ 117/2025/NĐ-CP & Điều 25 TT 111/2013/TT-BTC",
-                    "ĐỐI SOÁT THUẾ 2026"));
+        pdf.AddKpiRow(
+        [
+            ("Tổng GMV KOC mang về", FmtVnd(totalGmv), $"{campaigns.Sum(x => x.OrdersGenerated)} đơn hàng phát sinh", "teal"),
+            ("Tổng Booking & Hoa hồng", FmtVnd(totalBooking + totalComm), $"Booking: {FmtVnd(totalBooking)} · HH: {FmtVnd(totalComm)}", "ink"),
+            ("Tổng Thuế khấu trừ", FmtVnd(totalAff7 + totalPit10), $"NĐ117 (7%): {FmtVnd(totalAff7)} · TT111 (10%): {FmtVnd(totalPit10)}", "warn"),
+            ("Thực chi KOC sau thuế", FmtVnd(totalNet), "Số tiền thanh toán ròng qua chuyển khoản", "ok")
+        ]);
 
-                page.Content().PaddingVertical(10).Column(col =>
-                {
-                    col.Spacing(10);
+        pdf.AddSectionHeading("1. Bảng kê Chi tiết Chiến dịch & Nghĩa vụ Khấu trừ Thuế KOC");
+        pdf.AddTable(
+            ["Mã CD", "KOC / Kênh", "SKU", "GMV / Đơn", "Booking / HH", "Thuế 7% NĐ117", "TNCN 10% TT111", "Thực chi KOC"],
+            [1.3f, 1.8f, 1.2f, 1.3f, 1.3f, 1.1f, 1.1f, 1.3f],
+            campaigns.Select(k => (IReadOnlyList<string>)
+            [
+                k.CampaignCode,
+                $"{k.KocName} ({k.KocHandle} · {k.Platform})",
+                k.SkuCode,
+                $"{FmtVnd(k.GmvVnd)} ({k.OrdersGenerated} đơn)",
+                $"{FmtVnd(k.BookingFeeVnd)} / HH: {FmtVnd(k.CommissionVnd)}",
+                FmtVnd(k.AffiliateTax7PctVnd),
+                FmtVnd(k.BookingPit10PctVnd),
+                FmtVnd(k.NetPayoutToKocVnd)
+            ]).ToList(),
+            [false, false, false, true, true, true, true, true]);
 
-                    col.Item().Row(r =>
-                    {
-                        r.Spacing(8);
-                        r.RelativeItem().Element(c => RenderKpiBox(c, "Tổng GMV KOC mang về",
-                            FmtVnd(totalGmv),
-                            $"{campaigns.Sum(x => x.OrdersGenerated)} đơn hàng phát sinh", BrandTeal));
-                        r.RelativeItem().Element(c => RenderKpiBox(c, "Tổng Booking & Hoa hồng",
-                            FmtVnd(totalBooking + totalComm),
-                            $"Booking: {FmtVnd(totalBooking)} · HH: {FmtVnd(totalComm)}", SlateDark));
-                        r.RelativeItem().Element(c => RenderKpiBox(c, "Tổng Thuế khấu trừ tại nguồn",
-                            FmtVnd(totalAff7 + totalPit10),
-                            $"NĐ 117 (7%): {FmtVnd(totalAff7)} · TT 111 (10%): {FmtVnd(totalPit10)}", WarningText));
-                        r.RelativeItem().Element(c => RenderKpiBox(c, "Thực chi cho KOC sau thuế",
-                            FmtVnd(totalNet),
-                            "Số tiền thanh toán ròng qua chuyển khoản", SuccessText));
-                    });
+        pdf.AddBulletBox(
+            "CĂN CỨ KHẤU TRỪ & NỘP THAY THUẾ 2026",
+            [
+                "• Nghị định 117/2025/NĐ-CP: Hoa hồng Affiliate KOC chịu thuế 5% GTGT + 2% TNCN = 7% trên doanh thu hoa hồng.",
+                "• Điều 25 Thông tư 111/2013/TT-BTC: Chi trả phí booking/review cho cá nhân không ký HĐLĐ từ 2.000.000đ/lần trở lên bắt buộc khấu trừ 10% TNCN tại nguồn.",
+                "• Doanh nghiệp lập chứng từ khấu trừ thuế TNCN điện tử theo NĐ 70/2025/NĐ-CP cho các khoản đã khấu trừ 10%."
+            ],
+            tone: "teal");
 
-                    col.Item().Element(s => RenderSectionTitle(s, "1. Bảng kê Chi tiết Chiến dịch & Nghĩa vụ Khấu trừ Thuế KOC"));
-                    col.Item().Table(t =>
-                    {
-                        t.ColumnsDefinition(c =>
-                        {
-                            c.RelativeColumn(1.4f);
-                            c.RelativeColumn(1.8f);
-                            c.RelativeColumn(1.3f);
-                            c.RelativeColumn(1.3f);
-                            c.RelativeColumn(1.2f);
-                            c.RelativeColumn(1.2f);
-                            c.RelativeColumn(1.2f);
-                            c.RelativeColumn(1.3f);
-                        });
-                        AddTableHeader(t, "Mã CD", "KOC / Kênh", "SKU", "GMV / Đơn", "Booking / HH", "Thuế 7% NĐ117", "TNCN 10% TT111", "Thực chi KOC");
-                        foreach (var k in campaigns)
-                        {
-                            AddTableRow(t,
-                                k.CampaignCode,
-                                $"{k.KocName}\n({k.KocHandle} · {k.Platform})",
-                                k.SkuCode,
-                                $"{FmtVnd(k.GmvVnd)}\n({k.OrdersGenerated} đơn)",
-                                $"{FmtVnd(k.BookingFeeVnd)}\nHH: {FmtVnd(k.CommissionVnd)}",
-                                FmtVnd(k.AffiliateTax7PctVnd),
-                                FmtVnd(k.BookingPit10PctVnd),
-                                FmtVnd(k.NetPayoutToKocVnd));
-                        }
-                    });
+        pdf.AddSignatureRow(["Người lập bảng kê", "Kế toán thuế", "Giám đốc duyệt chi"]);
 
-                    col.Item().Border(1).BorderColor(BrandTealBorder).Background(BrandTealSoft).Padding(8).Column(ln =>
-                    {
-                        ln.Spacing(3);
-                        ln.Item().Text("CĂN CỨ KHẤU TRỪ & NỘP THAY THUẾ 2026").Bold().FontSize(9f).FontColor(BrandTeal);
-                        ln.Item().Text("• Nghị định 117/2025/NĐ-CP: Hoa hồng Affiliate KOC chịu thuế 5% GTGT + 2% TNCN = 7% trên doanh thu hoa hồng.").FontSize(8.5f);
-                        ln.Item().Text("• Điều 25 Thông tư 111/2013/TT-BTC: Chi trả phí booking/review cho cá nhân không ký HĐLĐ từ 2.000.000đ/lần trở lên bắt buộc khấu trừ 10% TNCN tại nguồn.").FontSize(8.5f);
-                        ln.Item().Text("• Doanh nghiệp lập chứng từ khấu trừ thuế TNCN điện tử theo NĐ 70/2025/NĐ-CP cho các khoản đã khấu trừ 10%.").FontSize(8.5f);
-                    });
-
-                    col.Item().Element(s => RenderSignatureRow(s, new[] { "Người lập bảng kê", "Kế toán thuế", "Giám đốc duyệt chi" }));
-                });
-
-                page.Footer().Element(RenderReportFooter);
-            });
-        });
-
-        return doc.GeneratePdf();
+        return pdf.Build();
     }
 
     // -------------------------------------------------------------------------
@@ -1119,76 +891,50 @@ public sealed class DropshipExportService
         var usage = $"Kiểm tra đủ phụ kiện cho '{ticket.ProductName}', dùng đúng nguồn điện khuyến nghị và quét mã QR MiniStamp ({stampCode}) để kích hoạt bảo hành 12 tháng.";
         var safety = "Bảo quản nơi khô ráo, tránh ẩm ướt/nguồn nhiệt cao; tuân thủ hướng dẫn an toàn đi kèm sản phẩm.";
 
-        var doc = Document.Create(container =>
-        {
-            container.Page(page =>
-            {
-                ConfigureA4Page(page);
+        using var pdf = new PdfLayoutWriter(
+            "DROPSHIPOPS VN · PHIẾU TIẾP NHẬN BẢO HÀNH / ĐỔI TRẢ 1-1 & THÔNG TIN NHÃN PHỤ NĐ 43/2017",
+            $"Phiếu {ticket.TicketCode} — {ticket.ProductName}",
+            $"Mã đơn: {ticket.OrderCode} · Khách hàng: {ticket.CustomerName} · Phân loại: {ticket.IssueType} · Ưu tiên: {ticket.Priority} · SLA: {ticket.SlaTargetHours}h",
+            [$"Xuất lúc {DateTime.UtcNow.AddHours(7):dd/MM/yyyy HH:mm}"],
+            $"DropshipOpsVN · Phiếu bảo hành {ticket.TicketCode}",
+            landscape: false,
+            badgeText: ticket.Status);
 
-                page.Header().Element(h => RenderReportHeader(
-                    h,
-                    "PHIẾU TIẾP NHẬN BẢO HÀNH / ĐỔI TRẢ 1-1 & THÔNG TIN NHÃN PHỤ NĐ 43/2017",
-                    $"Phiếu {ticket.TicketCode} — {ticket.ProductName}",
-                    $"Mã đơn: {ticket.OrderCode} · Khách hàng: {ticket.CustomerName} · Phân loại: {ticket.IssueType} · Ưu tiên: {ticket.Priority} · SLA: {ticket.SlaTargetHours}h",
-                    ticket.Status));
+        pdf.AddKpiRow(
+        [
+            ("Phân loại & Ưu tiên", ticket.IssueType, $"Mức độ: {ticket.Priority} · Trạng thái: {ticket.Status}", "teal"),
+            ("Cam kết SLA Xử lý", $"Mục tiêu {ticket.SlaTargetHours} giờ", ticket.ResolutionHours > 0 ? $"Đã xử lý trong {ticket.ResolutionHours}h" : "Đang theo dõi tiến độ SLA", "ink"),
+            ("Mã Tem QR MiniStamp", stampCode, $"Đơn gốc: {(string.IsNullOrWhiteSpace(ticket.OrderCode) ? "—" : ticket.OrderCode)}", "teal"),
+            ("Giá trị Bồi hoàn / Claim", FmtVnd(ticket.RefundOrClaimVnd), "Chính sách đổi mới 1-1 trong 7 ngày", "warn")
+        ]);
 
-                page.Content().PaddingVertical(10).Column(col =>
-                {
-                    col.Spacing(10);
+        pdf.AddSectionHeading("1. Chi tiết Phản hồi Khách hàng & Phương án Xử lý");
+        pdf.AddBulletBox(string.Empty,
+        [
+            $"• Mô tả tình trạng tiếp nhận: {(string.IsNullOrWhiteSpace(ticket.Description) ? "Chưa có mô tả chi tiết." : ticket.Description)}",
+            $"• Hướng xử lý / Ghi chú QC: {(string.IsNullOrWhiteSpace(ticket.ResolutionNote) ? "Kiểm tra ngoại quan & tem QR MiniStamp -> ưu tiên đổi mới 1-1 hoặc khiếu nại xưởng TQ theo lô." : ticket.ResolutionNote)}",
+            $"• Thời điểm tạo phiếu: {ticket.CreatedAtUtc:dd/MM/yyyy HH:mm} UTC · Cập nhật: {ticket.UpdatedAtUtc:dd/MM/yyyy HH:mm} UTC"
+        ], tone: "slate");
 
-                    // Ticket & SLA Cards
-                    col.Item().Row(r =>
-                    {
-                        r.Spacing(8);
-                        r.RelativeItem().Element(c => RenderKpiBox(c, "Phân loại & Ưu tiên",
-                            ticket.IssueType,
-                            $"Mức độ: {ticket.Priority} · Trạng thái: {ticket.Status}", BrandTeal));
-                        r.RelativeItem().Element(c => RenderKpiBox(c, "Cam kết SLA Xử lý",
-                            $"Mục tiêu {ticket.SlaTargetHours} giờ",
-                            ticket.ResolutionHours > 0 ? $"Đã xử lý trong {ticket.ResolutionHours}h" : "Đang theo dõi tiến độ SLA", SlateDark));
-                        r.RelativeItem().Element(c => RenderKpiBox(c, "Mã Tem QR MiniStamp",
-                            stampCode,
-                            $"Đơn gốc: {(string.IsNullOrWhiteSpace(ticket.OrderCode) ? "—" : ticket.OrderCode)}", BrandTeal));
-                        r.RelativeItem().Element(c => RenderKpiBox(c, "Giá trị Bồi hoàn / Claim",
-                            FmtVnd(ticket.RefundOrClaimVnd),
-                            "Chính sách đổi mới 1-1 trong 7 ngày", WarningText));
-                    });
+        pdf.AddSectionHeading("2. Thông tin Nhãn phụ Tiếng Việt Chuẩn Pháp lý (NĐ 43/2017 & NĐ 111/2021)");
+        pdf.AddBulletBox(
+            "NHÃN PHỤ HÀNG HÓA NHẬP KHẨU (NĐ 43/2017/NĐ-CP & NĐ 111/2021/NĐ-CP)",
+            [
+                $"• Tên hàng hóa: {ticket.ProductName}",
+                "• Xuất xứ: Trung Quốc (Made in China)",
+                "• Đơn vị nhập khẩu & phân phối: Công ty TNHH Thương mại DropshipOpsVN — Tầng 5, Khu Công Nghệ Cao, TP. Thủ Đức, TP. Hồ Chí Minh",
+                $"• Mã SKU: {ticket.SkuCode} | Mã HS: {hsCode} | Năm sản xuất: 2026",
+                $"• Thông số / Thành phần: {specs}",
+                $"• Hướng dẫn sử dụng: {usage}",
+                $"• Cảnh báo an toàn: {safety}",
+                $"• Mã xác thực QR MiniStamp: {stampCode} (https://ministamp.onrender.com/Verify?batch={Uri.EscapeDataString(stampCode)})"
+            ],
+            tone: "white",
+            thickBorder: true);
 
-                    // Issue & Resolution Details
-                    col.Item().Element(s => RenderSectionTitle(s, "1. Chi tiết Phản hồi Khách hàng & Phương án Xử lý"));
-                    col.Item().Border(1).BorderColor(BorderLight).Background(ZebraBg).Padding(9).Column(dc =>
-                    {
-                        dc.Spacing(4);
-                        dc.Item().Text($"• Mô tả tình trạng tiếp nhận: {(string.IsNullOrWhiteSpace(ticket.Description) ? "Chưa có mô tả chi tiết." : ticket.Description)}").FontSize(9f);
-                        dc.Item().Text($"• Hướng xử lý / Ghi chú QC: {(string.IsNullOrWhiteSpace(ticket.ResolutionNote) ? "Kiểm tra ngoại quan & tem QR MiniStamp -> ưu tiên đổi mới 1-1 hoặc khiếu nại xưởng TQ theo lô." : ticket.ResolutionNote)}").FontSize(9f);
-                        dc.Item().Text($"• Thời điểm tạo phiếu: {ticket.CreatedAtUtc:dd/MM/yyyy HH:mm} UTC · Cập nhật: {ticket.UpdatedAtUtc:dd/MM/yyyy HH:mm} UTC").FontSize(8.5f).FontColor(SlateMuted);
-                    });
+        pdf.AddSignatureRow(["Nhân viên CSKH tiếp nhận", "Kỹ thuật QC kiểm định", "Khách hàng xác nhận"]);
 
-                    // ND 43/2017 & 111/2021 Sub-label
-                    col.Item().Element(s => RenderSectionTitle(s, "2. Thông tin Nhãn phụ Tiếng Việt Chuẩn Pháp lý (NĐ 43/2017 & NĐ 111/2021)"));
-                    col.Item().Border(1.5f).BorderColor(SlateDark).Background("#FFFFFF").Padding(10).Column(lb =>
-                    {
-                        lb.Spacing(4);
-                        lb.Item().Text("NHÃN PHỤ HÀNG HÓA NHẬP KHẨU (NĐ 43/2017/NĐ-CP & NĐ 111/2021/NĐ-CP)").Bold().FontSize(9.5f).FontColor(BrandTeal);
-                        lb.Item().LineHorizontal(1).LineColor(BorderLight);
-                        lb.Item().Text($"• Tên hàng hóa: {ticket.ProductName}").FontSize(8.8f);
-                        lb.Item().Text("• Xuất xứ: Trung Quốc (Made in China)").FontSize(8.8f);
-                        lb.Item().Text("• Đơn vị nhập khẩu & phân phối: Công ty TNHH Thương mại DropshipOpsVN — Tầng 5, Khu Công Nghệ Cao, TP. Thủ Đức, TP. Hồ Chí Minh").FontSize(8.8f);
-                        lb.Item().Text($"• Mã SKU: {ticket.SkuCode} | Mã HS: {hsCode} | Năm sản xuất: 2026").FontSize(8.8f);
-                        lb.Item().Text($"• Thông số / Thành phần: {specs}").FontSize(8.8f);
-                        lb.Item().Text($"• Hướng dẫn sử dụng: {usage}").FontSize(8.8f);
-                        lb.Item().Text($"• Cảnh báo an toàn: {safety}").FontSize(8.8f);
-                        lb.Item().Text($"• Mã xác thực QR MiniStamp: {stampCode} (https://ministamp.onrender.com/Verify?batch={Uri.EscapeDataString(stampCode)})").Bold().FontSize(8.6f).FontColor(BrandTeal);
-                    });
-
-                    col.Item().Element(s => RenderSignatureRow(s, new[] { "Nhân viên CSKH tiếp nhận", "Kỹ thuật QC kiểm định", "Khách hàng xác nhận" }));
-                });
-
-                page.Footer().Element(RenderReportFooter);
-            });
-        });
-
-        return doc.GeneratePdf();
+        return pdf.Build();
     }
 
     // -------------------------------------------------------------------------
@@ -1227,54 +973,26 @@ public sealed class DropshipExportService
         var visibleCols = dataset.Columns.Where(c => !c.HideInTable).Take(10).ToList();
         if (visibleCols.Count == 0) visibleCols = dataset.Columns.Take(10).ToList();
 
-        var doc = Document.Create(container =>
+        using var pdf = new PdfLayoutWriter(
+            "DROPSHIPOPS VN · DANH MỤC MASTER DATA",
+            $"DANH MỤC MASTER: {dataset.Title}",
+            dataset.Description,
+            [$"Tổng số bản ghi: {dataset.Rows.Count:N0}", $"Xuất lúc {DateTime.UtcNow.AddHours(7):dd/MM/yyyy HH:mm}"],
+            $"DropshipOpsVN · Master {dataset.Title}",
+            landscape: true,
+            badgeText: "MASTER DATA");
+
+        var headers = visibleCols.Select(c => c.Label).ToArray();
+        var weights = visibleCols.Select(c => (float)Math.Max(1.0, c.Width / 12.0)).ToArray();
+        var rightAlign = visibleCols.Select(c => c.Type is "money" or "pct" or "number").ToArray();
+        var rows = dataset.Rows.Take(80).Select(row => (IReadOnlyList<string>)visibleCols.Select(c =>
         {
-            container.Page(page =>
-            {
-                page.Size(PageSizes.A4.Landscape());
-                page.Margin(22);
-                page.PageColor(Colors.White);
-                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(8.5f).FontColor(SlateDark));
+            row.TryGetValue(c.Key, out var raw);
+            return FormatPdfValue(raw, c.Type);
+        }).ToArray()).ToList();
 
-                page.Header().Element(h => RenderReportHeader(
-                    h,
-                    $"DANH MỤC MASTER: {dataset.Title}",
-                    dataset.Description,
-                    $"Tổng số bản ghi: {dataset.Rows.Count:N0} · Chuẩn hóa DropshipOpsVN 2026",
-                    "MASTER DATA"));
-
-                page.Content().PaddingTop(8).Column(col =>
-                {
-                    col.Spacing(8);
-                    col.Item().Table(table =>
-                    {
-                        table.ColumnsDefinition(cd =>
-                        {
-                            foreach (var c in visibleCols)
-                            {
-                                cd.RelativeColumn((float)Math.Max(1.0, c.Width / 12.0));
-                            }
-                        });
-
-                        AddTableHeader(table, visibleCols.Select(c => c.Label).ToArray());
-
-                        foreach (var row in dataset.Rows.Take(80))
-                        {
-                            var vals = visibleCols.Select(c =>
-                            {
-                                row.TryGetValue(c.Key, out var raw);
-                                return FormatPdfValue(raw, c.Type);
-                            }).ToArray();
-                            AddTableRow(table, vals);
-                        }
-                    });
-                });
-
-                page.Footer().Element(RenderReportFooter);
-            });
-        });
-
-        return doc.GeneratePdf();
+        pdf.AddTable(headers, weights, rows, rightAlign);
+        return pdf.Build();
     }
 
     // -------------------------------------------------------------------------
@@ -1346,95 +1064,55 @@ public sealed class DropshipExportService
     {
         var visibleCols = report.Columns.Take(10).ToList();
 
-        var doc = Document.Create(container =>
+        using var pdf = new PdfLayoutWriter(
+            "DROPSHIPOPS VN · BÁO CÁO QUẢN TRỊ & BI 2026",
+            report.Title,
+            $"{report.Subtitle} · Tổng dòng dữ liệu: {report.TotalItems:N0} · Kênh: {report.Filters.GetValueOrDefault("channel") ?? "Tất cả"} · Ngành: {report.Filters.GetValueOrDefault("category") ?? "Tất cả"}",
+            [$"Xuất lúc {DateTime.UtcNow.AddHours(7):dd/MM/yyyy HH:mm}"],
+            $"DropshipOpsVN · BI {report.ReportKey}",
+            landscape: true,
+            badgeText: "BI REPORT 2026");
+
+        if (report.Kpis.Count > 0)
         {
-            container.Page(page =>
+            pdf.AddKpiRow(report.Kpis.Take(5).Select(kpi =>
             {
-                page.Size(PageSizes.A4.Landscape());
-                page.Margin(22);
-                page.PageColor(Colors.White);
-                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(8.5f).FontColor(SlateDark));
-
-                page.Header().Element(h => RenderReportHeader(
-                    h,
-                    report.Title,
-                    report.Subtitle,
-                    $"Tổng dòng dữ liệu: {report.TotalItems:N0} · Kênh: {report.Filters.GetValueOrDefault("channel") ?? "Tất cả"} · Ngành: {report.Filters.GetValueOrDefault("category") ?? "Tất cả"}",
-                    "BI REPORT 2026"));
-
-                page.Content().PaddingTop(8).Column(col =>
+                var tone = kpi.Tone switch
                 {
-                    col.Spacing(8);
+                    "ok" => "ok",
+                    "danger" => "danger",
+                    "warn" => "warn",
+                    _ => "teal"
+                };
+                return (kpi.Label, kpi.Value, kpi.Sub, tone);
+            }).ToList());
+        }
 
-                    if (report.Kpis.Count > 0)
-                    {
-                        col.Item().Row(row =>
-                        {
-                            row.Spacing(8);
-                            foreach (var kpi in report.Kpis.Take(5))
-                            {
-                                var hex = kpi.Tone switch
-                                {
-                                    "ok" => SuccessText,
-                                    "danger" => DangerText,
-                                    "warn" => WarningText,
-                                    _ => BrandTeal
-                                };
-                                row.RelativeItem().Element(box => RenderKpiBox(box, kpi.Label, kpi.Value, kpi.Sub, hex));
-                            }
-                        });
-                    }
+        if (report.ChartSeries.Count > 0)
+        {
+            pdf.AddSectionHeading(report.PrimaryChartTitle);
+            pdf.AddTable(
+                ["Nhóm / Trục phân tích", "Chỉ số chính", "Chỉ số đối chiếu", "Tỷ lệ"],
+                [2.5f, 1.5f, 1.5f, 1.0f],
+                report.ChartSeries.Take(8).Select(pt => (IReadOnlyList<string>)
+                [
+                    pt.Label, $"{pt.PrimaryValue:N0}", $"{pt.SecondaryValue:N0}", $"{pt.Pct:0.0}%"
+                ]).ToList(),
+                [false, true, true, true]);
+        }
 
-                    if (report.ChartSeries.Count > 0)
-                    {
-                        col.Item().Element(s => RenderSectionTitle(s, report.PrimaryChartTitle));
-                        col.Item().Table(t =>
-                        {
-                            t.ColumnsDefinition(cd =>
-                            {
-                                cd.RelativeColumn(2.5f);
-                                cd.RelativeColumn(1.5f);
-                                cd.RelativeColumn(1.5f);
-                                cd.RelativeColumn(1.0f);
-                            });
-                            AddTableHeader(t, "Nhóm / Trục phân tích", "Chỉ số chính", "Chỉ số đối chiếu", "Tỷ lệ");
-                            foreach (var pt in report.ChartSeries.Take(8))
-                            {
-                                AddTableRow(t, pt.Label, $"{pt.PrimaryValue:N0}", $"{pt.SecondaryValue:N0}", $"{pt.Pct:0.0}%");
-                            }
-                        });
-                    }
+        pdf.AddSectionHeading($"Bảng dữ liệu chi tiết ({Math.Min(report.AllRows.Count, 80)}/{report.AllRows.Count} dòng)");
+        pdf.AddTable(
+            visibleCols.Select(c => c.Label).ToArray(),
+            visibleCols.Select(c => (float)Math.Max(1.0, c.Width / 12.0)).ToArray(),
+            report.AllRows.Take(80).Select(row => (IReadOnlyList<string>)visibleCols.Select(c =>
+            {
+                row.TryGetValue(c.Key, out var raw);
+                return FormatPdfValue(raw, c.Format);
+            }).ToArray()).ToList(),
+            visibleCols.Select(c => c.Format is "money" or "pct" or "number").ToArray());
 
-                    col.Item().Element(s => RenderSectionTitle(s, $"Bảng dữ liệu chi tiết ({Math.Min(report.AllRows.Count, 80)}/{report.AllRows.Count} dòng)"));
-                    col.Item().Table(table =>
-                    {
-                        table.ColumnsDefinition(cd =>
-                        {
-                            foreach (var c in visibleCols)
-                            {
-                                cd.RelativeColumn((float)Math.Max(1.0, c.Width / 12.0));
-                            }
-                        });
-
-                        AddTableHeader(table, visibleCols.Select(c => c.Label).ToArray());
-
-                        foreach (var row in report.AllRows.Take(80))
-                        {
-                            var vals = visibleCols.Select(c =>
-                            {
-                                row.TryGetValue(c.Key, out var raw);
-                                return FormatPdfValue(raw, c.Format);
-                            }).ToArray();
-                            AddTableRow(table, vals);
-                        }
-                    });
-                });
-
-                page.Footer().Element(RenderReportFooter);
-            });
-        });
-
-        return doc.GeneratePdf();
+        return pdf.Build();
     }
 
     private static string SanitizeWorksheetName(string raw)
@@ -1505,7 +1183,7 @@ public sealed class DropshipExportService
     }
 
     // -------------------------------------------------------------------------
-    // SHARED HELPERS (ClosedXML & QuestPDF)
+    // SHARED HELPERS (ClosedXML & PdfSharpCore)
     // -------------------------------------------------------------------------
     private static void SetupSheetHeader(IXLWorksheet ws, string[] headers, double[] widths)
     {
@@ -1667,105 +1345,6 @@ public sealed class DropshipExportService
         };
     }
 
-    private static void ConfigureA4Page(PageDescriptor page)
-    {
-        page.Size(PageSizes.A4);
-        page.Margin(24);
-        page.PageColor(Colors.White);
-        page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(9.5f).FontColor(SlateDark));
-    }
-
-    private static void RenderReportHeader(
-        IContainer container,
-        string docTitle,
-        string mainHeading,
-        string subLine,
-        string badgeText)
-    {
-        container.Column(col =>
-        {
-            col.Item().Row(r =>
-            {
-                r.RelativeItem().Column(left =>
-                {
-                    left.Item().Text("DROPSHIPOPS VN · BÁO CÁO VẬN HÀNH & TÀI CHÍNH").Bold().FontSize(8.2f).FontColor(BrandTeal);
-                    left.Item().Text(docTitle).Bold().FontSize(13f).FontColor(SlateDark);
-                    left.Item().Text(mainHeading).SemiBold().FontSize(10.5f).FontColor(BrandTeal);
-                    left.Item().Text(subLine).FontSize(8.2f).FontColor(SlateMuted);
-                });
-                r.ConstantItem(115).AlignRight().AlignMiddle().Border(1).BorderColor(BrandTealBorder).Background(BrandTealSoft).Padding(6).AlignCenter().Text(badgeText).Bold().FontSize(8.8f).FontColor(BrandTeal);
-            });
-            col.Item().PaddingTop(6).LineHorizontal(1.5f).LineColor(BrandTeal);
-        });
-    }
-
-    private static void RenderReportFooter(IContainer container)
-    {
-        container.PaddingTop(6).Row(r =>
-        {
-            r.RelativeItem().Text($"DropshipOpsVN · Xuất lúc {DateTime.UtcNow.AddHours(7):dd/MM/yyyy HH:mm} (GMT+7)").FontSize(8f).FontColor(SlateMuted);
-            r.RelativeItem().AlignRight().Text(x =>
-            {
-                x.Span("Trang ").FontSize(8f).FontColor(SlateMuted);
-                x.CurrentPageNumber().FontSize(8f).FontColor(SlateMuted);
-                x.Span(" / ").FontSize(8f).FontColor(SlateMuted);
-                x.TotalPages().FontSize(8f).FontColor(SlateMuted);
-            });
-        });
-    }
-
-    private static void RenderKpiBox(IContainer container, string label, string value, string sub, string valueHex)
-    {
-        container.Border(1).BorderColor(BorderLight).Background(ZebraBg).Padding(7).Column(col =>
-        {
-            col.Spacing(2);
-            col.Item().Text(label).FontSize(7.8f).FontColor(SlateMuted).SemiBold();
-            col.Item().Text(value).Bold().FontSize(10.2f).FontColor(valueHex);
-            col.Item().Text(sub).FontSize(7.5f).FontColor(SlateMuted);
-        });
-    }
-
-    private static void RenderSectionTitle(IContainer container, string title)
-    {
-        container.PaddingTop(2).BorderBottom(1).BorderColor(BrandTealBorder).PaddingBottom(2).Text(title).Bold().FontSize(10f).FontColor(BrandTeal);
-    }
-
-    private static void AddTableHeader(TableDescriptor table, params string[] headers)
-    {
-        table.Header(header =>
-        {
-            foreach (var h in headers)
-            {
-                header.Cell().Background(BrandTeal).Border(0.5f).BorderColor("#0D5E57").Padding(4).Text(h).Bold().FontSize(8.2f).FontColor(Colors.White);
-            }
-        });
-    }
-
-    private static void AddTableRow(TableDescriptor table, params string[] values)
-    {
-        foreach (var v in values)
-        {
-            table.Cell().Border(0.5f).BorderColor(BorderLight).Padding(4).Text(v ?? string.Empty).FontSize(8.2f);
-        }
-    }
-
-    private static void RenderSignatureRow(IContainer container, string[] roles)
-    {
-        container.PaddingTop(8).Row(r =>
-        {
-            r.Spacing(10);
-            foreach (var role in roles)
-            {
-                r.RelativeItem().Border(0.5f).BorderColor(BorderLight).Padding(8).Column(c =>
-                {
-                    c.Item().AlignCenter().Text(role).Bold().FontSize(8.5f);
-                    c.Item().PaddingTop(2).AlignCenter().Text("(Ký & ghi rõ họ tên)").Italic().FontSize(7.5f).FontColor(SlateMuted);
-                    c.Item().PaddingTop(26).Text(string.Empty);
-                });
-            }
-        });
-    }
-
     private static string FmtVnd(decimal val) => $"{Math.Round(val, 0, MidpointRounding.AwayFromZero):N0}đ";
 
     private static string FmtSignedVnd(decimal val)
@@ -1774,11 +1353,11 @@ public sealed class DropshipExportService
         return rounded > 0 ? $"+{rounded:N0}đ" : $"{rounded:N0}đ";
     }
 
-    private static string GetVerdictTextColor(string verdict)
+    private static string GetVerdictTone(string verdict)
     {
-        if (string.Equals(verdict, "NÊN LÀM", StringComparison.OrdinalIgnoreCase)) return SuccessText;
-        if (string.Equals(verdict, "LOẠI", StringComparison.OrdinalIgnoreCase)) return DangerText;
-        return WarningText;
+        if (string.Equals(verdict, "NÊN LÀM", StringComparison.OrdinalIgnoreCase)) return "ok";
+        if (string.Equals(verdict, "LOẠI", StringComparison.OrdinalIgnoreCase)) return "danger";
+        return "warn";
     }
 
     private static string GuessHsCode(string category)
@@ -1842,57 +1421,23 @@ public sealed class DropshipExportService
         var (title, subtitle, kpis, headers, rows) = await BuildOpsDeepDatasetAsync(db, key, ct);
         if (title == null) return null;
 
-        var doc = Document.Create(container =>
-        {
-            container.Page(page =>
-            {
-                page.Size(PageSizes.A4.Landscape());
-                page.Margin(22);
-                page.PageColor(Colors.White);
-                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(8.8f).FontColor(SlateDark));
+        using var pdf = new PdfLayoutWriter(
+            "DROPSHIPOPS VN · BÁO CÁO VẬN HÀNH CHUYÊN SÂU",
+            title,
+            $"{subtitle} · Phân hệ: {key.ToUpperInvariant()} · Dữ liệu trực tiếp từ DB DropshipOpsVN",
+            [$"Xuất lúc {DateTime.UtcNow.AddHours(7):dd/MM/yyyy HH:mm}"],
+            $"DropshipOpsVN · Ops Deep {key.ToUpperInvariant()}",
+            landscape: true,
+            badgeText: "OPS DEEP v2");
 
-                page.Header().Element(c => RenderReportHeader(
-                    c,
-                    title,
-                    subtitle,
-                    $"Phân hệ: {key.ToUpperInvariant()} · Dữ liệu trực tiếp từ DB DropshipOpsVN",
-                    "OPS DEEP v2"));
+        pdf.AddKpiRow(kpis.Take(4).Select(k => (k.Label, k.Value, k.Sub, "teal")).ToList());
+        pdf.AddSectionHeading($"Chi tiết dữ liệu ({rows.Count} dòng)");
+        pdf.AddTable(
+            headers,
+            headers.Select(_ => 1.0f).ToArray(),
+            rows.Take(45).Select(r => (IReadOnlyList<string>)r).ToList());
 
-                page.Content().PaddingVertical(8).Column(col =>
-                {
-                    col.Spacing(8);
-                    col.Item().Row(row =>
-                    {
-                        row.Spacing(8);
-                        foreach (var (kLabel, kVal, kSub) in kpis.Take(4))
-                        {
-                            row.RelativeItem().Element(k => RenderKpiBox(k, kLabel, kVal, kSub, BrandTeal));
-                        }
-                    });
-
-                    col.Item().Element(s => RenderSectionTitle(s, $"Chi tiết dữ liệu ({rows.Count} dòng)"));
-                    col.Item().Table(table =>
-                    {
-                        table.ColumnsDefinition(cols =>
-                        {
-                            foreach (var _ in headers)
-                            {
-                                cols.RelativeColumn();
-                            }
-                        });
-                        AddTableHeader(table, headers);
-                        foreach (var r in rows.Take(45))
-                        {
-                            AddTableRow(table, r);
-                        }
-                    });
-                });
-
-                page.Footer().Element(RenderReportFooter);
-            });
-        });
-
-        return doc.GeneratePdf();
+        return pdf.Build();
     }
 
     private static string SanitizeSheetName(string name)

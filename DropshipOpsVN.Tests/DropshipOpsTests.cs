@@ -1749,13 +1749,26 @@ public class DropshipOpsTests
             Assert.Contains("<TgTTTBChu>", xmlStr);
             Assert.Contains("<Signature", xmlStr);
 
-            // 5. Wave 5 Onboarding, RBAC 6 Roles, If-Then Rule Execution & Exception Inbox
+            // 5. Wave 5 Onboarding (+ NĐ 13/2023 2-Tier Consent), RBAC 6 Roles, If-Then Rule Execution & Exception Inbox
+            var obReject = await client.PostAsJsonAsync("/api/v1/workspace/onboarding", new
+            {
+                shopName = "Shop Rejected",
+                entityType = "HKD",
+                taxRegime2026 = "HKD_REVENUE_1_3B",
+                consentProfileAndLogin = false
+            });
+            Assert.Equal(HttpStatusCode.BadRequest, obReject.StatusCode);
+
             var obPost = await client.PostAsJsonAsync("/api/v1/workspace/onboarding", new
             {
                 shopName = "Shop Test Public",
                 entityType = "HKD",
                 taxRegime2026 = "HKD_REVENUE_1_3B",
-                activeChannelsCsv = "TikTok Shop,Shopee"
+                activeChannelsCsv = "TikTok Shop,Shopee",
+                ownerFullName = "Chủ Shop Public",
+                ownerEmail = "public-owner@dropshipopsvn.local",
+                consentProfileAndLogin = true,
+                consentPreferencesAndAiHistory = true
             });
             Assert.Equal(HttpStatusCode.OK, obPost.StatusCode);
 
@@ -1785,6 +1798,59 @@ public class DropshipOpsTests
                 Assert.True(pdfBytes.Length > 500);
                 Assert.Equal("%PDF-", Encoding.ASCII.GetString(pdfBytes, 0, 5));
             }
+
+            // 7. Ops-Deep All PDF (PdfSharpCore) + 2-Tier NĐ 13/2023 Consent Ledger
+            var allPdfBytes = await (await client.GetAsync("/api/v1/export/ops-deep/all.pdf")).Content.ReadAsByteArrayAsync();
+            Assert.True(allPdfBytes.Length > 500);
+            Assert.Equal("%PDF-", Encoding.ASCII.GetString(allPdfBytes, 0, 5));
+
+            var policyResp = await client.GetAsync("/api/v1/consent/policy");
+            Assert.Equal(HttpStatusCode.OK, policyResp.StatusCode);
+
+            var consentReject = await client.PostAsJsonAsync("/api/v1/consent/accept", new
+            {
+                email = "test-consent@dropshipopsvn.local",
+                fullName = "Chủ Shop Test",
+                consentProfileAndLogin = false,
+                consentPreferencesAndAiHistory = true
+            });
+            Assert.Equal(HttpStatusCode.BadRequest, consentReject.StatusCode);
+
+            var consentAccept = await client.PostAsJsonAsync("/api/v1/consent/accept", new
+            {
+                email = "test-consent@dropshipopsvn.local",
+                fullName = "Chủ Shop Test",
+                phone = "0909123456",
+                role = "OWNER",
+                consentProfileAndLogin = true,
+                consentPreferencesAndAiHistory = true
+            });
+            Assert.Equal(HttpStatusCode.OK, consentAccept.StatusCode);
+
+            var meBeforeRevoke = await (await client.GetAsync("/api/v1/consent/me?email=test-consent@dropshipopsvn.local")).Content.ReadFromJsonAsync<JsonElement>();
+            Assert.True(meBeforeRevoke.GetProperty("hasAcceptedTier1").GetBoolean());
+            Assert.True(meBeforeRevoke.GetProperty("hasAcceptedTier2").GetBoolean());
+
+            var revokeTier2 = await client.PostAsJsonAsync("/api/v1/consent/revoke", new
+            {
+                email = "test-consent@dropshipopsvn.local",
+                revokeTier2Only = true
+            });
+            Assert.Equal(HttpStatusCode.OK, revokeTier2.StatusCode);
+
+            var meAfterTier2 = await (await client.GetAsync("/api/v1/consent/me?email=test-consent@dropshipopsvn.local")).Content.ReadFromJsonAsync<JsonElement>();
+            Assert.True(meAfterTier2.GetProperty("hasAcceptedTier1").GetBoolean());
+            Assert.False(meAfterTier2.GetProperty("hasAcceptedTier2").GetBoolean());
+
+            var exportConsentResp = await client.GetAsync("/api/v1/consent/export?email=test-consent@dropshipopsvn.local");
+            Assert.Equal(HttpStatusCode.OK, exportConsentResp.StatusCode);
+
+            var revokeAll = await client.PostAsJsonAsync("/api/v1/consent/revoke", new
+            {
+                email = "test-consent@dropshipopsvn.local",
+                revokeTier2Only = false
+            });
+            Assert.Equal(HttpStatusCode.OK, revokeAll.StatusCode);
         }
         finally
         {

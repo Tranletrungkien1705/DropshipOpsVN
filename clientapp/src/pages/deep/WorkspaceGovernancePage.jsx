@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Icon from '../../components/Icons';
 import ExportButton from '../../components/ExportButton';
 import KpiCard from '../../components/KpiCard';
+import ConsentCheckbox from '../../components/ConsentCheckbox';
 import { api, fmtDate, fmtMoney } from '../../api/client';
 
 export default function WorkspaceGovernancePage({ notify }) {
@@ -15,8 +16,14 @@ export default function WorkspaceGovernancePage({ notify }) {
     defaultWarehouse: 'Kho Thủ Đức HCM',
     activeChannelsCsv: 'TikTok Shop,Shopee,Lazada,B2B',
     defaultCarrier: 'SPX Express',
-    starterPack: 'Desk Setup & Gia dụng Thông minh'
+    starterPack: 'Desk Setup & Gia dụng Thông minh',
+    ownerFullName: 'Chủ Shop DropshipOps',
+    ownerEmail: 'owner@dropshipopsvn.local',
+    ownerPhone: '',
+    consentProfileAndLogin: false,
+    consentPreferencesAndAiHistory: false
   });
+  const [showConsentError, setShowConsentError] = useState(false);
   const [rolesData, setRolesData] = useState({ standardRoles: [], members: [], auditLogs: [] });
   const [rulesData, setRulesData] = useState({ summary: {}, rules: [], inbox: [] });
   const [memberForm, setMemberForm] = useState({
@@ -34,7 +41,15 @@ export default function WorkspaceGovernancePage({ notify }) {
         api.getWorkspaceRoles(),
         api.getWorkspaceRules()
       ]);
-      if (ob && ob.shopName) setOnboarding(ob);
+      if (ob && ob.shopName) {
+        setOnboarding((prev) => ({
+          ...prev,
+          ...ob,
+          ownerFullName: ob.ownerFullName || prev.ownerFullName,
+          ownerEmail: ob.ownerEmail || prev.ownerEmail,
+          ownerPhone: ob.ownerPhone ?? prev.ownerPhone
+        }));
+      }
       setRolesData(rl || { standardRoles: [], members: [], auditLogs: [] });
       setRulesData(ru || { summary: {}, rules: [], inbox: [] });
     } catch (err) {
@@ -46,9 +61,14 @@ export default function WorkspaceGovernancePage({ notify }) {
 
   async function handleSaveOnboarding(e) {
     e.preventDefault();
+    if (!onboarding.consentProfileAndLogin) {
+      setShowConsentError(true);
+      notify?.('Vui lòng tích đồng ý Mức 1 (Nghị định 13/2023/NĐ-CP) trước khi lưu cấu hình Workspace.', 'err');
+      return;
+    }
     try {
       await api.saveWorkspaceOnboarding(onboarding);
-      notify?.('Đã lưu cấu hình Onboarding 3 phút & Pháp nhân Thuế 2026.', 'ok');
+      notify?.('Đã lưu cấu hình Onboarding 3 phút, Pháp nhân Thuế 2026 & Đồng thuận NĐ 13/2023.', 'ok');
       await load();
     } catch (err) {
       notify?.(err.message, 'err');
@@ -239,9 +259,24 @@ export default function WorkspaceGovernancePage({ notify }) {
             <label className="field"><span>MST / CCCD</span><input className="input" value={onboarding.taxCode} onChange={(e) => setOnboarding({ ...onboarding, taxCode: e.target.value })} /></label>
             <label className="field"><span>Ký hiệu HĐĐT TT78</span><input className="input" value={onboarding.invoiceSeries} onChange={(e) => setOnboarding({ ...onboarding, invoiceSeries: e.target.value })} /></label>
             <label className="field"><span>Kho mặc định</span><input className="input" value={onboarding.defaultWarehouse} onChange={(e) => setOnboarding({ ...onboarding, defaultWarehouse: e.target.value })} /></label>
-            <label className="field" style={{ gridColumn: 'span 2' }}><span>Các kênh bán kích hoạt</span><input className="input" value={onboarding.activeChannelsCsv} onChange={(e) => setOnboarding({ ...onboarding, activeChannelsCsv: e.target.value })} /></label>
+            <label className="field"><span>Họ tên Chủ Shop *</span><input className="input" required value={onboarding.ownerFullName || ''} onChange={(e) => setOnboarding({ ...onboarding, ownerFullName: e.target.value })} /></label>
+            <label className="field"><span>Email quản lý *</span><input className="input" type="email" required value={onboarding.ownerEmail || ''} onChange={(e) => setOnboarding({ ...onboarding, ownerEmail: e.target.value })} /></label>
+            <label className="field"><span>Số điện thoại</span><input className="input" value={onboarding.ownerPhone || ''} onChange={(e) => setOnboarding({ ...onboarding, ownerPhone: e.target.value })} /></label>
+            <label className="field span-2-desktop" style={{ gridColumn: 'span 2' }}><span>Các kênh bán kích hoạt</span><input className="input" value={onboarding.activeChannelsCsv} onChange={(e) => setOnboarding({ ...onboarding, activeChannelsCsv: e.target.value })} /></label>
+            <div style={{ gridColumn: '1 / -1' }}>
+              <ConsentCheckbox
+                consentProfileAndLogin={Boolean(onboarding.consentProfileAndLogin)}
+                consentPreferencesAndAiHistory={Boolean(onboarding.consentPreferencesAndAiHistory)}
+                showError={showConsentError}
+                onChangeTier1={(checked) => {
+                  setOnboarding((prev) => ({ ...prev, consentProfileAndLogin: checked }));
+                  if (checked) setShowConsentError(false);
+                }}
+                onChangeTier2={(checked) => setOnboarding((prev) => ({ ...prev, consentPreferencesAndAiHistory: checked }))}
+              />
+            </div>
             <div className="row" style={{ gridColumn: '1 / -1', justifyContent: 'flex-end' }}>
-              <button type="submit" className="btn primary">Lưu cấu hình Workspace</button>
+              <button type="submit" className="btn primary" disabled={!onboarding.consentProfileAndLogin}>Lưu cấu hình Workspace</button>
             </div>
           </form>
         </div>

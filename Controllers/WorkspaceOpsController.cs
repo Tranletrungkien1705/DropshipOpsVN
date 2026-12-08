@@ -1,5 +1,6 @@
 using DropshipOpsVN.Data;
 using DropshipOpsVN.Models;
+using DropshipOpsVN.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -15,11 +16,13 @@ public class WorkspaceOpsController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly DatabaseReadyState _readyState;
+    private readonly ConsentStoreService _consentStore;
 
-    public WorkspaceOpsController(AppDbContext db, DatabaseReadyState readyState)
+    public WorkspaceOpsController(AppDbContext db, DatabaseReadyState readyState, ConsentStoreService consentStore)
     {
         _db = db;
         _readyState = readyState;
+        _consentStore = consentStore;
     }
 
     [HttpGet("onboarding")]
@@ -36,6 +39,15 @@ public class WorkspaceOpsController : ControllerBase
     public async Task<IActionResult> SaveOnboarding([FromBody] SaveOnboardingRequest req, CancellationToken ct)
     {
         if (!_readyState.IsReady) return StatusCode(503, new { message = "DB đang khởi tạo." });
+        if (!req.ConsentProfileAndLogin)
+        {
+            return BadRequest(new
+            {
+                error = "CONSENT_TIER1_REQUIRED",
+                message = ConsentStoreService.RequiredErrorMessage
+            });
+        }
+
         var now = DateTime.UtcNow;
         var item = await _db.WorkspaceOnboardings.FirstOrDefaultAsync(ct);
         if (item == null)
@@ -56,19 +68,42 @@ public class WorkspaceOpsController : ControllerBase
         item.OnboardingCompleted = true;
         item.UpdatedAtUtc = now;
 
+        var ownerEmail = string.IsNullOrWhiteSpace(req.OwnerEmail)
+            ? $"{item.WorkspaceCode.ToLowerInvariant()}@dropshipopsvn.local"
+            : req.OwnerEmail.Trim().ToLowerInvariant();
+        var ownerName = string.IsNullOrWhiteSpace(req.OwnerFullName) ? item.ShopName : req.OwnerFullName.Trim();
+        var ip = HttpContext.Request.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim()
+                 ?? HttpContext.Connection.RemoteIpAddress?.ToString();
+        var ua = HttpContext.Request.Headers.UserAgent.ToString();
+
+        var consentRecord = await _consentStore.AcceptAsync(
+            new AcceptConsentRequest(
+                UserId: ownerEmail,
+                Email: ownerEmail,
+                FullName: ownerName,
+                Phone: req.OwnerPhone,
+                Role: string.IsNullOrWhiteSpace(req.Role) ? "OWNER" : req.Role.Trim(),
+                SystemCode: "DropshipOpsVN",
+                ConsentProfileAndLogin: req.ConsentProfileAndLogin,
+                ConsentPreferencesAndAiHistory: req.ConsentPreferencesAndAiHistory,
+                PolicyVersion: ConsentPolicyDto.Default.PolicyVersion),
+            ip,
+            ua,
+            ct);
+
         _db.WorkspaceAuditLogs.Add(new WorkspaceAuditLog
         {
-            ActorName = "Chủ Shop",
-            RoleName = "OWNER",
+            ActorName = ownerName,
+            RoleName = string.IsNullOrWhiteSpace(req.Role) ? "OWNER" : req.Role.Trim(),
             ActionType = "ONBOARDING_SAVED",
             EntityRef = item.WorkspaceCode,
-            DetailSummary = $"Cập nhật pháp nhân {item.EntityType} · Thuế {item.TaxRegime2026} · Kênh: {item.ActiveChannelsCsv}",
+            DetailSummary = $"Cập nhật pháp nhân {item.EntityType} · Thuế {item.TaxRegime2026} · NĐ 13/2023 Mức 1={(req.ConsentProfileAndLogin ? "OK" : "NO")}, Mức 2={(req.ConsentPreferencesAndAiHistory ? "OK" : "OFF")}",
             Severity = "INFO",
             CreatedAtUtc = now
         });
 
         await _db.SaveChangesAsync(ct);
-        return Ok(item);
+        return Ok(new { onboarding = item, shopName = item.ShopName, entityType = item.EntityType, taxRegime2026 = item.TaxRegime2026, consent = consentRecord });
     }
 
     [HttpGet("roles")]
@@ -351,6 +386,12 @@ public sealed class SaveOnboardingRequest
     public string ActiveChannelsCsv { get; set; } = "TikTok Shop,Shopee";
     public string DefaultCarrier { get; set; } = "SPX Express";
     public string StarterPack { get; set; } = string.Empty;
+    public string? OwnerFullName { get; set; }
+    public string? OwnerEmail { get; set; }
+    public string? OwnerPhone { get; set; }
+    public string? Role { get; set; }
+    public bool ConsentProfileAndLogin { get; set; }
+    public bool ConsentPreferencesAndAiHistory { get; set; }
 }
 
 public sealed class UpsertShopMemberRequest

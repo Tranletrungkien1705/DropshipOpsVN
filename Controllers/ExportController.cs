@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace DropshipOpsVN.Controllers;
 
 /// <summary>
-/// Xuất báo cáo Excel (.xlsx via ClosedXML) và PDF (.pdf via QuestPDF) cho toàn bộ phân hệ DropshipOpsVN (100% Công khai).
+/// Xuất báo cáo Excel (.xlsx via ClosedXML) và PDF (.pdf via PdfSharpCore) cho toàn bộ phân hệ DropshipOpsVN (100% Công khai).
 /// </summary>
 [ApiController]
 [Route("api/v1/export")]

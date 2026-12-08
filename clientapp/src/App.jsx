@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Topbar, { TOP_TABS } from './components/Topbar';
 import Sidebar from './components/Sidebar';
 import CommandPalette from './components/CommandPalette';
+import PublicAccessModal from './components/PublicAccessModal';
 import Toast from './components/Toast';
 import Icon from './components/Icons';
 import OverviewPage from './pages/OverviewPage';
@@ -67,6 +68,8 @@ export default function App() {
     nonce: 0
   });
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [accessModalOpen, setAccessModalOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [toasts, setToasts] = useState([]);
   const [health, setHealth] = useState({
@@ -278,6 +281,7 @@ export default function App() {
 
     setActiveTab(resolvedTab);
     setSubView(resolvedSub);
+    setMobileNavOpen(false);
 
     const defaultLedgerSub = resolvedSub === 'tax-pnl' ? 'tax' : 'overview';
     const rawAfterSalesTab = opts?.afterSalesTab || 'tickets';
@@ -447,21 +451,36 @@ export default function App() {
         activeTab={activeTab}
         onSelectTab={(tabId) => handleNavigate(tabId)}
         onOpenCmd={() => setCmdOpen(true)}
+        onOpenAccess={() => setAccessModalOpen(true)}
+        onToggleMobileNav={() => setMobileNavOpen((v) => !v)}
+        mobileNavOpen={mobileNavOpen}
         dbProvider={topbarProvider}
       />
 
+      {mobileNavOpen && (
+        <div
+          className="mobile-nav-backdrop"
+          aria-hidden="true"
+          onClick={() => setMobileNavOpen(false)}
+        />
+      )}
+
       <div className="ops-body">
-        {activeTab !== 'masters' && activeTab !== 'reports' && (
-          <Sidebar
-            title={activeMenu.title}
-            items={activeMenu.items}
-            activeSub={subView}
-            onSelectSub={(nextSub) => handleNavigate(activeTab, nextSub)}
-            collapsed={sidebarCollapsed}
-            onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
-            footerText="DropshipOps VN"
-          />
-        )}
+        <Sidebar
+          title={activeMenu.title}
+          items={activeMenu.items}
+          activeSub={subView}
+          onSelectSub={(nextSub) => handleNavigate(activeTab, nextSub)}
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+          footerText="DropshipOps VN"
+          mobileOpen={mobileNavOpen}
+          mobileOnly={activeTab === 'masters' || activeTab === 'reports'}
+          onCloseMobile={() => setMobileNavOpen(false)}
+          topTabs={TOP_TABS}
+          activeTab={activeTab}
+          onSelectTab={(tabId) => handleNavigate(tabId)}
+        />
 
         <main className="ops-main">
           <div className="ops-subbar">
@@ -662,6 +681,12 @@ export default function App() {
         open={cmdOpen}
         onClose={() => setCmdOpen(false)}
         commands={commands}
+      />
+
+      <PublicAccessModal
+        open={accessModalOpen}
+        onClose={() => setAccessModalOpen(false)}
+        notify={notify}
       />
 
       <Toast toasts={toasts} onDismiss={dismissToast} />

@@ -589,7 +589,7 @@ export default function OverviewPage({ onNavigate, notify }) {
           </p>
         </div>
 
-        <div className="row" style={{ gap: 8 }}>
+        <div className="row" style={{ gap: 7, flexWrap: 'wrap' }}>
           <div
             className="fx-live-pill"
             title={liveFx.source || 'Tỷ giá CNY/VND tham chiếu'}
@@ -602,6 +602,34 @@ export default function OverviewPage({ onNavigate, notify }) {
               {liveFx.isLive ? 'LIVE' : 'Chuẩn'}
             </span>
           </div>
+
+          <ExportButton
+            label="Xuất Excel (.xlsx)"
+            iconName="fileSpreadsheet"
+            className="btn ghost sm"
+            url={() => api.export.opsDeepXlsxUrl('all')}
+            fallbackName="DropshipOpsVN-TongHop-HeThong.xlsx"
+            notify={notify}
+          />
+
+          <ExportButton
+            label="In / Tải PDF"
+            iconName="printer"
+            className="btn ghost sm"
+            url={() => api.export.opsDeepPdfUrl('all')}
+            fallbackName="DropshipOpsVN-TongHop-HeThong.pdf"
+            notify={notify}
+          />
+
+          <button
+            type="button"
+            className="btn ghost sm"
+            onClick={() => setTt78ModalOpen(true)}
+            title="Xem kiểm định 12 tiêu chí TT78 2.1.0, chữ ký XAdES-BES & JSON đẩy Cổng Hilo CQT"
+          >
+            <Icon name="shieldCheck" size={14} />
+            <span>XML TT78 / Hilo</span>
+          </button>
 
           <button
             type="button"

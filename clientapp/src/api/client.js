@@ -295,7 +295,16 @@ export const api = {
   runWorkspaceRule: (id) =>
     request(`/api/v1/workspace/rules/${id}/run`, { method: 'POST' }),
   resolveWorkspaceInbox: (id, body = { status: 'RESOLVED' }) =>
-    request(`/api/v1/workspace/inbox/${id}/resolve`, { method: 'POST', body: JSON.stringify(body) })
+    request(`/api/v1/workspace/inbox/${id}/resolve`, { method: 'POST', body: JSON.stringify(body) }),
+
+  // Nghị định 13/2023/NĐ-CP 2-Tier Personal Data Consent
+  consent: {
+    policy: () => request('/api/v1/consent/policy'),
+    me: (params = {}) => request(`/api/v1/consent/me${toQs(params)}`),
+    accept: (body) => request('/api/v1/consent/accept', { method: 'POST', body: JSON.stringify(body) }),
+    revoke: (body) => request('/api/v1/consent/revoke', { method: 'POST', body: JSON.stringify(body) }),
+    exportUrl: (params = {}) => `/api/v1/consent/export${toQs({ ...params, download: 1 })}`
+  }
 };
 
 export function fmtMoney(val) {
