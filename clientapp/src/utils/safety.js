@@ -6,6 +6,15 @@ export function safeHttpUrl(rawUrl) {
   try {
     const parsed = new URL(rawUrl.trim());
     if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      const host = parsed.hostname.toLowerCase();
+      const path = parsed.pathname.toLowerCase();
+      // Cổng DropshipOpsVN là Public một chiều: tuyệt đối không trỏ ngược về MiniSSO hoặc /portal nội bộ.
+      if (host === 'minisso.onrender.com' || host.endsWith('.minisso.onrender.com')) {
+        return null;
+      }
+      if (path === '/portal' || path.startsWith('/portal/')) {
+        return null;
+      }
       return parsed.href;
     }
   } catch {

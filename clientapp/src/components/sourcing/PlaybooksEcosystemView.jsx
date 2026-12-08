@@ -1237,7 +1237,9 @@ export default function PlaybooksEcosystemView({ notify, onNavigateSubView }) {
                         <span className={`badge ${getDomainBadgeTone(app.domainLabel || app.domain)}`}>
                           {app.domainLabel || app.domain}
                         </span>
-                        {app.supportsDirectSync ? (
+                        {app.isInternalOnly ? (
+                          <span className="badge secondary">Chỉ nội bộ</span>
+                        ) : app.supportsDirectSync ? (
                           <span className="badge success">
                             <span className="dot-live" />
                             Hỗ trợ đồng bộ trực tiếp
@@ -1264,7 +1266,7 @@ export default function PlaybooksEcosystemView({ notify, onNavigateSubView }) {
                         {app.healthPath || '/health'}
                       </span>
 
-                      {appUrl ? (
+                      {appUrl && !app.isInternalOnly ? (
                         <a
                           href={appUrl}
                           target="_blank"
@@ -1274,6 +1276,8 @@ export default function PlaybooksEcosystemView({ notify, onNavigateSubView }) {
                           <Icon name="externalLink" size={13} />
                           Mở ứng dụng
                         </a>
+                      ) : app.isInternalOnly ? (
+                        <span className="badge secondary">Chỉ nội bộ (Không public)</span>
                       ) : (
                         <button type="button" className="btn gray sm" disabled>
                           URL không hợp lệ

@@ -655,11 +655,26 @@ public class DropshipOpsTests
             var pb = await (await client.GetAsync("/api/v1/ledger/tax-playbooks"))
                 .Content.ReadFromJsonAsync<TaxPlaybooksResponse>();
             Assert.Equal(12, pb!.Total);
+            Assert.All(pb.Playbooks, p =>
+            {
+                Assert.DoesNotContain("minisso.onrender.com", p.EcosystemAppUrl, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("/portal", p.EcosystemAppUrl, StringComparison.OrdinalIgnoreCase);
+            });
 
             var bp = await (await client.GetAsync("/api/v1/ledger/ecosystem-blueprint"))
                 .Content.ReadFromJsonAsync<EcosystemBlueprintResponse>();
             Assert.Equal(35, bp!.TotalApps);
             Assert.Equal(14, bp.TotalCases);
+            Assert.All(bp.Apps, a =>
+            {
+                Assert.DoesNotContain("minisso.onrender.com", a.LiveUrl, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("/portal", a.LiveUrl, StringComparison.OrdinalIgnoreCase);
+            });
+            Assert.All(bp.BusinessCases.SelectMany(c => c.AppChain), s =>
+            {
+                Assert.DoesNotContain("minisso.onrender.com", s.LiveUrl, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("/portal", s.LiveUrl, StringComparison.OrdinalIgnoreCase);
+            });
 
             // 5. Public CRUD + COD return exceeding sold quantity -> 400 BadRequest
             var createBatchResp = await client.PostAsJsonAsync("/api/v1/ledger/batches", new CreateShipmentBatchRequest

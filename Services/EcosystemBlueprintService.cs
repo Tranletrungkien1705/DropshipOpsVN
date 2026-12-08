@@ -379,10 +379,11 @@ public sealed class EcosystemBlueprintService
             Name = "MiniSSO",
             Domain = "governance_infra",
             DomainLabel = "Quản trị, Nhân sự & Hạ tầng",
-            RoleSummary = "Cổng định danh một cửa (OIDC / OAuth2 / RS256 JWKS) cấp phát token dùng chung toàn hệ sinh thái.",
-            LiveUrl = "https://minisso.onrender.com",
+            RoleSummary = "Cổng định danh một cửa nội bộ (OIDC / OAuth2 / RS256 JWKS) cấp phát token dùng chung (chỉ nội bộ, không mở liên kết từ cổng Public).",
+            LiveUrl = string.Empty,
             HealthPath = "/healthz",
-            SupportsDirectSync = false
+            SupportsDirectSync = false,
+            IsInternalOnly = true
         },
         new()
         {

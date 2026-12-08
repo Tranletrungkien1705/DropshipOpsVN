@@ -22,6 +22,7 @@ public class EcosystemAppDto
     public string LiveUrl { get; set; } = string.Empty;
     public string HealthPath { get; set; } = "/healthz";
     public bool SupportsDirectSync { get; set; }
+    public bool IsInternalOnly { get; set; }
 }
 
 /// <summary>Một bước trong chuỗi liên thông ứng dụng của Business Case.</summary>
