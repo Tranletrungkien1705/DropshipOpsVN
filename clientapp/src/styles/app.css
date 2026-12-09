@@ -112,7 +112,20 @@ body {
   position: sticky; top: 56px; height: calc(100vh - 56px);
   transition: width .18s ease, min-width .18s ease; z-index: 20;
 }
-.ops-sidebar.collapsed { width: 60px; min-width: 60px; }
+@media (min-width: 1025px) {
+  .ops-sidebar.collapsed {
+    width: 0;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+@media (max-width: 1024px) {
+  .ops-desktop-toggle { display: none; }
+}
 .ops-sidebar-head {
   padding: 13px 14px; border-bottom: 1px solid #f1f5f9;
   display: flex; align-items: center; justify-content: space-between; gap: 8px;

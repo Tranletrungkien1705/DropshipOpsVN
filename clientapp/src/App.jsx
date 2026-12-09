@@ -28,7 +28,7 @@ import Tt78AutoQueuePage from './pages/deep/Tt78AutoQueuePage';
 import WorkspaceGovernancePage from './pages/deep/WorkspaceGovernancePage';
 import { api } from './api/client';
 import './vinacore-ui/styles/vinacore-responsive.css';
-import { VinaCopilotDrawer, VinaPageExportProvider } from './vinacore-ui';
+import { VinaCopilotDrawer, VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui';
 
 const MAX_WARMUP_RETRIES = 24;
 const WARMUP_DELAY_MS = 2500;
@@ -56,6 +56,52 @@ const SUB_ALIASES = {
   aftersales: 'after-sales',
   catalog: 'suppliers'
 };
+
+function SubbarExports({ activeTab, subView, onOpenTt78, notify }) {
+  const { exportConfig } = useVinaPageExportContext();
+  const [busyType, setBusyType] = useState(null);
+  const showTt78 = activeTab === 'finance-law' || (activeTab === 'orders-fulfill' && subView === 'orders-cod');
+  const hasExcel = Boolean(exportConfig?.onExportExcel);
+  const hasPdf = Boolean(exportConfig?.onExportPdf);
+  if (!hasExcel && !hasPdf && !showTt78) return null;
+
+  async function triggerExport(kind) {
+    const fn = kind === 'excel' ? exportConfig?.onExportExcel : exportConfig?.onExportPdf;
+    if (!fn || busyType) return;
+    setBusyType(kind);
+    try {
+      const res = await fn();
+      if (res?.filename) notify?.(`Đã tải xuống ${res.filename}`, 'ok');
+    } catch (err) {
+      notify?.(err?.message || 'Không thể xuất báo cáo.', 'err');
+    } finally {
+      setBusyType(null);
+    }
+  }
+
+  return (
+    <>
+      {hasExcel && (
+        <button type="button" className="btn ghost xs" disabled={Boolean(busyType)} onClick={() => triggerExport('excel')}>
+          <Icon name={busyType === 'excel' ? 'refresh' : 'fileSpreadsheet'} size={13} />
+          <span>{busyType === 'excel' ? 'Đang xuất...' : 'Xuất Excel (.xlsx)'}</span>
+        </button>
+      )}
+      {hasPdf && (
+        <button type="button" className="btn ghost xs" disabled={Boolean(busyType)} onClick={() => triggerExport('pdf')}>
+          <Icon name={busyType === 'pdf' ? 'refresh' : 'printer'} size={13} />
+          <span>{busyType === 'pdf' ? 'Đang xuất...' : 'In / Tải PDF'}</span>
+        </button>
+      )}
+      {showTt78 && (
+        <button type="button" className="btn ghost xs" onClick={onOpenTt78}>
+          <Icon name="shieldCheck" size={13} />
+          <span>XML TT78 / Hilo</span>
+        </button>
+      )}
+    </>
+  );
+}
 
 export default function App() {
   const isVerifyPath = typeof window !== 'undefined' && window.location.pathname.toLowerCase().startsWith('/verify');
@@ -486,11 +532,11 @@ export default function App() {
           onSelectTab={(tabId, nextSub) => handleNavigate(tabId, nextSub)}
           onOpenCmd={() => setCmdOpen(true)}
           onOpenAccess={() => setAccessModalOpen(true)}
-          onOpenTt78={handleOpenTopbarTt78}
           onToggleMobileNav={() => setMobileNavOpen((v) => !v)}
           mobileNavOpen={mobileNavOpen}
+          sidebarCollapsed={sidebarCollapsed}
+          onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
           dbProvider={topbarProvider}
-          notify={notify}
         />
 
         {mobileNavOpen && (
@@ -523,7 +569,8 @@ export default function App() {
               <span>/</span>
               <strong>{activeSubLabel}</strong>
             </div>
-            <div className="row">
+            <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
+              <SubbarExports activeTab={activeTab} subView={subView} onOpenTt78={handleOpenTopbarTt78} notify={notify} />
               <span className={`badge ${health.dbConnected && health.dbReady !== false ? 'primary' : 'warning'}`}>
                 <span className="dot-live" />
                 <span>{health.dbConnected && health.dbReady !== false ? 'DB Connected' : 'DB Warmup'} ({health.provider})</span>

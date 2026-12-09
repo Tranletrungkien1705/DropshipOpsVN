@@ -1,6 +1,5 @@
-import React, { useState } from 'react';
+import React from 'react';
 import Icon from './Icons';
-import { useVinaPageExportContext } from '../vinacore-ui';
 
 export const TOP_TABS = [
   { id: 'overview', label: 'Luồng 12 Khối', iconName: 'gitBranch' },
@@ -19,31 +18,12 @@ export default function Topbar({
   onSelectTab,
   onOpenCmd,
   onOpenAccess,
-  onOpenTt78,
   onToggleMobileNav,
   mobileNavOpen,
-  dbProvider,
-  notify
+  sidebarCollapsed = false,
+  onToggleSidebar,
+  dbProvider
 }) {
-  const { exportConfig } = useVinaPageExportContext();
-  const [busyType, setBusyType] = useState(null);
-
-  async function triggerExport(kind) {
-    const fn = kind === 'excel' ? exportConfig?.onExportExcel : exportConfig?.onExportPdf;
-    if (!fn || busyType) return;
-    setBusyType(kind);
-    try {
-      const res = await fn();
-      if (res?.filename) {
-        notify?.(`Đã tải xuống ${res.filename}`, 'ok');
-      }
-    } catch (err) {
-      notify?.(err?.message || 'Không thể xuất báo cáo.', 'err');
-    } finally {
-      setBusyType(null);
-    }
-  }
-
   return (
     <header className="ops-topbar">
       <div className="ops-topbar-left">
@@ -56,6 +36,16 @@ export default function Topbar({
           title="Mở menu điều hướng"
         >
           ☰
+        </button>
+
+        <button
+          type="button"
+          className="ops-top-btn ops-desktop-toggle"
+          onClick={onToggleSidebar}
+          aria-label={sidebarCollapsed ? 'Mở menu trái' : 'Thu gọn menu trái'}
+          title={sidebarCollapsed ? 'Mở menu trái' : 'Thu gọn menu trái'}
+        >
+          {sidebarCollapsed ? '☰' : '⇄'}
         </button>
 
         <button
@@ -85,48 +75,6 @@ export default function Topbar({
       </div>
 
       <div className="ops-top-right">
-        <div className="ops-top-exports" role="group" aria-label="Xuất dữ liệu màn hình hiện tại">
-          <button
-            type="button"
-            className="ops-top-btn ops-export-btn"
-            disabled={!exportConfig?.onExportExcel || Boolean(busyType)}
-            onClick={() => triggerExport('excel')}
-            title={
-              exportConfig?.title
-                ? `Xuất Excel (.xlsx): ${exportConfig.title}`
-                : 'Xuất Excel (.xlsx) màn hình hiện tại'
-            }
-          >
-            <Icon name={busyType === 'excel' ? 'refresh' : 'fileSpreadsheet'} size={14} />
-            <span>{busyType === 'excel' ? 'Đang xuất...' : 'Xuất Excel (.xlsx)'}</span>
-          </button>
-
-          <button
-            type="button"
-            className="ops-top-btn ops-export-btn"
-            disabled={!exportConfig?.onExportPdf || Boolean(busyType)}
-            onClick={() => triggerExport('pdf')}
-            title={
-              exportConfig?.title
-                ? `In / Tải PDF: ${exportConfig.title}`
-                : 'In / Tải PDF màn hình hiện tại'
-            }
-          >
-            <Icon name={busyType === 'pdf' ? 'refresh' : 'printer'} size={14} />
-            <span>{busyType === 'pdf' ? 'Đang xuất...' : 'In / Tải PDF'}</span>
-          </button>
-
-          <button
-            type="button"
-            className="ops-top-btn ops-export-btn"
-            onClick={onOpenTt78}
-            title="Xem kiểm định 12 tiêu chí TT78 2.1.0, chữ ký XAdES-BES & Payload Hilo CQT"
-          >
-            <Icon name="shieldCheck" size={14} />
-            <span>XML TT78 / Hilo</span>
-          </button>
-        </div>
-
         <span className="ops-admin-pill" title="Cổng mở công khai — không cần đăng nhập">
           <Icon name="globe" size={13} />
           <span>100% Public</span>
