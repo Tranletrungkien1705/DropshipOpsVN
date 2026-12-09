@@ -1633,4 +1633,102 @@ public sealed class DropshipExportService
                 return (null, string.Empty, new(), Array.Empty<string>(), new());
         }
     }
+
+    // -------------------------------------------------------------------------
+    // 11. GENERIC CONTEXT-AWARE TABLE EXPORT (Excel & PDF via PdfSharpCore)
+    // -------------------------------------------------------------------------
+    public byte[] ExportTableWorkbook(DropshipExportTableRequest request)
+    {
+        var title = string.IsNullOrWhiteSpace(request.Title) ? "Báo cáo Vận hành DropshipOpsVN" : request.Title.Trim();
+        var columns = (request.Columns ?? [])
+            .Select(c => string.IsNullOrWhiteSpace(c) ? "Cột" : c.Trim())
+            .ToArray();
+        if (columns.Length == 0) columns = ["Thông tin"];
+
+        var rows = request.Rows ?? [];
+        var sheetName = SanitizeWorksheetName(string.IsNullOrWhiteSpace(request.SheetName) ? title : request.SheetName.Trim());
+        if (string.IsNullOrWhiteSpace(sheetName)) sheetName = "DuLieu";
+
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add(sheetName);
+        var widths = columns.Select((col, idx) =>
+        {
+            var maxCell = rows.Take(80)
+                .Select(r => idx < r.Count ? (r[idx] ?? string.Empty).Length : 0)
+                .DefaultIfEmpty(0)
+                .Max();
+            return Math.Clamp(Math.Max(col.Length + 6, maxCell + 4), 14d, 48d);
+        }).ToArray();
+
+        SetupSheetHeader(ws, columns, widths);
+        var rowIndex = 2;
+        foreach (var row in rows)
+        {
+            for (var c = 0; c < columns.Length; c++)
+            {
+                var raw = c < row.Count ? (row[c] ?? string.Empty) : string.Empty;
+                ws.Cell(rowIndex, c + 1).Value = SafeExcelText(raw);
+            }
+            StyleDataRow(ws, rowIndex, columns.Length);
+            rowIndex++;
+        }
+
+        if (rows.Count == 0)
+        {
+            ws.Cell(2, 1).Value = "Chưa có dữ liệu hiển thị theo bộ lọc hiện tại.";
+            ws.Range(2, 1, 2, columns.Length).Merge();
+            StyleDataRow(ws, 2, columns.Length);
+        }
+
+        return SaveWorkbookToBytes(wb);
+    }
+
+    public byte[] ExportTablePdf(DropshipExportTableRequest request)
+    {
+        var title = string.IsNullOrWhiteSpace(request.Title) ? "Báo cáo Vận hành DropshipOpsVN" : request.Title.Trim();
+        var subtitle = string.IsNullOrWhiteSpace(request.Subtitle)
+            ? $"Dữ liệu trực quan xuất từ DropshipOpsVN · Tổng số dòng: {request.Rows?.Count ?? 0:N0}"
+            : $"{request.Subtitle.Trim()} · Tổng số dòng: {request.Rows?.Count ?? 0:N0}";
+
+        var allColumns = (request.Columns ?? [])
+            .Select(c => string.IsNullOrWhiteSpace(c) ? "Cột" : c.Trim())
+            .Take(10)
+            .ToArray();
+        if (allColumns.Length == 0) allColumns = ["Thông tin"];
+
+        var rows = (request.Rows ?? [])
+            .Take(180)
+            .Select(r => (IReadOnlyList<string>)Enumerable.Range(0, allColumns.Length)
+                .Select(i => i < r.Count ? (r[i] ?? "—") : "—")
+                .ToArray())
+            .ToList();
+
+        var weights = Enumerable.Repeat(1.0f, allColumns.Length).ToArray();
+        var landscape = request.Landscape ?? (allColumns.Length > 5);
+
+        using var pdf = new PdfLayoutWriter(
+            "DROPSHIPOPS VN · BÁO CÁO VẬN HÀNH PUBLIC",
+            title,
+            subtitle,
+            [$"Xuất lúc {DateTime.UtcNow.AddHours(7):dd/MM/yyyy HH:mm}", $"Số dòng in: {rows.Count}"],
+            "DropshipOpsVN · Tự trị 100% Public",
+            landscape: landscape,
+            badgeText: "PDF LIVE");
+
+        pdf.AddSectionHeading($"Chi tiết {title} ({rows.Count} dòng)");
+        pdf.AddTable(allColumns, weights, rows);
+
+        return pdf.Build();
+    }
+}
+
+public sealed class DropshipExportTableRequest
+{
+    public string Title { get; set; } = string.Empty;
+    public string? Subtitle { get; set; }
+    public string? SheetName { get; set; }
+    public string? FileName { get; set; }
+    public bool? Landscape { get; set; }
+    public List<string> Columns { get; set; } = [];
+    public List<List<string>> Rows { get; set; } = [];
 }

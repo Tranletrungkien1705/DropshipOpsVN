@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Icon from '../../components/Icons';
 import { api, fmtDate } from '../../api/client';
+import { useVinaPageExport } from '../../vinacore-ui';
 
 const SAMPLE_CODES = ['QR-LB-2611-001', 'QR-QI2-2611-019', 'QR-EMS-2611-088', 'OFF-LIGHTBAR-PRO'];
 
@@ -39,6 +40,36 @@ export default function PublicVerifyPage({ notify, initialCode = '' }) {
       notify?.(err.message, 'err');
     }
   }
+
+  useVinaPageExport(() => {
+    const buildPayload = () => {
+      const cols = ['Mã QR', 'SKU', 'Sản phẩm', 'Lô C/O', 'Bảo hành (tháng)', 'Đơn vị NK (NĐ 43)', 'HS Code', 'Trạng thái'];
+      const rows = record
+        ? [[
+            record.qrCode || code,
+            record.skuCode || '—',
+            record.productName || '—',
+            `${record.batchCode || '—'} / C/O ${record.coFormENo || '—'}`,
+            String(record.warrantyMonths || 12),
+            record.importerName || '—',
+            record.hsCode || '—',
+            record.activationStatus || 'Hợp lệ'
+          ]]
+        : SAMPLE_CODES.map((c) => [c, c, 'Mã QR tra cứu bảo hành nội tại', '—', '12', 'DropshipOpsVN', '—', 'Sẵn sàng tra cứu']);
+      return {
+        title: record ? `Chứng nhận Bảo hành Tem QR ${record.qrCode}` : 'Cổng Tra cứu Bảo hành & Tem QR Nội tại (/verify)',
+        subtitle: record ? `Kho xuất: ${record.warehouseName || '—'} · Ngày SX: ${record.manufacturedDate || '—'}` : 'Danh sách mã QR bảo hành mẫu nội tại',
+        fileName: 'DropshipOpsVN-Verify-QR',
+        columns: cols,
+        rows
+      };
+    };
+    return {
+      title: 'Tra cứu Bảo hành QR (/verify)',
+      onExportExcel: () => api.export.tableXlsx(buildPayload(), 'DropshipOpsVN-Verify-QR.xlsx'),
+      onExportPdf: () => api.export.tablePdf(buildPayload(), 'DropshipOpsVN-Verify-QR.pdf')
+    };
+  }, [record, code]);
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>

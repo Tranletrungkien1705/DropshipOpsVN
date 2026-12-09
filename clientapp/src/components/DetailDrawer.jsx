@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import Icon from './Icons';
 
 export default function DetailDrawer({
@@ -13,6 +13,7 @@ export default function DetailDrawer({
   children,
   footer
 }) {
+  const backdropDownRef = useRef(false);
   useEffect(() => {
     if (!open) return undefined;
     function onKeyDown(e) {
@@ -29,13 +30,20 @@ export default function DetailDrawer({
   const sizeClass = size === 'xl' ? 'size-xl' : size === 'lg' ? 'size-lg' : '';
 
   return (
-    <div className="drawer-backdrop" onClick={onClose} role="presentation">
+    <div
+      className="drawer-backdrop"
+      role="presentation"
+      onMouseDown={(e) => { backdropDownRef.current = e.target === e.currentTarget; }}
+      onClick={(e) => {
+        if (backdropDownRef.current && e.target === e.currentTarget) onClose?.();
+        backdropDownRef.current = false;
+      }}
+    >
       <aside
         className={`drawer-panel ${sizeClass}`.trim()}
         role="dialog"
         aria-modal="true"
         aria-label={title || 'Chi tiết bản ghi'}
-        onClick={(e) => e.stopPropagation()}
       >
         <div className="drawer-header">
           <div style={{ minWidth: 0, flex: 1 }}>

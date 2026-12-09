@@ -341,6 +341,33 @@ public class ExportController : ControllerBase
         return File(bytes, PdfMimeType, $"DropshipOpsVN-OpsDeep-{section}-{DateTime.UtcNow:yyyyMMdd}.pdf");
     }
 
+    [HttpPost("table.xlsx")]
+    public IActionResult ExportTableXlsx([FromBody] DropshipExportTableRequest request)
+    {
+        if (request == null) return BadRequest(new { message = "Thiếu dữ liệu xuất Excel." });
+        var bytes = _export.ExportTableWorkbook(request);
+        var baseName = SanitizeDownloadBase(request.FileName, "DropshipOpsVN-BaoCao");
+        return File(bytes, XlsxMimeType, $"{baseName}-{DateTime.UtcNow:yyyyMMdd}.xlsx");
+    }
+
+    [HttpPost("table.pdf")]
+    public IActionResult ExportTablePdf([FromBody] DropshipExportTableRequest request)
+    {
+        if (request == null) return BadRequest(new { message = "Thiếu dữ liệu xuất PDF." });
+        var bytes = _export.ExportTablePdf(request);
+        var baseName = SanitizeDownloadBase(request.FileName, "DropshipOpsVN-BaoCao");
+        return File(bytes, PdfMimeType, $"{baseName}-{DateTime.UtcNow:yyyyMMdd}.pdf");
+    }
+
+    private static string SanitizeDownloadBase(string? raw, string fallback)
+    {
+        var candidate = string.IsNullOrWhiteSpace(raw) ? fallback : raw.Trim();
+        candidate = candidate.Replace(".xlsx", "", StringComparison.OrdinalIgnoreCase)
+                             .Replace(".pdf", "", StringComparison.OrdinalIgnoreCase);
+        var clean = new string(candidate.Where(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_').ToArray());
+        return string.IsNullOrWhiteSpace(clean) ? fallback : clean;
+    }
+
     private IActionResult DbWarmingUpResponse()
         => StatusCode(StatusCodes.Status503ServiceUnavailable,
             new { message = "Cơ sở dữ liệu đang khởi tạo, vui lòng thử lại sau vài giây." });

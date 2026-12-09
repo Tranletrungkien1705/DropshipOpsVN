@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icons';
-import ExportButton from '../components/ExportButton';
 import Tt78XmlPreviewModal from '../components/Tt78XmlPreviewModal';
 import { api, fmtDate, fmtMoney } from '../api/client';
 import { safeHttpUrl } from '../utils/safety';
+import { useVinaPageExport } from '../vinacore-ui';
 
 const MAX_WARMUP_ATTEMPTS = 24;
 const MAX_TRANSIENT_RETRIES = 6;
@@ -440,6 +440,32 @@ export default function OverviewPage({ onNavigate, notify }) {
     return true;
   };
 
+  useVinaPageExport(() => {
+    const buildPayload = () => ({
+      title: 'Bản đồ Luồng Nghiệp vụ Dropshipping 12 Khối',
+      subtitle: `Control Tower · FX 1 CNY = ${cnyRateLabel}đ · Tổng cảnh báo manager: ${totalActionAlerts}`,
+      sheetName: 'Luong12Khoi',
+      fileName: 'DropshipOpsVN-Luong12Khoi',
+      columns: ['Tầng', 'Khối', 'Tên quy trình', 'Chỉ số chính', 'Chi tiết vận hành', 'Hệ sinh thái', 'Cảnh báo'],
+      rows: swimlanes.flatMap((lane) =>
+        lane.blocks.map((blk) => [
+          lane.badge,
+          blk.num,
+          blk.title,
+          blk.metric,
+          blk.sub,
+          blk.ecosystem,
+          blk.alertText || 'Ổn định'
+        ])
+      )
+    });
+    return {
+      title: 'Bản đồ Luồng Nghiệp vụ 12 Khối',
+      onExportExcel: () => api.export.tableXlsx(buildPayload(), 'DropshipOpsVN-Luong12Khoi.xlsx'),
+      onExportPdf: () => api.export.tablePdf(buildPayload(), 'DropshipOpsVN-Luong12Khoi.pdf')
+    };
+  }, [swimlanes, cnyRateLabel, totalActionAlerts]);
+
   return (
     <div className="ov-wrap">
       <style>{`
@@ -603,24 +629,6 @@ export default function OverviewPage({ onNavigate, notify }) {
             </span>
           </div>
 
-          <ExportButton
-            label="Xuất Excel (.xlsx)"
-            iconName="fileSpreadsheet"
-            className="btn ghost sm"
-            url={() => api.export.opsDeepXlsxUrl('all')}
-            fallbackName="DropshipOpsVN-TongHop-HeThong.xlsx"
-            notify={notify}
-          />
-
-          <ExportButton
-            label="In / Tải PDF"
-            iconName="printer"
-            className="btn ghost sm"
-            url={() => api.export.opsDeepPdfUrl('all')}
-            fallbackName="DropshipOpsVN-TongHop-HeThong.pdf"
-            notify={notify}
-          />
-
           <button
             type="button"
             className="btn ghost sm"
@@ -756,38 +764,6 @@ export default function OverviewPage({ onNavigate, notify }) {
         </div>
 
         <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-          <ExportButton
-            label="Excel 120 SKU"
-            iconName="fileSpreadsheet"
-            className="btn ghost xs"
-            url={() => api.export.sourcingXlsxUrl()}
-            fallbackName="DropshipOpsVN-NguonHang-1688.xlsx"
-            notify={notify}
-          />
-          <ExportButton
-            label="Excel Lô P&L"
-            iconName="fileSpreadsheet"
-            className="btn ghost xs"
-            url={() => api.export.ledgerXlsxUrl()}
-            fallbackName="DropshipOpsVN-SoLo-Thue2026.xlsx"
-            notify={notify}
-          />
-          <ExportButton
-            label="Excel Đơn COD"
-            iconName="fileSpreadsheet"
-            className="btn ghost xs"
-            url={() => api.export.ordersXlsxUrl()}
-            fallbackName="DropshipOpsVN-DonHang-COD.xlsx"
-            notify={notify}
-          />
-          <ExportButton
-            label="PDF Thuế KOC"
-            iconName="printer"
-            className="btn ghost xs"
-            url={() => api.export.kocTaxPdfUrl()}
-            fallbackName="DropshipOpsVN-BangKe-Thue-KOC.pdf"
-            notify={notify}
-          />
           <button
             type="button"
             className="btn ghost xs"

@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icons';
-import ExportButton from '../components/ExportButton';
 import PaginationBar from '../components/PaginationBar';
-import { api, fmtMoney } from '../api/client';
+import { api, downloadBinaryFile, fmtMoney } from '../api/client';
+import { useVinaPageExport } from '../vinacore-ui';
 
 const PAGE_SIZE_OPTIONS = [15, 25, 50];
 
@@ -303,39 +303,24 @@ export default function ReportsAnalyticsHubPage({ initialReportKey = 'revenue-pn
   const channels = Array.isArray(report?.availableChannels) ? report.availableChannels : [];
   const categories = Array.isArray(report?.availableCategories) ? report.availableCategories : [];
 
+  useVinaPageExport(() => ({
+    title: report?.title || `Báo cáo BI ${selectedKey}`,
+    onExportExcel: () =>
+      downloadBinaryFile(
+        api.export.reportXlsxUrl(selectedKey, exportFilterParams),
+        `DropshipOpsVN-BaoCao-${selectedKey}.xlsx`
+      ),
+    onExportPdf: () =>
+      downloadBinaryFile(
+        api.export.reportPdfUrl(selectedKey, exportFilterParams),
+        `DropshipOpsVN-BaoCao-${selectedKey}.pdf`
+      )
+  }), [report?.title, selectedKey, exportFilterParams]);
+
   return (
     <div className="hub-workspace">
-      {/* Left Sidebar: 8 BI Reports */}
-      <aside className="hub-sidebar" aria-label="Danh sách 8 Báo cáo Doanh thu & BI">
-        <div className="hub-sidebar-title">
-          <span>8 Báo cáo BI &amp; P&amp;L</span>
-          <span className="badge primary mono">{catalog.length || 8}</span>
-        </div>
-
-        <div className="hub-nav-list">
-          {catalog.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              data-report-key={item.key}
-              className={`hub-nav-btn ${selectedKey === item.key ? 'active' : ''}`}
-              onClick={() => {
-                setSelectedKey(item.key);
-                setPage(1);
-              }}
-              title={item.title}
-            >
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {String(item.order).padStart(2, '0')}. {item.shortTitle}
-              </span>
-              <span className="hub-nav-count">{item.categoryGroup}</span>
-            </button>
-          ))}
-        </div>
-      </aside>
-
-      {/* Main BI Report Workspace */}
-      <div className="hub-main">
+      {/* Main BI Report Workspace (8 Reports are unified directly in left Sidebar) */}
+      <div className="hub-main" style={{ width: '100%' }}>
         <div className="view-header" style={{ marginBottom: 0 }}>
           <div>
             <h1 className="view-title">
@@ -348,24 +333,6 @@ export default function ReportsAnalyticsHubPage({ initialReportKey = 'revenue-pn
           </div>
 
           <div className="row" style={{ gap: 7, flexWrap: 'wrap' }}>
-            <ExportButton
-              label="Xuất Excel (.xlsx)"
-              iconName="fileSpreadsheet"
-              className="btn sm"
-              url={() => api.export.reportXlsxUrl(selectedKey, exportFilterParams)}
-              fallbackName={`DropshipOpsVN-BaoCao-${selectedKey}.xlsx`}
-              notify={notify}
-            />
-
-            <ExportButton
-              label="In / Tải PDF"
-              iconName="printer"
-              className="btn ghost sm"
-              url={() => api.export.reportPdfUrl(selectedKey, exportFilterParams)}
-              fallbackName={`DropshipOpsVN-BaoCao-${selectedKey}.pdf`}
-              notify={notify}
-            />
-
             <button
               type="button"
               className="btn gray sm"

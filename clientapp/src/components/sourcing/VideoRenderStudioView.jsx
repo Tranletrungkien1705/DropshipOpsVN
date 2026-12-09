@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../Icons';
 import { api, fmtMoney } from '../../api/client';
+import { useVinaPageExport } from '../../vinacore-ui';
 
 const FORMAT_OPTIONS = [
   { id: 'tiktok_review_30s', label: 'TikTok Review 30s' },
@@ -668,6 +669,29 @@ export default function VideoRenderStudioView({
     () => offers.find((o) => o.skuCode === selectedSkuCode) || offers[0] || null,
     [offers, selectedSkuCode]
   );
+
+  useVinaPageExport(() => {
+    const skuLabel = selectedOffer?.skuCode || selectedSkuCode || 'SKU';
+    const buildPayload = () => ({
+      title: `Kịch bản & Storyboard Video 9:16 — ${skuLabel}`,
+      subtitle: `${selectedOffer?.productName || ''} · Định dạng: ${format} · Tone: ${tone}`,
+      fileName: `DropshipOpsVN-Video-Script-${skuLabel}`,
+      columns: ['Cảnh', 'Giai đoạn', 'Tiêu đề', 'Caption trên video', 'Lời thoại Voiceover (VN)', 'Visual Cue / CTA'],
+      rows: (editableScenes || []).map((sc, idx) => [
+        `#${sc.index ?? idx + 1}`,
+        sc.phase || 'Scene',
+        sc.headline || '—',
+        sc.caption || '—',
+        sc.voiceoverVi || '—',
+        sc.visualCue || '—'
+      ])
+    });
+    return {
+      title: `Kịch bản Video 9:16 (${skuLabel})`,
+      onExportExcel: () => api.export.tableXlsx(buildPayload(), `DropshipOpsVN-Video-${skuLabel}.xlsx`),
+      onExportPdf: () => api.export.tablePdf(buildPayload(), `DropshipOpsVN-Video-${skuLabel}.pdf`)
+    };
+  }, [selectedOffer?.skuCode, selectedOffer?.productName, selectedSkuCode, format, tone, editableScenes]);
 
   async function handleGenerateScript(overrideSku) {
     const targetSku = overrideSku || selectedSkuCode || offers[0]?.skuCode;

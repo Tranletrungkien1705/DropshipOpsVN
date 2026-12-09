@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Icon from '../../components/Icons';
-import ExportButton from '../../components/ExportButton';
 import KpiCard from '../../components/KpiCard';
-import { api, fmtDate, fmtMoney } from '../../api/client';
+import { api, downloadBinaryFile, fmtDate, fmtMoney } from '../../api/client';
+import { useVinaPageExport } from '../../vinacore-ui';
 
 export default function RmaDebitNotesPage({ notify, onNavigate }) {
   const [data, setData] = useState({ rmaStates: [], summary: {}, rmaCases: [], debitNotes: [] });
@@ -52,6 +52,12 @@ export default function RmaDebitNotesPage({ notify, onNavigate }) {
 
   const s = data.summary || {};
 
+  useVinaPageExport(() => ({
+    title: 'RMA 9 Bước & Debit Note 1688',
+    onExportExcel: () => downloadBinaryFile(api.export.opsDeepXlsxUrl('rma'), 'DropshipOpsVN-RMA-DebitNotes.xlsx'),
+    onExportPdf: () => downloadBinaryFile(api.export.opsDeepPdfUrl('rma'), 'DropshipOpsVN-RMA-DebitNotes.pdf')
+  }), []);
+
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="card">
@@ -63,8 +69,6 @@ export default function RmaDebitNotesPage({ notify, onNavigate }) {
             </p>
           </div>
           <div className="row" style={{ gap: 8 }}>
-            <ExportButton label="Xuất Excel (.xlsx)" url={api.export.opsDeepXlsxUrl('rma')} fallbackName="rma-debit-notes.xlsx" notify={notify} />
-            <ExportButton label="In / Tải PDF" iconName="printer" url={api.export.opsDeepPdfUrl('rma')} fallbackName="rma-debit-notes.pdf" notify={notify} />
             <button type="button" className="btn ghost sm" onClick={() => onNavigate?.('finance-law', 'verify-qr')}>
               <Icon name="shieldCheck" size={14} /> Mở cổng /verify QR
             </button>

@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Icon from '../../components/Icons';
-import ExportButton from '../../components/ExportButton';
 import KpiCard from '../../components/KpiCard';
 import Tt78XmlPreviewModal from '../../components/Tt78XmlPreviewModal';
 import { api, downloadBinaryFile, fmtDate, fmtMoney } from '../../api/client';
+import { useVinaPageExport } from '../../vinacore-ui';
 
 export default function Tt78AutoQueuePage({ notify }) {
   const [data, setData] = useState({ summary: {}, items: [] });
@@ -55,6 +55,12 @@ export default function Tt78AutoQueuePage({ notify }) {
 
   const s = data.summary || {};
 
+  useVinaPageExport(() => ({
+    title: 'Hàng đợi HĐĐT TT78 & Điều chỉnh 04/SS',
+    onExportExcel: () => downloadBinaryFile(api.export.opsDeepXlsxUrl('tt78'), 'DropshipOpsVN-TT78-AutoQueue.xlsx'),
+    onExportPdf: () => downloadBinaryFile(api.export.opsDeepPdfUrl('tt78'), 'DropshipOpsVN-TT78-AutoQueue.pdf')
+  }), []);
+
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="card">
@@ -66,8 +72,6 @@ export default function Tt78AutoQueuePage({ notify }) {
             </p>
           </div>
           <div className="row" style={{ gap: 8 }}>
-            <ExportButton label="Xuất Excel (.xlsx)" url={api.export.opsDeepXlsxUrl('tt78')} fallbackName="tt78-auto-queue.xlsx" notify={notify} />
-            <ExportButton label="In / Tải PDF" iconName="printer" url={api.export.opsDeepPdfUrl('tt78')} fallbackName="tt78-auto-queue.pdf" notify={notify} />
             <button type="button" className="btn primary sm" onClick={handleAutoQueue}>
               <Icon name="zap" size={14} /> Quét Delivered + 7d
             </button>

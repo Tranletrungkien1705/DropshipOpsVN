@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Icon from '../../components/Icons';
-import ExportButton from '../../components/ExportButton';
 import KpiCard from '../../components/KpiCard';
 import PaginationBar from '../../components/PaginationBar';
-import { api, fmtDate, fmtMoney } from '../../api/client';
+import { api, downloadBinaryFile, fmtDate, fmtMoney } from '../../api/client';
+import { useVinaPageExport } from '../../vinacore-ui';
 
 export default function ProcurementPoPage({ notify }) {
   const [data, setData] = useState({ summary: {}, ropSuggestions: [], purchaseOrders: [], rmbLedger: [], consolidationParcels: [] });
@@ -94,6 +94,12 @@ export default function ProcurementPoPage({ notify }) {
 
   const s = data.summary || {};
 
+  useVinaPageExport(() => ({
+    title: 'Thu mua PO 1688 & Gom kiện TQ-VN',
+    onExportExcel: () => downloadBinaryFile(api.export.opsDeepXlsxUrl('procurement'), 'DropshipOpsVN-Procurement-PO.xlsx'),
+    onExportPdf: () => downloadBinaryFile(api.export.opsDeepPdfUrl('procurement'), 'DropshipOpsVN-Procurement-PO.pdf')
+  }), []);
+
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="card">
@@ -104,10 +110,7 @@ export default function ProcurementPoPage({ notify }) {
               Quét điểm đặt lại ROP (Stock + InTransit &lt; SafetyStock), phê duyệt PO, sổ chênh lệch tỷ giá Alipay/RMB &amp; phân bổ Landed Cost theo L*W*H/6000 + C/O Form E.
             </p>
           </div>
-          <div className="row" style={{ gap: 8 }}>
-            <ExportButton label="Xuất Excel (.xlsx)" url={api.export.opsDeepXlsxUrl('procurement')} fallbackName="procurement-po.xlsx" notify={notify} />
-            <ExportButton label="In / Tải PDF" iconName="printer" url={api.export.opsDeepPdfUrl('procurement')} fallbackName="procurement-po.pdf" notify={notify} />
-          </div>
+          <button type="button" className="btn ghost sm" onClick={load}><Icon name="refresh" size={14} /> Làm mới</button>
         </div>
         <div className="kpi-grid" style={{ marginTop: 12 }}>
           <KpiCard label="SKU chạm ngưỡng ROP" value={s.ropAlertCount ?? 0} sub="Cần lên PO bù hàng" tone="warning" />

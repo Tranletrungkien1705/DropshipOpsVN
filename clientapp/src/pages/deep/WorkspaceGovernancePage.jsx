@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Icon from '../../components/Icons';
-import ExportButton from '../../components/ExportButton';
 import KpiCard from '../../components/KpiCard';
 import ConsentCheckbox from '../../components/ConsentCheckbox';
-import { api, fmtDate, fmtMoney } from '../../api/client';
+import { api, downloadBinaryFile, fmtDate, fmtMoney } from '../../api/client';
+import { useVinaPageExport } from '../../vinacore-ui';
 
 export default function WorkspaceGovernancePage({ notify }) {
   const [subTab, setSubTab] = useState('inbox');
@@ -120,6 +120,12 @@ export default function WorkspaceGovernancePage({ notify }) {
 
   const rs = rulesData.summary || {};
 
+  useVinaPageExport(() => ({
+    title: 'Quản trị Shop, RBAC 6 Vai trò & Rules If-Then',
+    onExportExcel: () => downloadBinaryFile(api.export.opsDeepXlsxUrl('workspace'), 'DropshipOpsVN-Workspace-Governance.xlsx'),
+    onExportPdf: () => downloadBinaryFile(api.export.opsDeepPdfUrl('workspace'), 'DropshipOpsVN-Workspace-Governance.pdf')
+  }), []);
+
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="card">
@@ -130,10 +136,7 @@ export default function WorkspaceGovernancePage({ notify }) {
               Cô lập tự trị 100% trong DropshipOpsVN (không liên kết nội bộ). Phân quyền 6 vai trò kèm hạn mức duyệt chi &amp; nhật ký kiểm toán bất biến.
             </p>
           </div>
-          <div className="row" style={{ gap: 8 }}>
-            <ExportButton label="Xuất Excel (.xlsx)" url={api.export.opsDeepXlsxUrl('workspace')} fallbackName="workspace-governance.xlsx" notify={notify} />
-            <ExportButton label="In / Tải PDF" iconName="printer" url={api.export.opsDeepPdfUrl('workspace')} fallbackName="workspace-governance.pdf" notify={notify} />
-          </div>
+          <button type="button" className="btn ghost sm" onClick={load}><Icon name="refresh" size={14} /> Làm mới</button>
         </div>
 
         <div className="kpi-grid" style={{ marginTop: 12 }}>

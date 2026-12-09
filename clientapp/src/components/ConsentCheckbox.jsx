@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 
 export const CONSENT_POLICY_VERSION = '2026.1';
 
@@ -13,6 +13,7 @@ export default function ConsentCheckbox({
   disabled = false
 }) {
   const [policyModalOpen, setPolicyModalOpen] = useState(false);
+  const policyBackdropDownRef = useRef(false);
 
   const handleTier1 = (checked) => {
     onChangeTier1?.(checked);
@@ -80,9 +81,13 @@ export default function ConsentCheckbox({
           role="dialog"
           aria-modal="true"
           aria-label="Chính sách Bảo vệ Dữ liệu Cá nhân NĐ 13/2023"
-          onClick={() => setPolicyModalOpen(false)}
+          onMouseDown={(e) => { policyBackdropDownRef.current = e.target === e.currentTarget; }}
+          onClick={(e) => {
+            if (policyBackdropDownRef.current && e.target === e.currentTarget) setPolicyModalOpen(false);
+            policyBackdropDownRef.current = false;
+          }}
         >
-          <div className="vc-modal" onClick={(e) => e.stopPropagation()}>
+          <div className="vc-modal">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8 }}>
               <h3 style={{ margin: 0, fontSize: 16.5, color: '#0f172a' }}>
                 Chính sách Bảo vệ Dữ liệu Cá nhân (v{policyVersion})

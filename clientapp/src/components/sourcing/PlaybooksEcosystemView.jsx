@@ -3,6 +3,7 @@ import Icon from '../Icons';
 import KpiCard from '../KpiCard';
 import { api } from '../../api/client';
 import { safeHttpUrl } from '../../utils/safety';
+import { useVinaPageExport } from '../../vinacore-ui';
 
 const STEP_STORAGE_KEY = 'dropshipopsvn.playbooks.checkedSteps.v1';
 
@@ -518,6 +519,64 @@ export default function PlaybooksEcosystemView({ notify, onNavigateSubView }) {
     });
     return { done, total };
   }, [playbooks, checkedSteps]);
+
+  useVinaPageExport(() => {
+    const buildPayload = () => {
+      if (activeView === 'cases') {
+        return {
+          title: '14 Case Nghiệp vụ Liên ứng dụng Đầu-Cuối',
+          subtitle: `Tổng số: ${filteredCases.length} case phối hợp hệ sinh thái`,
+          sheetName: 'CaseLienUngDung',
+          fileName: 'DropshipOpsVN-14Case-LienUngDung',
+          columns: ['Mã Case', 'Trụ cột', 'Tiêu đề', 'Kích hoạt', 'Chuỗi ứng dụng', 'Quy định Luật & Thuế'],
+          rows: filteredCases.map((c) => [
+            c.caseCode || '—',
+            c.pillar || '—',
+            c.title || '—',
+            c.trigger || '—',
+            (c.appChain || []).map((n) => n.appName || n.appKey).join(' -> '),
+            c.legalAndTaxRule || '—'
+          ])
+        };
+      }
+      if (activeView === 'apps') {
+        return {
+          title: 'Danh bạ 35 Ứng dụng Hệ sinh thái Vận hành',
+          subtitle: `Tổng số: ${filteredApps.length} ứng dụng trong danh bạ`,
+          sheetName: 'DanhBa35App',
+          fileName: 'DropshipOpsVN-DanhBa-35App',
+          columns: ['Mã App', 'Tên ứng dụng', 'Phân hệ', 'Vai trò trong luồng', 'Đồng bộ trực tiếp'],
+          rows: filteredApps.map((a) => [
+            a.key || '—',
+            a.name || '—',
+            a.domainLabel || a.domain || '—',
+            a.roleSummary || '—',
+            a.supportsDirectSync ? 'Có' : 'Tham chiếu'
+          ])
+        };
+      }
+      return {
+        title: '12 Playbook Luật, Thuế 2026 & Nghiệp vụ Dropshipping',
+        subtitle: `Tổng số: ${filteredPlaybooks.length} playbook · Đã kiểm tra ${totalCheckedOverall.done}/${totalCheckedOverall.total} bước`,
+        sheetName: 'PlaybookLuat2026',
+        fileName: 'DropshipOpsVN-12Playbook-Luat2026',
+        columns: ['Mã', 'Lĩnh vực', 'Tiêu đề Playbook', 'Công thức / Quy tắc nhanh', 'Số bước', 'Ứng dụng liên kết'],
+        rows: filteredPlaybooks.map((pb) => [
+          pb.code || '—',
+          pb.domain || '—',
+          pb.title || '—',
+          pb.quickFormulaOrRule || pb.summary || '—',
+          String((pb.steps || []).length),
+          pb.ecosystemAppName || 'DropshipOpsVN'
+        ])
+      };
+    };
+    return {
+      title: '12 Playbook Luật 2026 & Danh bạ 35 App',
+      onExportExcel: () => api.export.tableXlsx(buildPayload(), 'DropshipOpsVN-Playbook-Luat2026.xlsx'),
+      onExportPdf: () => api.export.tablePdf(buildPayload(), 'DropshipOpsVN-Playbook-Luat2026.pdf')
+    };
+  }, [activeView, filteredPlaybooks, filteredCases, filteredApps, totalCheckedOverall.done, totalCheckedOverall.total]);
 
   return (
     <div className="pe-root">

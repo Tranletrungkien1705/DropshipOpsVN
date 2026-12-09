@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Icon from '../../components/Icons';
-import ExportButton from '../../components/ExportButton';
 import KpiCard from '../../components/KpiCard';
-import { api, fmtMoney } from '../../api/client';
+import { api, downloadBinaryFile, fmtMoney } from '../../api/client';
+import { useVinaPageExport } from '../../vinacore-ui';
 
 export default function ReconcileCashflowPage({ notify }) {
   const [recon, setRecon] = useState({ summary: {}, batches: [], disputes: [] });
@@ -47,6 +47,12 @@ export default function ReconcileCashflowPage({ notify }) {
   const rs = recon.summary || {};
   const cs = cash.summary || {};
 
+  useVinaPageExport(() => ({
+    title: 'Đối soát 3 Chiều & Dòng tiền 6 Hũ',
+    onExportExcel: () => downloadBinaryFile(api.export.opsDeepXlsxUrl('reconciliation'), 'DropshipOpsVN-DoiSoat-6Hu.xlsx'),
+    onExportPdf: () => downloadBinaryFile(api.export.opsDeepPdfUrl('reconciliation'), 'DropshipOpsVN-DoiSoat-6Hu.pdf')
+  }), []);
+
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="card">
@@ -58,8 +64,6 @@ export default function ReconcileCashflowPage({ notify }) {
             </p>
           </div>
           <div className="row" style={{ gap: 8 }}>
-            <ExportButton label="Xuất Excel (.xlsx)" url={api.export.opsDeepXlsxUrl('reconciliation')} fallbackName="reconcile-cashflow.xlsx" notify={notify} />
-            <ExportButton label="In / Tải PDF" iconName="printer" url={api.export.opsDeepPdfUrl('reconciliation')} fallbackName="reconcile-cashflow.pdf" notify={notify} />
             <button type="button" className="btn primary sm" onClick={handleRun3Way}>
               <Icon name="zap" size={14} /> Chạy Đối soát 3 Chiều
             </button>

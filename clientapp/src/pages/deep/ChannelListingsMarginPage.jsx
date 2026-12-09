@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Icon from '../../components/Icons';
-import ExportButton from '../../components/ExportButton';
 import KpiCard from '../../components/KpiCard';
 import PaginationBar from '../../components/PaginationBar';
-import { api, fmtMoney } from '../../api/client';
+import { api, downloadBinaryFile, fmtMoney } from '../../api/client';
+import { useVinaPageExport } from '../../vinacore-ui';
 
 export default function ChannelListingsMarginPage({ notify }) {
   const [data, setData] = useState({ summary: {}, listings: [], alerts: [] });
@@ -61,6 +61,12 @@ export default function ChannelListingsMarginPage({ notify }) {
 
   const s = data.summary || {};
 
+  useVinaPageExport(() => ({
+    title: 'Niêm yết Đa sàn & Margin Guard',
+    onExportExcel: () => downloadBinaryFile(api.export.opsDeepXlsxUrl('listings'), 'DropshipOpsVN-MarginGuard-Listings.xlsx'),
+    onExportPdf: () => downloadBinaryFile(api.export.opsDeepPdfUrl('listings'), 'DropshipOpsVN-MarginGuard-Listings.pdf')
+  }), []);
+
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="card">
@@ -71,10 +77,7 @@ export default function ChannelListingsMarginPage({ notify }) {
               1 Master SKU → TikTok / Shopee / Lazada / B2B kèm bộ đệm tồn kho (Stock Buffer). Tự động báo Vàng (5–15%) &amp; Đỏ (&lt;5%) với 1-click Áp Combo B2B hoặc Tạm dừng Ads.
             </p>
           </div>
-          <div className="row" style={{ gap: 8 }}>
-            <ExportButton label="Xuất Excel (.xlsx)" url={api.export.opsDeepXlsxUrl('listings')} fallbackName="listings-margin-guard.xlsx" notify={notify} />
-            <ExportButton label="In / Tải PDF" iconName="printer" url={api.export.opsDeepPdfUrl('listings')} fallbackName="listings-margin-guard.pdf" notify={notify} />
-          </div>
+          <button type="button" className="btn ghost sm" onClick={load}><Icon name="refresh" size={14} /> Làm mới</button>
         </div>
 
         <div className="kpi-grid" style={{ marginTop: 12 }}>

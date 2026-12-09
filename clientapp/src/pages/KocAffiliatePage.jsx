@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import DetailDrawer from '../components/DetailDrawer';
 import Icon from '../components/Icons';
-import ExportButton from '../components/ExportButton';
 import KpiCard from '../components/KpiCard';
 import PaginationBar from '../components/PaginationBar';
-import { api, fmtMoney } from '../api/client';
+import { api, downloadBinaryFile, fmtMoney } from '../api/client';
+import { useVinaPageExport } from '../vinacore-ui';
 
 const PLATFORMS = [
   'Tất cả',
@@ -280,6 +280,8 @@ export default function KocAffiliatePage({ offers = [], notify }) {
   const [selectedCampaignId, setSelectedCampaignId] = useState(null);
   const [drawerTab, setDrawerTab] = useState('performance');
   const [drawerBusyId, setDrawerBusyId] = useState(null);
+  const createBackdropDownRef = useRef(false);
+  const editBackdropDownRef = useRef(false);
 
   const manualRefreshAbortRef = useRef(null);
   const manualRefreshTimerRef = useRef(null);
@@ -549,6 +551,12 @@ export default function KocAffiliatePage({ offers = [], notify }) {
     setDrawerTab(initialTab);
   };
 
+  useVinaPageExport(() => ({
+    title: 'KOC / Affiliate Seeding & Khấu trừ Thuế (7% / 10%)',
+    onExportExcel: () => downloadBinaryFile(api.export.kocXlsxUrl(), 'DropshipOpsVN-KOC-Affiliate-Thue.xlsx'),
+    onExportPdf: () => downloadBinaryFile(api.export.kocTaxPdfUrl(), 'DropshipOpsVN-BangKe-Thue-KOC.pdf')
+  }), []);
+
   const handleQuickDrawerStatus = async (campaign, nextStatus) => {
     setDrawerBusyId(campaign.id);
     try {
@@ -584,22 +592,6 @@ export default function KocAffiliatePage({ offers = [], notify }) {
           </p>
         </div>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <ExportButton
-            label="Xuất Excel KOC (.xlsx)"
-            iconName="fileSpreadsheet"
-            className="btn ghost"
-            url={() => api.export.kocXlsxUrl()}
-            fallbackName="DropshipOpsVN-KOC-Affiliate-Thue.xlsx"
-            notify={notifyRef.current}
-          />
-          <ExportButton
-            label="Tải Bảng kê Thuế KOC (.pdf)"
-            iconName="printer"
-            className="btn ghost"
-            url={() => api.export.kocTaxPdfUrl()}
-            fallbackName="DropshipOpsVN-BangKe-Thue-KOC.pdf"
-            notify={notifyRef.current}
-          />
           <button type="button" className="btn ghost" onClick={manualRefresh} disabled={loading}>
             <Icon name="refresh" size={15} />
             Làm mới
@@ -1072,7 +1064,17 @@ export default function KocAffiliatePage({ offers = [], notify }) {
 
       {/* Create KOC Modal */}
       {showCreate && (
-        <div className="modal-bg" role="dialog" aria-modal="true" aria-labelledby="create-koc-title">
+        <div
+          className="modal-bg"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="create-koc-title"
+          onMouseDown={(e) => { createBackdropDownRef.current = e.target === e.currentTarget; }}
+          onClick={(e) => {
+            if (!creating && createBackdropDownRef.current && e.target === e.currentTarget) setShowCreate(false);
+            createBackdropDownRef.current = false;
+          }}
+        >
           <div className="modal">
             <div className="modal-head">
               <h2 id="create-koc-title">Tạo chiến dịch KOC / Affiliate &amp; Dự toán thuế</h2>
@@ -1304,7 +1306,17 @@ export default function KocAffiliatePage({ offers = [], notify }) {
 
       {/* Inline Update GMV / Orders / Status Modal */}
       {editingRow && (
-        <div className="modal-bg" role="dialog" aria-modal="true" aria-labelledby="edit-koc-title">
+        <div
+          className="modal-bg"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-koc-title"
+          onMouseDown={(e) => { editBackdropDownRef.current = e.target === e.currentTarget; }}
+          onClick={(e) => {
+            if (!savingEdit && editBackdropDownRef.current && e.target === e.currentTarget) setEditingRow(null);
+            editBackdropDownRef.current = false;
+          }}
+        >
           <div className="modal" style={{ width: 'min(540px, 100%)' }}>
             <div className="modal-head">
               <h2 id="edit-koc-title">

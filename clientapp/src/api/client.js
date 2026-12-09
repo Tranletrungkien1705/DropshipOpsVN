@@ -54,6 +54,46 @@ function parseContentDispositionFilename(headerValue, fallbackName) {
   return fallbackName;
 }
 
+export async function downloadPostBinaryFile(url, body, fallbackName = 'dropshipopsvn-export') {
+  const res = await fetch(`${BASE}${url}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body || {})
+  });
+  if (!res.ok) {
+    let errMsg = `Không thể xuất tệp (HTTP ${res.status}).`;
+    try {
+      const text = await res.text();
+      if (text) {
+        try {
+          const json = JSON.parse(text);
+          errMsg = json?.message || json?.title || errMsg;
+        } catch {
+          errMsg = text;
+        }
+      }
+    } catch {
+      // Ignore secondary parse failure
+    }
+    throw new Error(errMsg);
+  }
+
+  const blob = await res.blob();
+  const filename = parseContentDispositionFilename(
+    res.headers.get('content-disposition'),
+    fallbackName
+  );
+  const blobUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+  return { filename, size: blob.size };
+}
+
 export async function downloadBinaryFile(url, fallbackName = 'dropshipopsvn-export') {
   const res = await fetch(`${BASE}${url}`, { method: 'GET' });
   if (!res.ok) {
@@ -204,7 +244,11 @@ export const api = {
     reportXlsxUrl: (reportKey, params = {}) => `/api/v1/export/reports/${encodeURIComponent(reportKey)}.xlsx${toQs(params)}`,
     reportPdfUrl: (reportKey, params = {}) => `/api/v1/export/reports/${encodeURIComponent(reportKey)}.pdf${toQs(params)}`,
     opsDeepXlsxUrl: (section) => `/api/v1/export/ops-deep/${encodeURIComponent(section)}.xlsx`,
-    opsDeepPdfUrl: (section) => `/api/v1/export/ops-deep/${encodeURIComponent(section)}.pdf`
+    opsDeepPdfUrl: (section) => `/api/v1/export/ops-deep/${encodeURIComponent(section)}.pdf`,
+    tableXlsx: (payload, fallbackName = 'DropshipOpsVN-BaoCao.xlsx') =>
+      downloadPostBinaryFile('/api/v1/export/table.xlsx', payload, fallbackName),
+    tablePdf: (payload, fallbackName = 'DropshipOpsVN-BaoCao.pdf') =>
+      downloadPostBinaryFile('/api/v1/export/table.pdf', payload, fallbackName)
   },
 
   // Wave 3 — Deep Operational Core (OMS 15-State, PO/Consolidation, WMS, RMA, /verify)

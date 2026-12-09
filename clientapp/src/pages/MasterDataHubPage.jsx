@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icons';
-import ExportButton from '../components/ExportButton';
 import PaginationBar from '../components/PaginationBar';
-import { api, fmtMoney } from '../api/client';
+import { api, downloadBinaryFile, fmtMoney } from '../api/client';
+import { useVinaPageExport } from '../vinacore-ui';
 
 const PAGE_SIZE_OPTIONS = [15, 25, 50];
 
@@ -84,6 +84,8 @@ export default function MasterDataHubPage({ initialMasterKey = 'products', notif
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const formBackdropDownRef = useRef(false);
+  const deleteBackdropDownRef = useRef(false);
 
   const notifyRef = useRef(notify);
   useEffect(() => {
@@ -263,49 +265,24 @@ export default function MasterDataHubPage({ initialMasterKey = 'products', notif
     }
   }
 
+  useVinaPageExport(() => ({
+    title: listData?.title || activeMeta?.title || `Danh mục Master ${selectedKey}`,
+    onExportExcel: () =>
+      downloadBinaryFile(
+        api.export.masterXlsxUrl(selectedKey, { q: debouncedSearch }),
+        `DropshipOpsVN-Master-${selectedKey}.xlsx`
+      ),
+    onExportPdf: () =>
+      downloadBinaryFile(
+        api.export.masterPdfUrl(selectedKey, { q: debouncedSearch }),
+        `DropshipOpsVN-Master-${selectedKey}.pdf`
+      )
+  }), [listData?.title, activeMeta?.title, selectedKey, debouncedSearch]);
+
   return (
     <div className="hub-workspace">
-      {/* Left Sidebar: 10 Master Tables */}
-      <aside className="hub-sidebar" aria-label="Danh sách 10 bảng Master Data">
-        <div className="hub-sidebar-title">
-          <span>10 Danh mục Master</span>
-          <span className="badge primary mono">
-            {catalog.reduce((acc, c) => acc + (c.count || 0), 0)}
-          </span>
-        </div>
-
-        <div className="input-icon-wrap">
-          <Icon name="search" size={14} className="input-icon-left" />
-          <input
-            type="text"
-            placeholder="Lọc nhanh 10 danh mục..."
-            value={sidebarFilter}
-            onChange={(e) => setSidebarFilter(e.target.value)}
-            style={{ paddingLeft: 30, fontSize: 12.2 }}
-          />
-        </div>
-
-        <div className="hub-nav-list">
-          {filteredCatalog.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              data-master-key={item.key}
-              className={`hub-nav-btn ${selectedKey === item.key ? 'active' : ''}`}
-              onClick={() => handleSelectMaster(item.key)}
-              title={item.title}
-            >
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {String(item.order).padStart(2, '0')}. {item.shortTitle}
-              </span>
-              <span className="hub-nav-count">{item.count}</span>
-            </button>
-          ))}
-        </div>
-      </aside>
-
-      {/* Main Workspace */}
-      <div className="hub-main">
+      {/* Main Workspace (10 Masters are unified directly in left Sidebar) */}
+      <div className="hub-main" style={{ width: '100%' }}>
         <div className="view-header" style={{ marginBottom: 0 }}>
           <div>
             <h1 className="view-title">
@@ -322,24 +299,6 @@ export default function MasterDataHubPage({ initialMasterKey = 'products', notif
               <Icon name="plus" size={14} />
               <span>+ Thêm mới</span>
             </button>
-
-            <ExportButton
-              label="Xuất Excel (.xlsx)"
-              iconName="fileSpreadsheet"
-              className="btn ghost sm"
-              url={() => api.export.masterXlsxUrl(selectedKey, { q: debouncedSearch })}
-              fallbackName={`DropshipOpsVN-Master-${selectedKey}.xlsx`}
-              notify={notify}
-            />
-
-            <ExportButton
-              label="In / Tải PDF"
-              iconName="printer"
-              className="btn ghost sm"
-              url={() => api.export.masterPdfUrl(selectedKey, { q: debouncedSearch })}
-              fallbackName={`DropshipOpsVN-Master-${selectedKey}.pdf`}
-              notify={notify}
-            />
 
             <button
               type="button"
@@ -492,7 +451,17 @@ export default function MasterDataHubPage({ initialMasterKey = 'products', notif
 
       {/* Create / Edit Modal */}
       {modalOpen && (
-        <div className="modal-bg" role="dialog" aria-modal="true" aria-label={editingRow ? 'Sửa bản ghi Master' : 'Thêm mới bản ghi Master'}>
+        <div
+          className="modal-bg"
+          role="dialog"
+          aria-modal="true"
+          aria-label={editingRow ? 'Sửa bản ghi Master' : 'Thêm mới bản ghi Master'}
+          onMouseDown={(e) => { formBackdropDownRef.current = e.target === e.currentTarget; }}
+          onClick={(e) => {
+            if (!saving && formBackdropDownRef.current && e.target === e.currentTarget) setModalOpen(false);
+            formBackdropDownRef.current = false;
+          }}
+        >
           <div className="modal wide">
             <div className="modal-head">
               <h2>
@@ -584,7 +553,17 @@ export default function MasterDataHubPage({ initialMasterKey = 'products', notif
 
       {/* Delete Confirm Modal */}
       {deleteTarget && (
-        <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Xác nhận xóa bản ghi">
+        <div
+          className="modal-bg"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Xác nhận xóa bản ghi"
+          onMouseDown={(e) => { deleteBackdropDownRef.current = e.target === e.currentTarget; }}
+          onClick={(e) => {
+            if (!deleting && deleteBackdropDownRef.current && e.target === e.currentTarget) setDeleteTarget(null);
+            deleteBackdropDownRef.current = false;
+          }}
+        >
           <div className="modal" style={{ width: 'min(440px, 100%)' }}>
             <div className="modal-head">
               <h2>Xác nhận xóa bản ghi</h2>

@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../Icons';
-import ExportButton from '../ExportButton';
 import KpiCard from '../KpiCard';
 import Tt78XmlPreviewModal from '../Tt78XmlPreviewModal';
-import { api, fmtDate, fmtMoney } from '../../api/client';
+import { api, downloadBinaryFile, fmtDate, fmtMoney } from '../../api/client';
 import { safeHttpUrl } from '../../utils/safety';
+import { useVinaPageExport } from '../../vinacore-ui';
 
 const MAX_WARMUP_RETRIES = 24;
 const MAX_TRANSIENT_RETRIES = 6;
@@ -447,11 +447,47 @@ export default function ShipmentLedgerView({
   const [batchForm, setBatchForm] = useState(INITIAL_BATCH_FORM);
   const [creatingBatch, setCreatingBatch] = useState(false);
   const [tt78ModalOpen, setTt78ModalOpen] = useState(false);
+  const createBackdropDownRef = useRef(false);
 
   const notifyRef = useRef(notify);
   useEffect(() => {
     notifyRef.current = notify;
   }, [notify]);
+
+  useVinaPageExport(() => {
+    const batchesList = overview?.batches || [];
+    return {
+      title: activeBatch
+        ? `Sổ Lô Thuế 2026 & Kho GPS (${activeBatch.batchCode})`
+        : 'Sổ Lô Thuế 2026, Kho MiniWMS & Bản đồ GPS TQ-VN',
+      onExportExcel: () =>
+        downloadBinaryFile(api.export.ledgerXlsxUrl(), 'DropshipOpsVN-SoLo-Thue2026.xlsx'),
+      onExportPdf: () =>
+        activeBatch?.id
+          ? downloadBinaryFile(
+              api.export.batchPnlPdfUrl(activeBatch.id),
+              `DropshipOpsVN-QuyetToan-${activeBatch.batchCode || activeBatch.id}.pdf`
+            )
+          : api.export.tablePdf(
+              {
+                title: 'Sổ Cái Lô hàng, Thuế 2026 & Kho MiniWMS',
+                subtitle: `Tổng số lô: ${batchesList.length}`,
+                fileName: 'DropshipOpsVN-SoLo-Thue2026',
+                columns: ['Mã lô', 'SKU', 'Sản phẩm', 'Chế độ thuế', 'Giai đoạn', 'SLA', 'Tồn kho'],
+                rows: batchesList.map((b) => [
+                  b.batchCode || '—',
+                  b.skuCode || '—',
+                  b.productName || '—',
+                  b.taxEntityType || '—',
+                  String(b.currentStage || 1),
+                  b.slaStatus || '—',
+                  String(b.stockAvailable ?? 0)
+                ])
+              },
+              'DropshipOpsVN-SoLo-Thue2026.pdf'
+            )
+    };
+  }, [activeBatch?.id, activeBatch?.batchCode, overview?.batches]);
 
   useEffect(() => {
     setActiveSubTab(resolveSubTab(initialSubTab));
@@ -1130,22 +1166,6 @@ export default function ShipmentLedgerView({
                     </div>
                   </div>
                   <div className="row" style={{ gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                    <ExportButton
-                      label="Xuất Excel Sổ Lô (.xlsx)"
-                      iconName="fileSpreadsheet"
-                      className="btn ghost xs"
-                      url={() => api.export.ledgerXlsxUrl()}
-                      fallbackName="DropshipOpsVN-SoLo-Thue2026.xlsx"
-                      notify={notify}
-                    />
-                    <ExportButton
-                      label="Tải Phiếu P&L & Thuế (.pdf)"
-                      iconName="printer"
-                      className="btn ghost xs"
-                      url={() => api.export.batchPnlPdfUrl(activeBatch.id)}
-                      fallbackName={`DropshipOpsVN-QuyetToan-${activeBatch.batchCode || activeBatch.id}.pdf`}
-                      notify={notify}
-                    />
                     <button
                       type="button"
                       className="btn xs"
@@ -2595,7 +2615,17 @@ export default function ShipmentLedgerView({
 
       {/* ── Create Batch Modal (100% Public) ─────────────────────────────────── */}
       {createOpen && (
-        <div className="modal-bg" role="dialog" aria-modal="true" aria-labelledby="create-batch-title">
+        <div
+          className="modal-bg"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="create-batch-title"
+          onMouseDown={(e) => { createBackdropDownRef.current = e.target === e.currentTarget; }}
+          onClick={(e) => {
+            if (!creatingBatch && createBackdropDownRef.current && e.target === e.currentTarget) setCreateOpen(false);
+            createBackdropDownRef.current = false;
+          }}
+        >
           <div className="modal wide">
             <div className="modal-head">
               <h2 id="create-batch-title">Tạo Lô hàng Nhập khẩu Mới</h2>

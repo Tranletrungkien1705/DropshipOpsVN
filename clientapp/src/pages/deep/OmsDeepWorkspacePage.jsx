@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../../components/Icons';
-import ExportButton from '../../components/ExportButton';
 import KpiCard from '../../components/KpiCard';
 import PaginationBar from '../../components/PaginationBar';
-import { api, fmtDate, fmtMoney } from '../../api/client';
+import { api, downloadBinaryFile, fmtDate, fmtMoney } from '../../api/client';
+import { useVinaPageExport } from '../../vinacore-ui';
 
 export default function OmsDeepWorkspacePage({ notify }) {
   const [data, setData] = useState({ states15: [], summary: {}, orders: [], rescueQueue: [], recentHistories: [] });
@@ -14,6 +14,7 @@ export default function OmsDeepWorkspacePage({ notify }) {
   const [pageSize, setPageSize] = useState(15);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const createBackdropDownRef = useRef(false);
   const [mergeTarget, setMergeTarget] = useState({ primary: 'DH-261204', secondary: 'DH-261212' });
   const [form, setForm] = useState({
     customerName: 'Nguyễn Thanh Hải',
@@ -128,6 +129,12 @@ export default function OmsDeepWorkspacePage({ notify }) {
 
   const s = data.summary || {};
 
+  useVinaPageExport(() => ({
+    title: 'OMS 15 Trạng thái & Giải cứu COD',
+    onExportExcel: () => downloadBinaryFile(api.export.opsDeepXlsxUrl('oms'), 'DropshipOpsVN-OMS-15-State.xlsx'),
+    onExportPdf: () => downloadBinaryFile(api.export.opsDeepPdfUrl('oms'), 'DropshipOpsVN-OMS-15-State.pdf')
+  }), []);
+
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="card">
@@ -139,8 +146,7 @@ export default function OmsDeepWorkspacePage({ notify }) {
             </p>
           </div>
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <ExportButton label="Xuất Excel (.xlsx)" url={api.export.opsDeepXlsxUrl('oms')} fallbackName="oms-15-state.xlsx" notify={notify} />
-            <ExportButton label="In / Tải PDF" iconName="printer" url={api.export.opsDeepPdfUrl('oms')} fallbackName="oms-15-state.pdf" notify={notify} />
+            <button type="button" className="btn ghost sm" onClick={load}><Icon name="refresh" size={14} /> Làm mới</button>
             <button type="button" className="btn primary sm" onClick={() => setCreateOpen(true)}>
               <Icon name="plus" size={14} />
               <span>Tạo đơn đa dòng</span>
@@ -304,8 +310,18 @@ export default function OmsDeepWorkspacePage({ notify }) {
       )}
 
       {createOpen && (
-        <div className="modal-backdrop" onClick={() => setCreateOpen(false)}>
-          <div className="modal-card" style={{ maxWidth: 600 }} onClick={(e) => e.stopPropagation()}>
+        <div
+          className="modal-bg"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Tạo Đơn Đa dòng & Phân rã Combo BOM"
+          onMouseDown={(e) => { createBackdropDownRef.current = e.target === e.currentTarget; }}
+          onClick={(e) => {
+            if (createBackdropDownRef.current && e.target === e.currentTarget) setCreateOpen(false);
+            createBackdropDownRef.current = false;
+          }}
+        >
+          <div className="modal" style={{ maxWidth: 600 }}>
             <div className="card-head">
               <h3 style={{ margin: 0 }}>Tạo Đơn Đa dòng &amp; Phân rã Combo BOM</h3>
               <button type="button" className="btn ghost xs" onClick={() => setCreateOpen(false)}>Đóng</button>

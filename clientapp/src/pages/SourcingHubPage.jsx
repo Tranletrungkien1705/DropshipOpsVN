@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icons';
-import ExportButton from '../components/ExportButton';
 import SkuAnalysis360Drawer from '../components/sourcing/SkuAnalysis360Drawer';
 import KpiCard from '../components/KpiCard';
 import PaginationBar from '../components/PaginationBar';
-import { api, fmtDate, fmtMoney } from '../api/client';
+import { api, downloadBinaryFile, fmtDate, fmtMoney } from '../api/client';
 import { safeHttpUrl } from '../utils/safety';
+import { useVinaPageExport } from '../vinacore-ui';
 
 const CATEGORIES = [
   'Tất cả',
@@ -322,6 +322,8 @@ export default function SourcingHubPage({
   const autoProbeDoneRef = useRef(false);
 
   const isMountedRef = useRef(true);
+  const offerBackdropDownRef = useRef(false);
+  const bulkBackdropDownRef = useRef(false);
 
   const navigateSubView = useCallback((targetSub) => {
     if (typeof onSelectSubView === 'function') {
@@ -673,6 +675,157 @@ export default function SourcingHubPage({
     []
   );
   const doneStepsCount = allChecklistSteps.filter((s) => Boolean(checklist[s.id])).length;
+
+  useVinaPageExport(() => {
+    if (subView === 'scanner') {
+      const buildPayload = () => {
+        const trendAlerts = Array.isArray(scanner?.trendAlerts) ? scanner.trendAlerts : [];
+        const recentLogs = Array.isArray(scanner?.recentLogs) ? scanner.recentLogs : [];
+        const rows = [
+          ...trendAlerts.map((a) => [
+            'Tin xu hướng Live',
+            a.signalCategory || 'Thị trường TMĐT',
+            a.impactLevel || 'Trung bình',
+            a.title || '—',
+            a.actionHint || '—'
+          ]),
+          ...recentLogs.map((l) => [
+            'Nhật ký Job Quét',
+            l.triggerSource || 'Công khai',
+            l.status || 'Success',
+            `Quét ${l.totalSkusScanned ?? 0} SKU (${l.winnerCount ?? 0} Winner / ${l.trapCount ?? 0} Bẫy)`,
+            l.topOpportunitySummary || '—'
+          ])
+        ];
+        return {
+          title: 'Job Quét Thị trường Đa nguồn & Tin TMĐT Live',
+          subtitle: `FX 1 CNY = ${Math.round(Number(cnyRate) || 3550).toLocaleString('vi-VN')}đ · ${trendAlerts.length} tin Live · ${recentLogs.length} lượt quét`,
+          fileName: 'DropshipOpsVN-Scanner-Live',
+          columns: ['Loại', 'Nguồn / Phân nhóm', 'Mức độ / Trạng thái', 'Tiêu đề / Kết quả', 'Gợi ý hành động'],
+          rows
+        };
+      };
+      return {
+        title: 'Job Quét Thị trường & Tin TMĐT Live',
+        onExportExcel: () => api.export.tableXlsx(buildPayload(), 'DropshipOpsVN-Scanner-Live.xlsx'),
+        onExportPdf: () => api.export.tablePdf(buildPayload(), 'DropshipOpsVN-Scanner-Live.pdf')
+      };
+    }
+
+    if (subView === 'arbitrage') {
+      const evalPool = allOffers.length > 0 ? allOffers : items;
+      const buildPayload = () => ({
+        title: 'Phá vỡ Giá vốn 1688 & Bẫy Đại Dương Đỏ (15 Ngành)',
+        subtitle: `Chế độ: ${mode} · Kênh: ${channel} · Tỷ lệ hoàn: ${getSafeReturnRatePct(returnRatePct)}%`,
+        fileName: 'DropshipOpsVN-Arbitrage-1688',
+        columns: ['SKU', 'Sản phẩm', 'Ngành', 'Nguồn', 'Giá vốn VNĐ', 'Giá TikTok VN', 'Lãi ròng VNĐ', 'Biên ròng %', 'Kết luận'],
+        rows: evalPool.map((x) => [
+          x.skuCode,
+          x.productName,
+          x.category,
+          x.sourcePlatform,
+          fmtMoney(x.activeLandedCostVnd),
+          fmtMoney(x.marketPriceTikTokVn),
+          fmtMoney(x.netProfitVnd),
+          `${Number(x.netMarginPct || 0).toFixed(1)}%`,
+          x.verdict
+        ])
+      });
+      return {
+        title: 'Phá vỡ Giá vốn 1688 & 15 Ngành',
+        onExportExcel: () => api.export.tableXlsx(buildPayload(), 'DropshipOpsVN-Arbitrage-1688.xlsx'),
+        onExportPdf: () => api.export.tablePdf(buildPayload(), 'DropshipOpsVN-Arbitrage-1688.pdf')
+      };
+    }
+
+    if (subView === 'validation-14d') {
+      const topWinners = summary?.topWinners || [];
+      const buildPayload = () => ({
+        title: 'Kế hoạch Test Mẫu 14 Ngày & Top SKU Winner',
+        subtitle: `Tiến độ checklist: ${doneStepsCount}/${allChecklistSteps.length} bước`,
+        fileName: 'DropshipOpsVN-TestMau-14Ngay',
+        columns: ['Nhóm / Thứ tự', 'Mã / SKU', 'Nội dung / Sản phẩm', 'Đơn vị / Giai đoạn', 'Giá vốn / Trạng thái', 'Biên lãi / Ghi chú'],
+        rows: [
+          ...topWinners.map((w, idx) => [
+            `Top Winner #${idx + 1}`,
+            w.skuCode,
+            w.productName,
+            w.supplierName,
+            fmtMoney(w.activeLandedCostVnd),
+            `${fmtMoney(w.netProfitVnd)} (${Number(w.netMarginPct || 0).toFixed(1)}%)`
+          ]),
+          ...TEST_14D_PHASES.flatMap((p) =>
+            p.steps.map((s) => [
+              p.days,
+              s.id,
+              p.title,
+              p.badge,
+              checklist[s.id] ? 'Đã hoàn tất' : 'Chưa tick',
+              s.text
+            ])
+          )
+        ]
+      });
+      return {
+        title: 'Kế hoạch Test Mẫu 14 Ngày',
+        onExportExcel: () => api.export.tableXlsx(buildPayload(), 'DropshipOpsVN-TestMau-14Ngay.xlsx'),
+        onExportPdf: () => api.export.tablePdf(buildPayload(), 'DropshipOpsVN-TestMau-14Ngay.pdf')
+      };
+    }
+
+    // Default: suppliers (120 SKUs)
+    const buildSuppliersPdfPayload = () => ({
+      title: 'Danh mục Nguồn hàng 1688 & Đối chiếu Giá vốn TikTok VN',
+      subtitle: `FX 1 CNY = ${Math.round(Number(cnyRate) || 3550).toLocaleString('vi-VN')}đ · Chế độ: ${mode} · Kênh: ${channel} · ${items.length} SKU`,
+      fileName: 'DropshipOpsVN-NguonHang-1688',
+      columns: ['SKU', 'Sản phẩm', 'Ngành', 'Nguồn / NCC', 'Vốn lẻ/chọn VNĐ', 'TikTok VN', 'Lãi ròng', 'Biên %', 'Kết luận'],
+      rows: items.map((x) => [
+        x.skuCode,
+        x.productName,
+        x.category,
+        `${x.sourcePlatform} · ${x.supplierName}`,
+        fmtMoney(x.activeLandedCostVnd),
+        fmtMoney(x.marketPriceTikTokVn),
+        fmtMoney(x.netProfitVnd),
+        `${Number(x.netMarginPct || 0).toFixed(1)}%`,
+        x.verdict
+      ])
+    });
+
+    return {
+      title: 'NCC 1688 & Giá vốn TikTok VN (120 SKU)',
+      onExportExcel: () =>
+        downloadBinaryFile(
+          api.export.sourcingXlsxUrl({
+            cnyRate,
+            mode,
+            channel,
+            returnRatePct: getSafeReturnRatePct(returnRatePct),
+            category: categoryFilter !== 'Tất cả' ? categoryFilter : undefined,
+            verdict: verdictFilter !== 'Tất cả' ? verdictFilter : undefined,
+            search: searchQuery.trim() || undefined
+          }),
+          'DropshipOpsVN-NguonHang-1688.xlsx'
+        ),
+      onExportPdf: () => api.export.tablePdf(buildSuppliersPdfPayload(), 'DropshipOpsVN-NguonHang-1688.pdf')
+    };
+  }, [
+    subView,
+    scanner,
+    cnyRate,
+    mode,
+    channel,
+    returnRatePct,
+    categoryFilter,
+    verdictFilter,
+    searchQuery,
+    items,
+    allOffers,
+    summary,
+    doneStepsCount,
+    allChecklistSteps.length,
+    checklist
+  ]);
 
   function openCreateModal() {
     setEditingId(null);
@@ -1097,24 +1250,6 @@ export default function SourcingHubPage({
               <Icon name="download" size={14} />
               <span>Xuất CSV</span>
             </button>
-            <ExportButton
-              label="Xuất Excel (.xlsx)"
-              iconName="fileSpreadsheet"
-              className="btn ghost sm"
-              url={() =>
-                api.export.sourcingXlsxUrl({
-                  cnyRate,
-                  mode,
-                  channel,
-                  returnRatePct: getSafeReturnRatePct(returnRatePct),
-                  category: categoryFilter !== 'Tất cả' ? categoryFilter : undefined,
-                  verdict: verdictFilter !== 'Tất cả' ? verdictFilter : undefined,
-                  search: searchQuery.trim() || undefined
-                })
-              }
-              fallbackName="DropshipOpsVN-NguonHang-1688.xlsx"
-              notify={notifyRef.current}
-            />
             <button type="button" className="btn ghost sm" onClick={openBulkImportModal}>
               <Icon name="layers" size={14} />
               <span>Nhập CSV / Hàng loạt</span>
@@ -2601,8 +2736,15 @@ export default function SourcingHubPage({
       />
 
       {modalOpen && (
-        <div className="modal-bg" onClick={() => setModalOpen(false)}>
-          <div className="modal wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={editingId ? 'Sửa hồ sơ nguồn hàng' : 'Thêm NCC mới'}>
+        <div
+          className="modal-bg"
+          onMouseDown={(e) => { offerBackdropDownRef.current = e.target === e.currentTarget; }}
+          onClick={(e) => {
+            if (!saving && offerBackdropDownRef.current && e.target === e.currentTarget) setModalOpen(false);
+            offerBackdropDownRef.current = false;
+          }}
+        >
+          <div className="modal wide" role="dialog" aria-modal="true" aria-label={editingId ? 'Sửa hồ sơ nguồn hàng' : 'Thêm NCC mới'}>
             <div className="modal-head">
               <h2>{editingId ? `Cập nhật NCC ${form.skuCode}` : 'Thêm Nhà cung cấp / Nguồn hàng mới'}</h2>
               <button type="button" className="btn gray xs" onClick={() => setModalOpen(false)} aria-label="Đóng">
@@ -2731,8 +2873,15 @@ export default function SourcingHubPage({
       )}
 
       {bulkOpen && (
-        <div className="modal-bg" onClick={() => setBulkOpen(false)}>
-          <div className="modal wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Nhập hàng loạt CSV">
+        <div
+          className="modal-bg"
+          onMouseDown={(e) => { bulkBackdropDownRef.current = e.target === e.currentTarget; }}
+          onClick={(e) => {
+            if (!importingBulk && bulkBackdropDownRef.current && e.target === e.currentTarget) setBulkOpen(false);
+            bulkBackdropDownRef.current = false;
+          }}
+        >
+          <div className="modal wide" role="dialog" aria-modal="true" aria-label="Nhập hàng loạt CSV">
             <div className="modal-head">
               <h2>Nhập hàng loạt CSV (Tối đa 50 NCC / lần — Công khai)</h2>
               <button type="button" className="btn gray xs" onClick={() => setBulkOpen(false)} aria-label="Đóng">

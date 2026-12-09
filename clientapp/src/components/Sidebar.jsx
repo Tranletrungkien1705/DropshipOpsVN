@@ -1,38 +1,59 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Icon from './Icons';
 
 export default function Sidebar({
-  title,
-  items,
+  groups = [],
+  activeTab,
   activeSub,
-  onSelectSub,
+  onSelectRoute,
   collapsed,
   onToggleCollapse,
   footerText,
   mobileOpen = false,
-  mobileOnly = false,
-  onCloseMobile,
-  topTabs = [],
-  activeTab,
-  onSelectTab
+  onCloseMobile
 }) {
   const [filter, setFilter] = useState('');
+  const [collapsedGroups, setCollapsedGroups] = useState({});
 
-  const filtered = items.filter((item) =>
-    !filter.trim() || item.label.toLowerCase().includes(filter.trim().toLowerCase())
-  );
+  const normalizedFilter = filter.trim().toLowerCase();
+
+  const visibleGroups = useMemo(() => {
+    if (!normalizedFilter) return groups;
+    return groups
+      .map((grp) => {
+        const grpMatches = grp.title.toLowerCase().includes(normalizedFilter);
+        const matchedItems = grpMatches
+          ? grp.items
+          : grp.items.filter(
+              (item) =>
+                item.label.toLowerCase().includes(normalizedFilter) ||
+                (item.fullLabel || '').toLowerCase().includes(normalizedFilter)
+            );
+        if (matchedItems.length === 0) return null;
+        return { ...grp, items: matchedItems };
+      })
+      .filter(Boolean);
+  }, [groups, normalizedFilter]);
+
+  function toggleGroup(groupId) {
+    setCollapsedGroups((prev) => ({
+      ...prev,
+      [groupId]: !prev[groupId]
+    }));
+  }
 
   const classes = [
     'ops-sidebar',
     collapsed ? 'collapsed' : '',
-    mobileOpen ? 'mobile-open' : '',
-    mobileOnly ? 'mobile-only' : ''
-  ].filter(Boolean).join(' ');
+    mobileOpen ? 'mobile-open' : ''
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
-    <aside className={classes} aria-label={title}>
+    <aside className={classes} aria-label="Điều hướng hệ thống DropshipOpsVN">
       <div className="ops-sidebar-head">
-        <span className="ops-sidebar-title">{title}</span>
+        <span className="ops-sidebar-title">Điều hướng Vận hành</span>
         <div className="row" style={{ gap: 4 }}>
           <button
             type="button"
@@ -55,35 +76,13 @@ export default function Sidebar({
         </div>
       </div>
 
-      {topTabs.length > 0 && (
-        <div className="ops-mobile-mod-nav">
-          <div className="ops-mobile-mod-label">Phân hệ chính</div>
-          <div className="ops-mobile-mod-grid">
-            {topTabs.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                className={`ops-mobile-mod-btn ${activeTab === tab.id ? 'active' : ''}`}
-                onClick={() => {
-                  onSelectTab?.(tab.id);
-                  onCloseMobile?.();
-                }}
-              >
-                <Icon name={tab.iconName} size={13} />
-                <span>{tab.label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
       {!collapsed && (
         <div className="ops-sidebar-search">
           <div className="input-icon-wrap">
             <Icon name="search" size={14} className="input-icon-left" />
             <input
               type="text"
-              placeholder="Lọc nhanh mục..."
+              placeholder="Lọc nhanh 40+ màn hình, 10 Master..."
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
             />
@@ -91,30 +90,97 @@ export default function Sidebar({
         </div>
       )}
 
-      <nav className="ops-subnav" aria-label={title}>
-        {filtered.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            data-subview={item.id}
-            className={`ops-sublink ${activeSub === item.id ? 'active' : ''}`}
-            onClick={() => {
-              onSelectSub(item.id);
-              onCloseMobile?.();
-            }}
-            title={item.label}
-          >
-            <div className="ops-sublink-left">
-              <span className="ops-sublink-ico" aria-hidden="true">
-                <Icon name={item.iconName || 'zap'} size={16} strokeWidth={1.8} />
-              </span>
-              <span className="ops-sublink-label">{item.label}</span>
-            </div>
-            {item.count !== undefined && (
-              <span className="ops-sublink-count">{item.count}</span>
-            )}
-          </button>
-        ))}
+      <nav className="ops-subnav" aria-label="Menu chính DropshipOps VN">
+        {visibleGroups.length === 0 ? (
+          <div className="muted" style={{ padding: '12px 10px', fontSize: 12 }}>
+            Không tìm thấy màn hình phù hợp.
+          </div>
+        ) : (
+          visibleGroups.map((grp) => {
+            const isGroupActive = activeTab === grp.id;
+            const isGroupExpanded = normalizedFilter
+              ? true
+              : isGroupActive || !collapsedGroups[grp.id];
+
+            if (collapsed) {
+              return (
+                <div key={grp.id} className="ops-nav-group-collapsed">
+                  {grp.items.map((item) => {
+                    const active = activeTab === grp.id && activeSub === item.id;
+                    return (
+                      <button
+                        key={`${grp.id}:${item.id}`}
+                        type="button"
+                        data-subview={item.id}
+                        className={`ops-sublink ${active ? 'active' : ''}`}
+                        onClick={() => {
+                          onSelectRoute?.(grp.id, item.id);
+                          onCloseMobile?.();
+                        }}
+                        title={`${grp.title}: ${item.fullLabel || item.label}`}
+                      >
+                        <div className="ops-sublink-left">
+                          <span className="ops-sublink-ico" aria-hidden="true">
+                            <Icon name={item.iconName || grp.iconName || 'zap'} size={16} strokeWidth={1.8} />
+                          </span>
+                          <span className="ops-sublink-label">{item.label}</span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            }
+
+            return (
+              <div key={grp.id} className="ops-nav-group">
+                <button
+                  type="button"
+                  className={`ops-nav-group-btn ${isGroupActive ? 'active' : ''}`}
+                  onClick={() => toggleGroup(grp.id)}
+                  aria-expanded={isGroupExpanded}
+                >
+                  <span className="ops-nav-group-left">
+                    <Icon name={grp.iconName || 'layers'} size={14} />
+                    <span>{grp.title}</span>
+                  </span>
+                  <Icon name={isGroupExpanded ? 'chevronDown' : 'chevronRight'} size={14} />
+                </button>
+
+                {isGroupExpanded && (
+                  <div className="ops-nav-group-items">
+                    {grp.items.map((item) => {
+                      const active = activeTab === grp.id && activeSub === item.id;
+                      return (
+                        <button
+                          key={`${grp.id}:${item.id}`}
+                          type="button"
+                          data-subview={item.id}
+                          className={`ops-sublink ${active ? 'active' : ''}`}
+                          onClick={() => {
+                            onSelectRoute?.(grp.id, item.id);
+                            onCloseMobile?.();
+                          }}
+                          title={item.fullLabel || item.label}
+                        >
+                          <div className="ops-sublink-left">
+                            <span className="ops-sublink-ico" aria-hidden="true">
+                              <Icon name={item.iconName || 'zap'} size={15} strokeWidth={1.8} />
+                            </span>
+                            <span className="ops-sublink-label">{item.label}</span>
+                          </div>
+                          {item.count !== undefined && (
+                            <span className="ops-sublink-count">{item.count}</span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
       </nav>
 
       {!collapsed && (

@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import Icon from './Icons';
+import { useVinaPageExportContext } from '../vinacore-ui';
 
 export const TOP_TABS = [
   { id: 'overview', label: 'Luồng 12 Khối', iconName: 'gitBranch' },
@@ -13,14 +14,36 @@ export const TOP_TABS = [
 ];
 
 export default function Topbar({
-  activeTab,
+  activeTabLabel = 'Luồng 12 Khối',
+  activeSubLabel = '',
   onSelectTab,
   onOpenCmd,
   onOpenAccess,
+  onOpenTt78,
   onToggleMobileNav,
   mobileNavOpen,
-  dbProvider
+  dbProvider,
+  notify
 }) {
+  const { exportConfig } = useVinaPageExportContext();
+  const [busyType, setBusyType] = useState(null);
+
+  async function triggerExport(kind) {
+    const fn = kind === 'excel' ? exportConfig?.onExportExcel : exportConfig?.onExportPdf;
+    if (!fn || busyType) return;
+    setBusyType(kind);
+    try {
+      const res = await fn();
+      if (res?.filename) {
+        notify?.(`Đã tải xuống ${res.filename}`, 'ok');
+      }
+    } catch (err) {
+      notify?.(err?.message || 'Không thể xuất báo cáo.', 'err');
+    } finally {
+      setBusyType(null);
+    }
+  }
+
   return (
     <header className="ops-topbar">
       <div className="ops-topbar-left">
@@ -38,7 +61,7 @@ export default function Topbar({
         <button
           type="button"
           className="ops-brand"
-          onClick={() => onSelectTab('overview')}
+          onClick={() => onSelectTab?.('overview', 'command-center')}
           title="Về Bản đồ Luồng Nghiệp vụ DropshipOps VN"
         >
           <div className="ops-brand-mark">DS</div>
@@ -49,28 +72,66 @@ export default function Topbar({
             </div>
           </div>
         </button>
+
+        <div className="ops-top-context" aria-label="Vị trí màn hình hiện tại">
+          <span className="ops-top-context-mod">{activeTabLabel}</span>
+          {activeSubLabel && (
+            <>
+              <span className="ops-top-context-sep">/</span>
+              <strong className="ops-top-context-sub">{activeSubLabel}</strong>
+            </>
+          )}
+        </div>
       </div>
 
-      <nav className="ops-top-tabs" aria-label="Phân hệ Dropshipping">
-        {TOP_TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            data-toptab={t.id}
-            className={`ops-top-tab ${activeTab === t.id ? 'active' : ''}`}
-            onClick={() => onSelectTab(t.id)}
-          >
-            <Icon name={t.iconName} size={15} strokeWidth={1.9} />
-            <span>{t.label}</span>
-          </button>
-        ))}
-      </nav>
-
       <div className="ops-top-right">
+        <div className="ops-top-exports" role="group" aria-label="Xuất dữ liệu màn hình hiện tại">
+          <button
+            type="button"
+            className="ops-top-btn ops-export-btn"
+            disabled={!exportConfig?.onExportExcel || Boolean(busyType)}
+            onClick={() => triggerExport('excel')}
+            title={
+              exportConfig?.title
+                ? `Xuất Excel (.xlsx): ${exportConfig.title}`
+                : 'Xuất Excel (.xlsx) màn hình hiện tại'
+            }
+          >
+            <Icon name={busyType === 'excel' ? 'refresh' : 'fileSpreadsheet'} size={14} />
+            <span>{busyType === 'excel' ? 'Đang xuất...' : 'Xuất Excel (.xlsx)'}</span>
+          </button>
+
+          <button
+            type="button"
+            className="ops-top-btn ops-export-btn"
+            disabled={!exportConfig?.onExportPdf || Boolean(busyType)}
+            onClick={() => triggerExport('pdf')}
+            title={
+              exportConfig?.title
+                ? `In / Tải PDF: ${exportConfig.title}`
+                : 'In / Tải PDF màn hình hiện tại'
+            }
+          >
+            <Icon name={busyType === 'pdf' ? 'refresh' : 'printer'} size={14} />
+            <span>{busyType === 'pdf' ? 'Đang xuất...' : 'In / Tải PDF'}</span>
+          </button>
+
+          <button
+            type="button"
+            className="ops-top-btn ops-export-btn"
+            onClick={onOpenTt78}
+            title="Xem kiểm định 12 tiêu chí TT78 2.1.0, chữ ký XAdES-BES & Payload Hilo CQT"
+          >
+            <Icon name="shieldCheck" size={14} />
+            <span>XML TT78 / Hilo</span>
+          </button>
+        </div>
+
         <span className="ops-admin-pill" title="Cổng mở công khai — không cần đăng nhập">
           <Icon name="globe" size={13} />
           <span>100% Public</span>
         </span>
+
         <button
           type="button"
           className="ops-top-btn ops-login-cta"
@@ -80,6 +141,7 @@ export default function Topbar({
           <Icon name="shieldCheck" size={14} />
           <span>Đăng ký Shop</span>
         </button>
+
         <button
           type="button"
           className="ops-top-btn"

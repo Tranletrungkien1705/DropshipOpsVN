@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Icon from './Icons';
 import ConsentCheckbox from './ConsentCheckbox';
 import { api, fmtDate } from '../api/client';
@@ -33,6 +33,7 @@ export default function PublicAccessModal({ open, onClose, notify, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [consentStatus, setConsentStatus] = useState(null);
   const [loadingStatus, setLoadingStatus] = useState(false);
+  const backdropDownRef = useRef(false);
 
   const loadConsentStatus = useCallback(async (emailVal) => {
     const targetEmail = (emailVal || '').trim();
@@ -128,8 +129,18 @@ export default function PublicAccessModal({ open, onClose, notify, onSaved }) {
   }
 
   return (
-    <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Đăng ký Workspace Public & Quyền riêng tư NĐ 13/2023" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+    <div
+      className="modal-bg"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Đăng ký Workspace Public & Quyền riêng tư NĐ 13/2023"
+      onMouseDown={(e) => { backdropDownRef.current = e.target === e.currentTarget; }}
+      onClick={(e) => {
+        if (backdropDownRef.current && e.target === e.currentTarget) onClose?.();
+        backdropDownRef.current = false;
+      }}
+    >
+      <div className="modal">
         <div className="modal-head">
           <div className="row" style={{ gap: 10 }}>
             <div className="login-badge-icon">

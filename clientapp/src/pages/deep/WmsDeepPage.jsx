@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Icon from '../../components/Icons';
-import ExportButton from '../../components/ExportButton';
 import KpiCard from '../../components/KpiCard';
-import { api, fmtDate, fmtMoney } from '../../api/client';
+import { api, downloadBinaryFile, fmtDate, fmtMoney } from '../../api/client';
+import { useVinaPageExport } from '../../vinacore-ui';
 
 export default function WmsDeepPage({ notify }) {
   const [data, setData] = useState({ summary: {}, waves: [], returnInspections: [] });
@@ -67,6 +67,12 @@ export default function WmsDeepPage({ notify }) {
 
   const s = data.summary || {};
 
+  useVinaPageExport(() => ({
+    title: 'WMS Wave Pick, Scan-to-Pack & QC Hoàn',
+    onExportExcel: () => downloadBinaryFile(api.export.opsDeepXlsxUrl('wms'), 'DropshipOpsVN-WMS-Deep.xlsx'),
+    onExportPdf: () => downloadBinaryFile(api.export.opsDeepPdfUrl('wms'), 'DropshipOpsVN-WMS-Deep.pdf')
+  }), []);
+
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="card">
@@ -77,10 +83,7 @@ export default function WmsDeepPage({ notify }) {
               Gom sóng nhặt theo giờ cắt ĐVVC (11:00 / 16:00), xác thực Scan-to-Pack chống đóng nhầm, log dải tem NĐ 43/111 &amp; phân hạng hàng hoàn Grade A/B/C.
             </p>
           </div>
-          <div className="row" style={{ gap: 8 }}>
-            <ExportButton label="Xuất Excel (.xlsx)" url={api.export.opsDeepXlsxUrl('wms')} fallbackName="wms-deep.xlsx" notify={notify} />
-            <ExportButton label="In / Tải PDF" iconName="printer" url={api.export.opsDeepPdfUrl('wms')} fallbackName="wms-deep.pdf" notify={notify} />
-          </div>
+          <button type="button" className="btn ghost sm" onClick={load}><Icon name="refresh" size={14} /> Làm mới</button>
         </div>
         <div className="kpi-grid" style={{ marginTop: 12 }}>
           <KpiCard label="Wave Picking" value={s.totalWaves ?? 0} sub={`${s.verifiedWaves ?? 0} đã Scan-to-Pack 100%`} />

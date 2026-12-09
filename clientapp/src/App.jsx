@@ -3,6 +3,7 @@ import Topbar, { TOP_TABS } from './components/Topbar';
 import Sidebar from './components/Sidebar';
 import CommandPalette from './components/CommandPalette';
 import PublicAccessModal from './components/PublicAccessModal';
+import Tt78XmlPreviewModal from './components/Tt78XmlPreviewModal';
 import Toast from './components/Toast';
 import Icon from './components/Icons';
 import OverviewPage from './pages/OverviewPage';
@@ -27,7 +28,7 @@ import Tt78AutoQueuePage from './pages/deep/Tt78AutoQueuePage';
 import WorkspaceGovernancePage from './pages/deep/WorkspaceGovernancePage';
 import { api } from './api/client';
 import './vinacore-ui/styles/vinacore-responsive.css';
-import { VinaCopilotDrawer } from './vinacore-ui';
+import { VinaCopilotDrawer, VinaPageExportProvider } from './vinacore-ui';
 
 const MAX_WARMUP_RETRIES = 24;
 const WARMUP_DELAY_MS = 2500;
@@ -73,6 +74,8 @@ export default function App() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [accessModalOpen, setAccessModalOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [tt78ModalOpen, setTt78ModalOpen] = useState(false);
+  const [tt78Batch, setTt78Batch] = useState({ id: 1, batchCode: 'LOT-202611-001', skuCode: 'OFF-LIGHTBAR-PRO', productName: 'Đèn treo màn hình chống chói' });
   const [toasts, setToasts] = useState([]);
   const [health, setHealth] = useState({
     provider: 'SQLite',
@@ -258,10 +261,37 @@ export default function App() {
         { id: 'reconcile-cashflow', label: 'Đối soát 3 Chiều & Dòng tiền 6 Hũ', iconName: 'wallet' },
         { id: 'tt78-auto', label: 'Tự động TT78 & 04/SS', iconName: 'stickyNote' },
         { id: 'verify-qr', label: 'Tra cứu Bảo hành QR (/verify)', iconName: 'search' },
-        { id: 'workspace-gov', label: 'Quản trị Shop (Onboarding, RBAC 6 Vai trò, Rules If-Then & Exception Inbox)', iconName: 'sliders' }
+        { id: 'workspace-gov', label: 'Quản trị Shop, RBAC & Rules', fullLabel: 'Quản trị Shop (Onboarding, RBAC 6 Vai trò, Rules If-Then & Exception Inbox)', iconName: 'sliders' }
       ]
     }
   }), [sharedOffers.length, health.workflowCount]);
+
+  const menuGroups = useMemo(() => (
+    TOP_TABS.map((t) => ({
+      id: t.id,
+      title: subMenus[t.id]?.title || t.label,
+      iconName: t.iconName,
+      items: subMenus[t.id]?.items || []
+    }))
+  ), [subMenus]);
+
+  const handleOpenTopbarTt78 = useCallback(async () => {
+    setTt78ModalOpen(true);
+    try {
+      const res = await api.getLedgerBatches({});
+      const first = Array.isArray(res?.items) ? res.items[0] : null;
+      if (first?.id) {
+        setTt78Batch({
+          id: first.id,
+          batchCode: first.batchCode || `#${first.id}`,
+          skuCode: first.skuCode || '',
+          productName: first.productName || ''
+        });
+      }
+    } catch {
+      // Fallback to default batch #1
+    }
+  }, []);
 
   const handleNavigate = useCallback((tabId, subId, opts = {}) => {
     const rawTab = String(tabId || 'overview');
@@ -448,41 +478,43 @@ export default function App() {
   const topbarProvider = String(health.provider || '').includes('Neon') ? 'PostgreSQL (Neon)' : health.provider;
 
   return (
-    <div className="ops-shell">
-      <Topbar
-        activeTab={activeTab}
-        onSelectTab={(tabId) => handleNavigate(tabId)}
-        onOpenCmd={() => setCmdOpen(true)}
-        onOpenAccess={() => setAccessModalOpen(true)}
-        onToggleMobileNav={() => setMobileNavOpen((v) => !v)}
-        mobileNavOpen={mobileNavOpen}
-        dbProvider={topbarProvider}
-      />
-
-      {mobileNavOpen && (
-        <div
-          className="mobile-nav-backdrop"
-          aria-hidden="true"
-          onClick={() => setMobileNavOpen(false)}
+    <VinaPageExportProvider>
+      <div className="ops-shell">
+        <Topbar
+          activeTabLabel={activeTabLabel}
+          activeSubLabel={activeSubLabel}
+          onSelectTab={(tabId, nextSub) => handleNavigate(tabId, nextSub)}
+          onOpenCmd={() => setCmdOpen(true)}
+          onOpenAccess={() => setAccessModalOpen(true)}
+          onOpenTt78={handleOpenTopbarTt78}
+          onToggleMobileNav={() => setMobileNavOpen((v) => !v)}
+          mobileNavOpen={mobileNavOpen}
+          dbProvider={topbarProvider}
+          notify={notify}
         />
-      )}
 
-      <div className="ops-body">
-        <Sidebar
-          title={activeMenu.title}
-          items={activeMenu.items}
-          activeSub={subView}
-          onSelectSub={(nextSub) => handleNavigate(activeTab, nextSub)}
-          collapsed={sidebarCollapsed}
-          onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
-          footerText="DropshipOps VN"
-          mobileOpen={mobileNavOpen}
-          mobileOnly={activeTab === 'masters' || activeTab === 'reports'}
-          onCloseMobile={() => setMobileNavOpen(false)}
-          topTabs={TOP_TABS}
-          activeTab={activeTab}
-          onSelectTab={(tabId) => handleNavigate(tabId)}
-        />
+        {mobileNavOpen && (
+          <div
+            className="mobile-nav-backdrop"
+            aria-hidden="true"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) setMobileNavOpen(false);
+            }}
+          />
+        )}
+
+        <div className="ops-body">
+          <Sidebar
+            groups={menuGroups}
+            activeTab={activeTab}
+            activeSub={subView}
+            onSelectRoute={(tabId, nextSub) => handleNavigate(tabId, nextSub)}
+            collapsed={sidebarCollapsed}
+            onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+            footerText="DropshipOps VN"
+            mobileOpen={mobileNavOpen}
+            onCloseMobile={() => setMobileNavOpen(false)}
+          />
 
         <main className="ops-main">
           <div className="ops-subbar">
@@ -691,6 +723,18 @@ export default function App() {
         notify={notify}
       />
 
+      <Tt78XmlPreviewModal
+        open={tt78ModalOpen}
+        onClose={() => setTt78ModalOpen(false)}
+        title={`HĐĐT TT78 2.1.0 & Payload Hilo · Lô ${tt78Batch.batchCode || `#${tt78Batch.id}`}`}
+        subtitle={`${tt78Batch.skuCode || ''} · ${tt78Batch.productName || ''}`}
+        previewKey={`topbar-batch-${tt78Batch.id}`}
+        loadPreview={() => api.export.batchTt78Preview(tt78Batch.id)}
+        downloadUrl={() => api.export.batchTt78XmlUrl(tt78Batch.id)}
+        fallbackFilename={`DropshipOpsVN-TT78-Hilo-${tt78Batch.batchCode || tt78Batch.id}.xml`}
+        notify={notify}
+      />
+
       <Toast toasts={toasts} onDismiss={dismissToast} />
 
       <VinaCopilotDrawer
@@ -706,6 +750,7 @@ export default function App() {
         welcomeMessage="Xin chào! Tôi là DropshipCopilot — trợ lý AI vận hành Dropshipping VN. Tôi có thể tìm SKU 1688 biên ròng cao, tính lãi ròng & thuế 2026 (Shopee/TikTok), lọc đơn bom hàng COD, xem dòng tiền 6 hũ hoặc lập PO nhập hàng nháp (qua Thẻ Xác Nhận)."
         onActionConfirmed={() => refreshHealthAndCatalog()}
       />
-    </div>
+      </div>
+    </VinaPageExportProvider>
   );
 }

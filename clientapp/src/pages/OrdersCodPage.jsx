@@ -5,7 +5,8 @@ import ExportButton from '../components/ExportButton';
 import KpiCard from '../components/KpiCard';
 import PaginationBar from '../components/PaginationBar';
 import Tt78XmlPreviewModal from '../components/Tt78XmlPreviewModal';
-import { api, fmtDate, fmtMoney } from '../api/client';
+import { api, downloadBinaryFile, fmtDate, fmtMoney } from '../api/client';
+import { useVinaPageExport } from '../vinacore-ui';
 
 const CHANNELS = [
   'Tất cả',
@@ -398,6 +399,8 @@ export default function OrdersCodPage({ offers = [], notify }) {
 
   const manualRefreshAbortRef = useRef(null);
   const manualRefreshTimerRef = useRef(null);
+  const znsBackdropDownRef = useRef(false);
+  const createBackdropDownRef = useRef(false);
 
   // Create modal
   const [showCreate, setShowCreate] = useState(false);
@@ -666,6 +669,34 @@ export default function OrdersCodPage({ offers = [], notify }) {
     setDrawerTab(initialTab);
   };
 
+  useVinaPageExport(() => ({
+    title: 'Đơn hàng Đa kênh & Chống Bom COD',
+    onExportExcel: () => downloadBinaryFile(api.export.ordersXlsxUrl(), 'DropshipOpsVN-DonHang-COD.xlsx'),
+    onExportPdf: () =>
+      api.export.tablePdf(
+        {
+          title: 'Danh sách Đơn hàng Đa kênh & Điểm Rủi ro Bom COD',
+          subtitle: `Tổng đơn: ${orders.length} · Rủi ro cao: ${summary.codHighRiskOrders ?? 0} · Tỷ lệ VietQR: ${vietQrRatioPct}%`,
+          fileName: 'DropshipOpsVN-DonHang-COD',
+          columns: ['Mã đơn', 'Kênh', 'Khách hàng', 'Tỉnh/TP', 'SKU', 'SL', 'Giá trị', 'Lãi ròng', 'TT', 'Risk', 'Trạng thái'],
+          rows: orders.map((o) => [
+            o.orderCode || '—',
+            o.channel || '—',
+            o.customerName || '—',
+            o.province || '—',
+            o.skuCode || '—',
+            String(o.quantity || 1),
+            fmtMoney(o.totalValueVnd || 0),
+            fmtMoney(o.netProfitVnd || 0),
+            o.paymentMethod || 'COD',
+            `${o.riskScore ?? 0}/100 (${o.riskLevel || 'Thấp'})`,
+            o.status || '—'
+          ])
+        },
+        'DropshipOpsVN-DonHang-COD.pdf'
+      )
+  }), [orders, summary.codHighRiskOrders, vietQrRatioPct]);
+
   return (
     <div>
       <div className="view-header">
@@ -679,14 +710,6 @@ export default function OrdersCodPage({ offers = [], notify }) {
           </p>
         </div>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <ExportButton
-            label="Xuất Excel Đơn (.xlsx)"
-            iconName="fileSpreadsheet"
-            className="btn ghost"
-            url={() => api.export.ordersXlsxUrl()}
-            fallbackName="DropshipOpsVN-DonHang-COD.xlsx"
-            notify={notifyRef.current}
-          />
           <button type="button" className="btn ghost" onClick={manualRefresh} disabled={loading}>
             <Icon name="refresh" size={15} />
             Làm mới
@@ -1231,9 +1254,13 @@ export default function OrdersCodPage({ offers = [], notify }) {
             role="dialog"
             aria-modal="true"
             aria-labelledby="zns-mail-modal-title"
-            onClick={() => !modalBusy && setZnsModalOrder(null)}
+            onMouseDown={(e) => { znsBackdropDownRef.current = e.target === e.currentTarget; }}
+            onClick={(e) => {
+              if (!modalBusy && znsBackdropDownRef.current && e.target === e.currentTarget) setZnsModalOrder(null);
+              znsBackdropDownRef.current = false;
+            }}
           >
-            <div className="modal wide" onClick={(e) => e.stopPropagation()}>
+            <div className="modal wide">
               <div className="modal-head">
                 <h2 id="zns-mail-modal-title">
                   Gửi Mail &amp; Zalo ZNS Xác Nhận Đơn — {znsModalOrder.orderCode}
@@ -1332,7 +1359,17 @@ export default function OrdersCodPage({ offers = [], notify }) {
       })()}
 
       {showCreate && (
-        <div className="modal-bg" role="dialog" aria-modal="true" aria-labelledby="create-order-title">
+        <div
+          className="modal-bg"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="create-order-title"
+          onMouseDown={(e) => { createBackdropDownRef.current = e.target === e.currentTarget; }}
+          onClick={(e) => {
+            if (!creating && createBackdropDownRef.current && e.target === e.currentTarget) setShowCreate(false);
+            createBackdropDownRef.current = false;
+          }}
+        >
           <div className="modal">
             <div className="modal-head">
               <h2 id="create-order-title">Tạo đơn hàng &amp; Chấm điểm rủi ro COD</h2>

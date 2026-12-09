@@ -3,6 +3,7 @@ import Icon, { getStepActionIcon } from '../components/Icons';
 import KpiCard from '../components/KpiCard';
 import PaginationBar from '../components/PaginationBar';
 import { api, fmtDate, fmtMoney } from '../api/client';
+import { useVinaPageExport } from '../vinacore-ui';
 
 const MAX_WARMUP_ATTEMPTS = 24;
 const MAX_TRANSIENT_RETRIES = 6;
@@ -125,6 +126,8 @@ export default function WorkflowBuilderPage({ offers = [], notify, onNavigate })
   // Delete confirm modal state
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const modalBackdropDownRef = useRef(false);
+  const deleteBackdropDownRef = useRef(false);
 
   // Search filter in left list & logs pagination
   const [listFilter, setListFilter] = useState('');
@@ -517,6 +520,32 @@ export default function WorkflowBuilderPage({ offers = [], notify, onNavigate })
   const activeTrace = inspectedLog
     ? inspectedLog.stepTrace || []
     : (runResult?.runLog?.stepTrace || []);
+
+  useVinaPageExport(() => {
+    const buildPayload = () => ({
+      title: 'Studio Quy trình Tự động Dropshipping',
+      subtitle: `Tổng ${filteredWorkflows.length} luồng cấu hình (${activeCount} đang bật · ${totalRuns} lượt chạy)`,
+      sheetName: 'WorkflowDropship',
+      fileName: 'DropshipOpsVN-Workflow-Studio',
+      columns: ['Mã', 'Tên quy trình', 'Kênh', 'SKU mục tiêu', 'Sự kiện kích hoạt', 'Ngưỡng', 'Số bước', 'Lượt chạy', 'Trạng thái'],
+      rows: filteredWorkflows.map((wf) => [
+        wf.code || '—',
+        wf.name || '—',
+        wf.channel || '—',
+        wf.targetSkuCode || '—',
+        wf.triggerEvent || '—',
+        wf.thresholdRule || '—',
+        String(wf.steps?.length || 0),
+        String(wf.totalRuns || 0),
+        wf.isActive ? 'Đang bật' : 'Tạm dừng'
+      ])
+    });
+    return {
+      title: 'Studio Quy trình Dropshipping',
+      onExportExcel: () => api.export.tableXlsx(buildPayload(), 'DropshipOpsVN-Workflow-Studio.xlsx'),
+      onExportPdf: () => api.export.tablePdf(buildPayload(), 'DropshipOpsVN-Workflow-Studio.pdf')
+    };
+  }, [filteredWorkflows, activeCount, totalRuns]);
 
   return (
     <div>
@@ -1285,10 +1314,16 @@ export default function WorkflowBuilderPage({ offers = [], notify, onNavigate })
 
       {/* Create / Edit Workflow Modal */}
       {modalOpen && (
-        <div className="modal-bg" onClick={() => !saving && setModalOpen(false)}>
+        <div
+          className="modal-bg"
+          onMouseDown={(e) => { modalBackdropDownRef.current = e.target === e.currentTarget; }}
+          onClick={(e) => {
+            if (!saving && modalBackdropDownRef.current && e.target === e.currentTarget) setModalOpen(false);
+            modalBackdropDownRef.current = false;
+          }}
+        >
           <div
             className="modal wide"
-            onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
             aria-label={editingWorkflow ? 'Cấu hình Workflow' : 'Tạo Workflow Dropshipping mới'}
@@ -1570,11 +1605,17 @@ export default function WorkflowBuilderPage({ offers = [], notify, onNavigate })
 
       {/* Delete Confirmation Modal */}
       {deleteTarget && (
-        <div className="modal-bg" onClick={() => !deleting && setDeleteTarget(null)}>
+        <div
+          className="modal-bg"
+          onMouseDown={(e) => { deleteBackdropDownRef.current = e.target === e.currentTarget; }}
+          onClick={(e) => {
+            if (!deleting && deleteBackdropDownRef.current && e.target === e.currentTarget) setDeleteTarget(null);
+            deleteBackdropDownRef.current = false;
+          }}
+        >
           <div
             className="modal"
             style={{ width: 'min(440px, 100%)' }}
-            onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
             aria-label="Xác nhận xóa Workflow"

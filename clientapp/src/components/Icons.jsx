@@ -151,6 +151,7 @@ const PATHS = {
   ),
   chevronLeft: <polyline points="15 18 9 12 15 6" />,
   chevronRight: <polyline points="9 18 15 12 9 6" />,
+  chevronDown: <polyline points="6 9 12 15 18 9" />,
   arrowRight: (
     <>
       <line x1="5" y1="12" x2="19" y2="12" />
