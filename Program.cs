@@ -6,8 +6,16 @@ using System.Threading.RateLimiting;
 using DropshipOpsVN.Data;
 using DropshipOpsVN.Interfaces;
 using DropshipOpsVN.Services;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Encodings.Web;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Mvc.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 using VinaCore.Core;
 using VinaCore.Core.Copilot;
 
@@ -168,13 +176,33 @@ builder.Services.AddRateLimiter(options =>
             }));
 });
 
-builder.Services.AddControllers();
+// ===== P0 bảo mật: Authentication (MiniSSO JWT RS256 qua JWKS; Bearer header hoặc cookie vc_access_token) + Authorization =====
+const string MiniSsoScheme = "MiniSso";
+builder.Services.AddAuthentication(MiniSsoScheme)
+    .AddScheme<AuthenticationSchemeOptions, MiniSsoJwtHandler>(MiniSsoScheme, _ => { });
+
+var globalAuthPolicy = new AuthorizationPolicyBuilder(MiniSsoScheme)
+    .RequireAssertion(ctx =>
+        ctx.User.Identity?.IsAuthenticated == true ||
+        AnonymousPaths.IsAllowed(AnonymousPaths.ResolveHttpContext(ctx.Resource)?.Request.Path.Value))
+    .Build();
+
+builder.Services.AddAuthorization(options =>
+{
+    options.DefaultPolicy = globalAuthPolicy;
+    options.FallbackPolicy = globalAuthPolicy;
+});
+
+builder.Services.AddControllers(options =>
+{
+    options.Filters.Add(new AuthorizeFilter(globalAuthPolicy));
+});
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddCors(opt =>
 {
     opt.AddDefaultPolicy(policy => policy
-        .AllowAnyOrigin()
+        .SetIsOriginAllowed(AnonymousPaths.IsAllowedOrigin)
         .AllowAnyMethod()
         .AllowAnyHeader());
 });
@@ -243,18 +271,208 @@ app.UseRateLimiter();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
+app.UseAuthentication();
+app.UseAuthorization();
+
 app.MapControllers();
 app.MapVinaCopilotEndpoints("/api/v1/copilot", DropshipCopilotHelper.ResolveActor);
 
-app.MapGet("/healthz", () => Results.Ok(new { status = "ok", service = "DropshipOpsVN" }));
+app.MapGet("/healthz", () => Results.Ok(new { status = "ok", service = "DropshipOpsVN" })).AllowAnonymous();
+app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "DropshipOpsVN" })).AllowAnonymous();
 
 var webRoot = app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot");
 if (File.Exists(Path.Combine(webRoot, "index.html")))
 {
-    app.MapFallbackToFile("index.html");
+    app.MapFallbackToFile("index.html").AllowAnonymous();
 }
 
 app.Run();
 
 /// <summary>Điểm khởi chạy ứng dụng DropshipOpsVN.</summary>
 public partial class Program { }
+
+/// <summary>Đường dẫn cho phép ẩn danh và danh sách origin CORS được phép.</summary>
+internal static class AnonymousPaths
+{
+    public static bool IsAllowed(string? path)
+    {
+        if (string.IsNullOrEmpty(path)) return false;
+        var p = path.TrimEnd('/');
+        if (p.Length == 0) return true; // SPA root
+        if (p.Equals("/health", StringComparison.OrdinalIgnoreCase) ||
+            p.Equals("/healthz", StringComparison.OrdinalIgnoreCase)) return true;
+        if (p.StartsWith("/api/auth", StringComparison.OrdinalIgnoreCase) &&
+            (p.Length == 9 || p[9] == '/')) return true;
+        if (p.StartsWith("/api/v1/auth", StringComparison.OrdinalIgnoreCase) &&
+            (p.Length == 12 || p[12] == '/')) return true;
+        if (p.StartsWith("/api/v1/consent", StringComparison.OrdinalIgnoreCase) &&
+            (p.Length == 15 || p[15] == '/')) return true;
+        if (p.StartsWith("/api/v1/copilot", StringComparison.OrdinalIgnoreCase) &&
+            (p.Length == 15 || p[15] == '/')) return true;
+        if (p.Equals("/auth/callback", StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
+    public static HttpContext? ResolveHttpContext(object? resource) => resource switch
+    {
+        HttpContext http => http,
+        Microsoft.AspNetCore.Mvc.Filters.AuthorizationFilterContext mvc => mvc.HttpContext,
+        _ => null
+    };
+
+    public static bool IsAllowedOrigin(string origin)
+    {
+        if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri)) return false;
+        var host = uri.Host;
+        if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host == "127.0.0.1") return true;
+        return uri.Scheme == Uri.UriSchemeHttps &&
+               host.EndsWith(".onrender.com", StringComparison.OrdinalIgnoreCase);
+    }
+}
+
+/// <summary>Xác thực JWT RS256 do MiniSSO phát hành (JWKS), đọc từ Authorization Bearer hoặc cookie vc_access_token.</summary>
+internal sealed class MiniSsoJwtHandler : AuthenticationHandler<AuthenticationSchemeOptions>
+{
+    private static readonly SemaphoreSlim JwksLock = new(1, 1);
+    private static Dictionary<string, RSAParameters> _keys = new();
+    private static DateTimeOffset _keysFetchedAt = DateTimeOffset.MinValue;
+
+    private static readonly string Authority =
+        (Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso.onrender.com").TrimEnd('/');
+    private static readonly string Issuer =
+        (Environment.GetEnvironmentVariable("SSO_ISSUER") ?? Authority).TrimEnd('/');
+
+    private readonly IHttpClientFactory _http;
+
+    public MiniSsoJwtHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger,
+        UrlEncoder encoder, IHttpClientFactory http) : base(options, logger, encoder)
+    {
+        _http = http;
+    }
+
+    protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
+    {
+        string? token = null;
+        var header = Request.Headers.Authorization.ToString();
+        if (header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) token = header[7..].Trim();
+        token ??= Request.Cookies["vc_access_token"];
+        if (string.IsNullOrWhiteSpace(token)) return AuthenticateResult.NoResult();
+
+        try
+        {
+            var parts = token.Split('.');
+            if (parts.Length != 3) return AuthenticateResult.Fail("Token không hợp lệ.");
+
+            using var headerDoc = JsonDocument.Parse(B64(parts[0]));
+            var alg = headerDoc.RootElement.TryGetProperty("alg", out var a) ? a.GetString() : null;
+            if (!string.Equals(alg, "RS256", StringComparison.Ordinal)) return AuthenticateResult.Fail("Thuật toán không được hỗ trợ.");
+            var kid = headerDoc.RootElement.TryGetProperty("kid", out var k) ? k.GetString() : null;
+
+            var rsaParams = await GetKeyAsync(kid, Context.RequestAborted);
+            if (rsaParams is null) return AuthenticateResult.Fail("Không tìm thấy khóa ký.");
+
+            using var rsa = RSA.Create();
+            rsa.ImportParameters(rsaParams.Value);
+            var signedData = Encoding.ASCII.GetBytes(parts[0] + "." + parts[1]);
+            if (!rsa.VerifyData(signedData, B64(parts[2]), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1))
+                return AuthenticateResult.Fail("Chữ ký không hợp lệ.");
+
+            using var payloadDoc = JsonDocument.Parse(B64(parts[1]));
+            var root = payloadDoc.RootElement;
+            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (!root.TryGetProperty("exp", out var exp) || !exp.TryGetInt64(out var expV) || expV + 60 < now)
+                return AuthenticateResult.Fail("Token hết hạn.");
+            if (root.TryGetProperty("nbf", out var nbf) && nbf.TryGetInt64(out var nbfV) && nbfV - 60 > now)
+                return AuthenticateResult.Fail("Token chưa có hiệu lực.");
+            if (!root.TryGetProperty("iss", out var iss) ||
+                !string.Equals(iss.GetString()?.TrimEnd('/'), Issuer, StringComparison.OrdinalIgnoreCase))
+                return AuthenticateResult.Fail("Issuer không hợp lệ.");
+
+            var claims = new List<Claim>();
+            foreach (var prop in root.EnumerateObject())
+            {
+                if (prop.Value.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var item in prop.Value.EnumerateArray())
+                        claims.Add(new Claim(prop.Name == "role" || prop.Name == "roles" ? ClaimTypes.Role : prop.Name, item.ToString()));
+                }
+                else if (prop.Value.ValueKind != JsonValueKind.Object && prop.Value.ValueKind != JsonValueKind.Null)
+                {
+                    claims.Add(new Claim(prop.Name == "role" || prop.Name == "roles" ? ClaimTypes.Role : prop.Name, prop.Value.ToString()));
+                }
+            }
+            if (!claims.Any(c => c.Type == ClaimTypes.Name))
+            {
+                var name = claims.FirstOrDefault(c => c.Type is "name" or "preferred_username" or "email" or "sub")?.Value;
+                if (name is not null) claims.Add(new Claim(ClaimTypes.Name, name));
+            }
+
+            var identity = new ClaimsIdentity(claims, Scheme.Name, ClaimTypes.Name, ClaimTypes.Role);
+            return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name));
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Xác thực MiniSSO JWT thất bại.");
+            return AuthenticateResult.Fail("Token không hợp lệ.");
+        }
+    }
+
+    private async Task<RSAParameters?> GetKeyAsync(string? kid, CancellationToken ct)
+    {
+        if (TryPick(kid, out var found)) return found;
+
+        await JwksLock.WaitAsync(ct);
+        try
+        {
+            if (TryPick(kid, out found)) return found;
+            // Chống spam: tối đa 1 lần làm mới JWKS mỗi 60 giây khi kid lạ
+            if (DateTimeOffset.UtcNow - _keysFetchedAt < TimeSpan.FromSeconds(60)) return null;
+
+            var client = _http.CreateClient("ExternalOps");
+            string jwksUrl = $"{Authority}/.well-known/jwks.json";
+            try
+            {
+                var disco = await client.GetStringAsync($"{Authority}/.well-known/openid-configuration", ct);
+                using var d = JsonDocument.Parse(disco);
+                if (d.RootElement.TryGetProperty("jwks_uri", out var ju) && !string.IsNullOrWhiteSpace(ju.GetString()))
+                    jwksUrl = ju.GetString()!;
+            }
+            catch { /* dùng đường dẫn JWKS mặc định */ }
+
+            _keysFetchedAt = DateTimeOffset.UtcNow;
+            using var doc = JsonDocument.Parse(await client.GetStringAsync(jwksUrl, ct));
+            var dict = new Dictionary<string, RSAParameters>();
+            foreach (var key in doc.RootElement.GetProperty("keys").EnumerateArray())
+            {
+                if (key.TryGetProperty("kty", out var kty) && kty.GetString() == "RSA" &&
+                    key.TryGetProperty("n", out var n) && key.TryGetProperty("e", out var e))
+                {
+                    var id = key.TryGetProperty("kid", out var kd) ? kd.GetString() ?? "" : "";
+                    dict[id] = new RSAParameters { Modulus = B64(n.GetString()!), Exponent = B64(e.GetString()!) };
+                }
+            }
+            _keys = dict;
+            return TryPick(kid, out found) ? found : null;
+        }
+        finally
+        {
+            JwksLock.Release();
+        }
+    }
+
+    private static bool TryPick(string? kid, out RSAParameters? result)
+    {
+        var keys = _keys;
+        if (kid is not null && keys.TryGetValue(kid, out var p)) { result = p; return true; }
+        if (kid is null && keys.Count == 1) { result = keys.Values.First(); return true; }
+        result = null;
+        return false;
+    }
+
+    private static byte[] B64(string s)
+    {
+        s = s.Replace('-', '+').Replace('_', '/');
+        s = s.PadRight(s.Length + (4 - s.Length % 4) % 4, '=');
+        return Convert.FromBase64String(s);
+    }
+}

@@ -1,12 +1,15 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Claims;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Xml;
 using ClosedXML.Excel;
 using DropshipOpsVN.Data;
 using DropshipOpsVN.Models;
 using DropshipOpsVN.Services;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
@@ -14,19 +17,65 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace DropshipOpsVN.Tests;
 
 public class DropshipOpsTests
 {
-    private static WebApplicationFactory<Program> CreateTestFactory(string testDbPath)
+    internal sealed class TestMiniSsoAuthHandler : AuthenticationHandler<AuthenticationSchemeOptions>
+    {
+        public TestMiniSsoAuthHandler(
+            IOptionsMonitor<AuthenticationSchemeOptions> options,
+            ILoggerFactory logger,
+            UrlEncoder encoder) : base(options, logger, encoder) { }
+
+        protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+        {
+            if (Request.Headers.ContainsKey("X-Test-Anonymous") || Request.Headers.ContainsKey("X-Copilot-Role"))
+            {
+                return Task.FromResult(AuthenticateResult.NoResult());
+            }
+
+            var claims = new[]
+            {
+                new Claim("sub", "test-operator"),
+                new Claim(ClaimTypes.NameIdentifier, "test-operator"),
+                new Claim(ClaimTypes.Name, "Test Operator"),
+                new Claim("name", "Test Operator"),
+                new Claim("email", "operator@dropshipopsvn.test"),
+                new Claim(ClaimTypes.Role, "Owner"),
+                new Claim("role", "Owner"),
+            };
+            var identity = new ClaimsIdentity(claims, Scheme.Name, ClaimTypes.Name, ClaimTypes.Role);
+            var principal = new ClaimsPrincipal(identity);
+            return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name)));
+        }
+    }
+
+    internal static WebApplicationFactory<Program> CreateTestFactory(string testDbPath, bool enableTestAuth = true)
         => new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
             {
                 builder.UseEnvironment("Testing");
                 builder.UseSetting("ConnectionStrings:DefaultConnection", $"Data Source={testDbPath}");
+                if (enableTestAuth)
+                {
+                    builder.ConfigureServices(services =>
+                    {
+                        services.AddTransient<TestMiniSsoAuthHandler>();
+                        services.PostConfigure<AuthenticationOptions>(opts =>
+                        {
+                            if (opts.SchemeMap.TryGetValue("MiniSso", out var scheme))
+                            {
+                                scheme.HandlerType = typeof(TestMiniSsoAuthHandler);
+                            }
+                        });
+                    });
+                }
             });
 
     private static (AppDbContext Db, SqliteConnection Conn) CreateInMemoryDb()
@@ -70,6 +119,16 @@ public class DropshipOpsTests
         var testDbPath = Path.Combine(Path.GetTempPath(), $"dropship_overview_{Guid.NewGuid():N}.db");
         try
         {
+            // Verify anonymous business API requests are blocked with 401 while /healthz remains public
+            await using (var anonFactory = CreateTestFactory(testDbPath, enableTestAuth: false))
+            {
+                using var anonClient = anonFactory.CreateClient();
+                var healthzResp = await anonClient.GetAsync("/healthz");
+                Assert.Equal(HttpStatusCode.OK, healthzResp.StatusCode);
+                var anonOvResp = await anonClient.GetAsync("/api/v1/overview");
+                Assert.Equal(HttpStatusCode.Unauthorized, anonOvResp.StatusCode);
+            }
+
             await using var factory = CreateTestFactory(testDbPath);
             using var client = factory.CreateClient();
 
@@ -893,7 +952,6 @@ public class DropshipOpsTests
             var content = File.ReadAllText(file);
             Assert.DoesNotContain("idocNet", content, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("eCore", content, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("[Authorize", content, StringComparison.OrdinalIgnoreCase);
         }
     }
 

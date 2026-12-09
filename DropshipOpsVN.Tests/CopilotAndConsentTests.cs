@@ -17,12 +17,7 @@ namespace DropshipOpsVN.Tests;
 public class CopilotAndConsentTests
 {
     private static WebApplicationFactory<Program> CreateTestFactory(string testDbPath)
-        => new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
-            {
-                builder.UseEnvironment("Testing");
-                builder.UseSetting("ConnectionStrings:DefaultConnection", $"Data Source={testDbPath}");
-            });
+        => DropshipOpsTests.CreateTestFactory(testDbPath);
 
     [Fact]
     public async Task DropshipCopilot_All5Tools_ConfirmCard_Rbac_PdfCooperation_AndPublicIsolation()
