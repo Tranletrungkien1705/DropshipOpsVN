@@ -67,15 +67,17 @@ public class ShipmentLedgerService : IShipmentLedgerService
         "ĐIỀU CHUYỂN KHO"
     };
 
-    private static readonly (int Stage, string Code, string Title, string PartnerApp, string PartnerUrl)[] StageDefinitions =
+    private static string EcoUrl(string key, string def) => AppUrls.EcosystemUrl(key, def.TrimEnd('/')) + "/";
+
+    private static (int Stage, string Code, string Title, string PartnerApp, string PartnerUrl)[] StageDefinitions => new[]
     {
-        (1, "STAGE_1_ORDER", "Đặt hàng xưởng & Ký HĐ 1688", "DropshipOpsVN Sourcing", "https://dropshipopsvn.onrender.com/"),
-        (2, "STAGE_2_TRANSIT", "Vận chuyển TQ -> Biên giới (GPS)", "MiniGeo & GPS Tracker", "https://minigeo-fz3y.onrender.com/"),
-        (3, "STAGE_3_CUSTOMS", "Thông quan C/O Form E & Tờ khai HQ", "MiniOrigin & C/O Form E", "https://miniorigin-huug.onrender.com/"),
-        (4, "STAGE_4_WAREHOUSE", "Nhập kho & Quản lý tồn kho", "MiniWMS", "https://miniwms.onrender.com/"),
-        (5, "STAGE_5_MINISTAMP", "Cấp tem QR truy xuất nguồn gốc", "MiniStamp & MiniTrace", "https://ministamp.onrender.com/Verify"),
-        (6, "STAGE_6_QINVOICE", "Phát hành Hóa đơn điện tử", "QinvoiceLite & MiniTVAN", "https://qinvoicelite.onrender.com/"),
-        (7, "STAGE_7_ACCOUNTING", "Khấu trừ thuế, Hạch toán kép & P&L", "MiniAccounting", "https://miniaccounting.onrender.com/")
+        (1, "STAGE_1_ORDER", "Đặt hàng xưởng & Ký HĐ 1688", "DropshipOpsVN Sourcing", AppUrls.PublicBaseUrl + "/"),
+        (2, "STAGE_2_TRANSIT", "Vận chuyển TQ -> Biên giới (GPS)", "MiniGeo & GPS Tracker", EcoUrl("MiniGeo", "https://minigeo-fz3y.onrender.com")),
+        (3, "STAGE_3_CUSTOMS", "Thông quan C/O Form E & Tờ khai HQ", "MiniOrigin & C/O Form E", EcoUrl("MiniOrigin", "https://miniorigin-huug.onrender.com")),
+        (4, "STAGE_4_WAREHOUSE", "Nhập kho & Quản lý tồn kho", "MiniWMS", EcoUrl("MiniWMS", "https://miniwms.onrender.com")),
+        (5, "STAGE_5_MINISTAMP", "Cấp tem QR truy xuất nguồn gốc", "MiniStamp & MiniTrace", AppUrls.MiniStampBaseUrl + "/Verify"),
+        (6, "STAGE_6_QINVOICE", "Phát hành Hóa đơn điện tử", "QinvoiceLite & MiniTVAN", EcoUrl("QinvoiceLite", "https://qinvoicelite.onrender.com")),
+        (7, "STAGE_7_ACCOUNTING", "Khấu trừ thuế, Hạch toán kép & P&L", "MiniAccounting", EcoUrl("MiniAccounting", "https://miniaccounting.onrender.com"))
     };
 
     private sealed record RegimeMeta(
@@ -336,7 +338,7 @@ public class ShipmentLedgerService : IShipmentLedgerService
                 Summary = "Nắm trọn cấu trúc thuế Việt Nam 2026 theo 3 mốc doanh thu 1 tỷ — 3 tỷ — 50 tỷ/năm: từ miễn thuế cá nhân <= 1 tỷ, chuyển từ thuế khoán sang kê khai HKD (% doanh thu 1.5% hoặc lợi nhuận 15%/17%), đến Công ty TNHH khấu trừ 100% VAT nhập khẩu.",
                 QuickFormulaOrRule = "<= 1 tỷ: 0% | HKD 1–3 tỷ: 1.5% DT hoặc 1% GTGT + 15% LN | HKD 3–50 tỷ: 1% GTGT + 17% LN | Công ty: Khấu trừ VAT + TNDN 15% / 17% / 20%",
                 EcosystemAppName = "DropshipOpsVN Tax Simulator",
-                EcosystemAppUrl = "https://dropshipopsvn.onrender.com/",
+                EcosystemAppUrl = AppUrls.PublicBaseUrl + "/",
                 Steps = new()
                 {
                     new()
@@ -385,7 +387,7 @@ public class ShipmentLedgerService : IShipmentLedgerService
                 Summary = "Làm rõ cơ chế sàn Shopee/TikTok Shop khấu trừ thuế tự động trước khi giải ngân, phân biệt rạch ròi thuế bán hàng hóa (1.5%) với hoa hồng Affiliate/KOC (7%), và nghĩa vụ xuất hóa đơn máy tính tiền kết nối CQT.",
                 QuickFormulaOrRule = "Hàng hóa: 1% + 0.5% = 1.5% | SX/Vận tải: 3% + 1.5% = 4.5% | Affiliate/Dịch vụ: 5% + 2% = 7%",
                 EcosystemAppName = "QinvoiceLite",
-                EcosystemAppUrl = "https://qinvoicelite.onrender.com/",
+                EcosystemAppUrl = EcoUrl("QinvoiceLite", "https://qinvoicelite.onrender.com"),
                 Steps = new()
                 {
                     new()
@@ -434,7 +436,7 @@ public class ShipmentLedgerService : IShipmentLedgerService
                 Summary = "Hướng dẫn tính cước vận chuyển thực tế (so sánh cân nặng thực vs quy đổi thể tích), chọn điều kiện Incoterms phù hợp, kiểm tra mã HS Code & Hợp quy CR trước khi nhập, và dùng C/O Form E đưa thuế NK về 0%.",
                 QuickFormulaOrRule = "Cước tính theo Max(Cân nặng thực kg, D×R×C / 7000) | CIF = Giá xưởng + Ship nội địa TQ + Cước QT | C/O Form E => Thuế NK = 0%",
                 EcosystemAppName = "DropshipOpsVN Ledger",
-                EcosystemAppUrl = "https://dropshipopsvn.onrender.com/",
+                EcosystemAppUrl = AppUrls.PublicBaseUrl + "/",
                 Steps = new()
                 {
                     new()
@@ -483,7 +485,7 @@ public class ShipmentLedgerService : IShipmentLedgerService
                 Summary = "Nắm chắc sơ đồ định khoản Nợ/Có chuẩn cho lô hàng nhập khẩu & bán TMĐT (TK 156, 1331, 331, 3333, 33312, 511, 33311, 632, 641, 8211), điều kiện hợp lệ hóa chi phí Ads Meta/TikTok qua FCT và xử lý thanh toán không tiền mặt.",
                 QuickFormulaOrRule = "Nhập kho: Nợ 156 / Có 331 | VAT NK DN: Nợ 1331 / Có 33312 | Bán: Nợ 112 / Có 511, 33311 | Ads ngoại chưa VAT VN => FCT 5% GTGT + 5% TNDN",
                 EcosystemAppName = "MiniAccounting",
-                EcosystemAppUrl = "https://miniaccounting.onrender.com/",
+                EcosystemAppUrl = EcoUrl("MiniAccounting", "https://miniaccounting.onrender.com"),
                 Steps = new()
                 {
                     new()
@@ -532,7 +534,7 @@ public class ShipmentLedgerService : IShipmentLedgerService
                 Summary = "Chuẩn hóa 4 loại hợp đồng xương sống khi vận hành TMĐT & nhập khẩu: Sales Contract với xưởng TQ, Hợp đồng Ủy thác nhập khẩu, Hợp đồng thuê KOC/Affiliate (nhớ khấu trừ 10% TNCN) và Hợp đồng cung cấp quà tặng doanh nghiệp B2B.",
                 QuickFormulaOrRule = "Chi trả cá nhân/KOC không kinh doanh >= 2.000.000đ/lần => Bắt buộc khấu trừ tại nguồn 10% TNCN & cấp chứng từ khấu trừ",
                 EcosystemAppName = "MiniContract",
-                EcosystemAppUrl = "https://minicontract-512u.onrender.com/",
+                EcosystemAppUrl = EcoUrl("MiniContract", "https://minicontract-512u.onrender.com"),
                 Steps = new()
                 {
                     new()
@@ -581,7 +583,7 @@ public class ShipmentLedgerService : IShipmentLedgerService
                 Summary = "Đảm bảo 100% hàng nhập khẩu lưu thông hợp pháp tại VN với Tem nhãn phụ tiếng Việt chuẩn NĐ 43, kích hoạt Tem QR chống giả & Bảo hành điện tử qua MiniStamp, và tuân thủ nghĩa vụ hậu mãi theo Luật Bảo vệ NTD 2023.",
                 QuickFormulaOrRule = "Nhãn phụ NĐ 43 bắt buộc: Tên hàng + Xuất xứ (Trung Quốc) + Tổ chức NK + Thông số/HDSD + Cảnh báo an toàn + QR MiniStamp",
                 EcosystemAppName = "MiniStamp",
-                EcosystemAppUrl = "https://ministamp.onrender.com/Verify",
+                EcosystemAppUrl = AppUrls.MiniStampBaseUrl + "/Verify",
                 Steps = new()
                 {
                     new()
@@ -598,7 +600,7 @@ public class ShipmentLedgerService : IShipmentLedgerService
                         Title = "Cấp lô Tem QR Chống giả & Kích hoạt Bảo hành Điện tử (MiniStamp)",
                         Explanation = "Mỗi lô hàng sau nhập kho được cấp một dải mã QR duy nhất (VD: MS-2026-LB01) giúp khách hàng quét xác thực hàng chính hãng và kích hoạt bảo hành 12 tháng trực tuyến.",
                         LawReference = "Luật Bảo vệ Quyền lợi Người tiêu dùng 2023",
-                        PracticalExample = "Khách quét QR trên hộp Đèn màn hình tại https://ministamp.onrender.com/Verify?batch=MS-2026-LB01."
+                        PracticalExample = $"Khách quét QR trên hộp Đèn màn hình tại {AppUrls.MiniStampBaseUrl}/Verify?batch=MS-2026-LB01."
                     },
                     new()
                     {
@@ -630,7 +632,7 @@ public class ShipmentLedgerService : IShipmentLedgerService
                 Summary = "Quản trị trọn vẹn vòng chứng từ Kho - Hóa đơn: đối chiếu Tờ khai Hải quan với Phiếu nhập kho (PNK), xuất Phiếu xuất kho (PXK) & Hóa đơn điện tử QinvoiceLite khớp từng SKU, và xử lý Hóa đơn điều chỉnh/thay thế khi khách hoàn COD.",
                 QuickFormulaOrRule = "Tồn kho cuối = Nhập kho (PNK) - Xuất bán (PXK) + Hoàn COD nhập lại - Xuất hủy | 100% Xuất bán phải khớp QinvoiceLite",
                 EcosystemAppName = "QinvoiceLite",
-                EcosystemAppUrl = "https://qinvoicelite.onrender.com/",
+                EcosystemAppUrl = EcoUrl("QinvoiceLite", "https://qinvoicelite.onrender.com"),
                 Steps = new()
                 {
                     new()
@@ -679,7 +681,7 @@ public class ShipmentLedgerService : IShipmentLedgerService
                 Summary = "Xây dựng quy trình thu thập, bảo mật dữ liệu khách hàng đúng Nghị định 13/2023, chấm điểm rủi ro bom hàng COD trước khi đóng gói, tự động hóa chăm sóc sau bán qua ZNS/Email và nâng tỷ lệ mua lại nhóm VIP/B2B.",
                 QuickFormulaOrRule = "Tối ưu ROI = Giảm tỷ lệ hoàn COD (tiết kiệm 28.000đ/đơn hoàn) + Tăng tỷ lệ tái mua VIP/B2B (Ads = 0đ)",
                 EcosystemAppName = "MiniCSKH",
-                EcosystemAppUrl = "https://minicskh-4pir.onrender.com/",
+                EcosystemAppUrl = EcoUrl("MiniCSKH", "https://minicskh-4pir.onrender.com"),
                 Steps = new()
                 {
                     new()
@@ -728,7 +730,7 @@ public class ShipmentLedgerService : IShipmentLedgerService
                 Summary = "Chuẩn hóa chuỗi thương mại từ danh mục sản phẩm (MiniPIM), định giá biên lãi (MiniPricing), khuyến mãi (MiniPromo), trải nghiệm Showroom 360° & lái thử (MiniShowroom), đơn hàng đặt cọc (MiniSales) tới bán hàng lõi MiniHTC và phân phối đại lý MiniDMS theo luồng SOR/DC/VIN/LXX.",
                 QuickFormulaOrRule = "MiniPIM + MiniPricing -> MiniShowroom/MiniPromo -> MiniSales (Đặt cọc) -> MiniHTC / MiniDMS (SOR->DC->VIN->LXX) -> Xuất HĐĐT khi bàn giao",
                 EcosystemAppName = "MiniHTC & MiniDMS",
-                EcosystemAppUrl = "https://minihtc.onrender.com/",
+                EcosystemAppUrl = EcoUrl("MiniHTC", "https://minihtc.onrender.com"),
                 Steps = new()
                 {
                     new()
@@ -777,7 +779,7 @@ public class ShipmentLedgerService : IShipmentLedgerService
                 Summary = "Vận hành khép kín dịch vụ sau bán: đặt lịch xưởng (MiniBooking, MiniMobile), quản lý hồ sơ VIN/tài sản (MiniVehicle), xuất kho & luân chuyển phụ tùng (MiniParts), xử lý lệnh sửa chữa đa dòng RO (Công việc + Phụ tùng -> FNS) và bảo hành NPP/Hãng (MiniService), giám định bảo hiểm (MiniInsurance), CSKH 24h/72h/MACE & cộng điểm (MiniLoyalty).",
                 QuickFormulaOrRule = "MiniBooking/MiniMobile -> MiniVehicle (VIN) -> MiniService RO (Công việc + MiniParts -> FNS) -> MiniInsurance / Bảo hành TK 352 -> CSKH 24h/72h/MACE + MiniLoyalty",
                 EcosystemAppName = "MiniService",
-                EcosystemAppUrl = "https://miniservice-hytf.onrender.com/",
+                EcosystemAppUrl = EcoUrl("MiniService", "https://miniservice-hytf.onrender.com"),
                 Steps = new()
                 {
                     new()
@@ -826,7 +828,7 @@ public class ShipmentLedgerService : IShipmentLedgerService
                 Summary = "Đảm bảo 100% dòng tiền minh bạch và hợp lệ thuế: thu hộ VietQR/VNPay/MoMo qua MiniPay, đối soát tự động sao kê ngân hàng & tiền sàn/COD trên MiniReconcile, ký số tập trung RSA/XAdES/OTP trên MiniSign và truyền nhận thông điệp 202 trực tiếp Tổng cục Thuế qua MiniTVAN.",
                 QuickFormulaOrRule = "MiniPay (VietQR/VNPay/MoMo) -> MiniReconcile (Khớp sao kê & COD) -> MiniSign (RSA/XAdES) -> MiniTVAN (Thông điệp 202 CQT)",
                 EcosystemAppName = "MiniPay & MiniReconcile",
-                EcosystemAppUrl = "https://minipay-mje6.onrender.com/",
+                EcosystemAppUrl = EcoUrl("MiniPay", "https://minipay-mje6.onrender.com"),
                 Steps = new()
                 {
                     new()
@@ -1315,7 +1317,7 @@ public class ShipmentLedgerService : IShipmentLedgerService
                 }
                 if (string.IsNullOrWhiteSpace(batch.MiniStampVerifyUrl))
                 {
-                    batch.MiniStampVerifyUrl = $"https://ministamp.onrender.com/Verify?batch={Uri.EscapeDataString(batch.MiniStampBatchCode)}";
+                    batch.MiniStampVerifyUrl = AppUrls.MiniStampVerify(batch.MiniStampBatchCode);
                 }
             }
 

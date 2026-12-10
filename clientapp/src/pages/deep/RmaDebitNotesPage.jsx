@@ -6,7 +6,7 @@ import { useVinaPageExport } from '../../vinacore-ui';
 
 export default function RmaDebitNotesPage({ notify, onNavigate }) {
   const [data, setData] = useState({ rmaStates: [], summary: {}, rmaCases: [], debitNotes: [] });
-  const [form, setForm] = useState({ orderCode: '', skuCode: '', customerName: '', phone: '', reason: '', qcGrade: '', refundAmountVnd: '' });
+  const [form, setForm] = useState({ orderCode: '', skuCode: '', customerName: '', phone: '', reason: '', qcGrade: 'Grade B', refundAmountVnd: '' });
 
   const load = useCallback(async () => {
     try {
@@ -91,6 +91,7 @@ export default function RmaDebitNotesPage({ notify, onNavigate }) {
           <label className="field"><span>Khách hàng</span><input className="input" required value={form.customerName} onChange={(e) => setForm({ ...form, customerName: e.target.value })} /></label>
           <label className="field"><span>Số điện thoại</span><input className="input" required placeholder="0903xxxxxx" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
           <label className="field"><span>Số tiền hoàn (VND)</span><input className="input" type="number" min="0" required value={form.refundAmountVnd} onChange={(e) => setForm({ ...form, refundAmountVnd: e.target.value })} /></label>
+          <label className="field"><span>Phân loại QC</span><select className="input" value={form.qcGrade} onChange={(e) => setForm({ ...form, qcGrade: e.target.value })}><option value="Grade A">Grade A</option><option value="Grade B">Grade B</option><option value="Grade C">Grade C</option></select></label>
           <label className="field"><span>Lý do đổi trả</span><input className="input" required value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} /></label>
           <div className="row" style={{ alignItems: 'flex-end' }}>
             <button type="submit" className="btn primary sm">Tạo RMA</button>
