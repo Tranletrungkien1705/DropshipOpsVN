@@ -199,8 +199,10 @@ export default function App() {
         if (res?.warmingUp === true && attempt < MAX_WARMUP_RETRIES) {
           catalogTimer = setTimeout(() => fetchCatalog(attempt + 1), WARMUP_DELAY_MS);
         }
-      } catch {
+      } catch (err) {
         if (cancelled) return;
+        const msg = String(err?.message || '');
+        if (err?.status === 401 || msg.includes('401') || msg.includes('Unauthorized')) return;
         if (attempt < MAX_WARMUP_RETRIES) {
           catalogTimer = setTimeout(() => fetchCatalog(attempt + 1), WARMUP_DELAY_MS);
         }
