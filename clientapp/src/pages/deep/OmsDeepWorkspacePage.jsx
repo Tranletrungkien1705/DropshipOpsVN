@@ -226,7 +226,7 @@ export default function OmsDeepWorkspacePage({ notify }) {
               {loading && <tr><td colSpan={7} className="muted">Đang tải dữ liệu OMS...</td></tr>}
               {!loading && pagedOrders.length === 0 && <tr><td colSpan={7} className="muted">Không có đơn phù hợp.</td></tr>}
               {pagedOrders.map((o) => (
-                <tr key={o.orderCode}>
+                <tr key={o.orderCode} onDoubleClick={() => setSelectedOrder(o)} title="Nhấp đúp để xem chi tiết" style={{ cursor: 'pointer' }}>
                   <td>
                     <strong>{o.orderCode}</strong>
                     {o.parentSplitOrderCode && <div className="muted" style={{ fontSize: 11 }}>Tách từ {o.parentSplitOrderCode}</div>}

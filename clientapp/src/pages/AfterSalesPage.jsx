@@ -1101,6 +1101,7 @@ export default function AfterSalesPage({ offers = [], notify, initialTab = 'tick
                           key={t.id}
                           className="row-clickable"
                           onClick={() => openTicketDrawer(t, 'customer')}
+                      onDoubleClick={() => openTicketDrawer(t, 'customer')}
                           title="Bấm để mở Phân tích Hậu mãi 360°"
                         >
                           <td style={{ verticalAlign: 'top' }}>

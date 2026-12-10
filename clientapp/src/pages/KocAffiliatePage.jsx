@@ -883,6 +883,7 @@ export default function KocAffiliatePage({ offers = [], notify }) {
                       key={c.id}
                       className="row-clickable"
                       onClick={() => openKocDrawer(c, 'performance')}
+                      onDoubleClick={() => openKocDrawer(c, 'performance')}
                       title="Bấm để mở Phân tích KOC 360°"
                     >
                       <td style={{ wordBreak: 'break-word' }}>

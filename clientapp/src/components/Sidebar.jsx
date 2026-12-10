@@ -13,7 +13,7 @@ export default function Sidebar({
   onCloseMobile
 }) {
   const [filter, setFilter] = useState('');
-  const [collapsedGroups, setCollapsedGroups] = useState({});
+  const [openGroups, setOpenGroups] = useState({});
 
   const normalizedFilter = filter.trim().toLowerCase();
 
@@ -36,7 +36,7 @@ export default function Sidebar({
   }, [groups, normalizedFilter]);
 
   function toggleGroup(groupId) {
-    setCollapsedGroups((prev) => ({
+    setOpenGroups((prev) => ({
       ...prev,
       [groupId]: !prev[groupId]
     }));
@@ -98,9 +98,8 @@ export default function Sidebar({
         ) : (
           visibleGroups.map((grp) => {
             const isGroupActive = activeTab === grp.id;
-            const isGroupExpanded = normalizedFilter
-              ? true
-              : isGroupActive || !collapsedGroups[grp.id];
+            // mặc định đóng hết; user bấm nhóm nào mở nhóm đó
+            const isGroupExpanded = normalizedFilter ? true : !!openGroups[grp.id];
 
             if (collapsed) {
               return (

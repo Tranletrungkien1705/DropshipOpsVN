@@ -348,7 +348,7 @@ export default function OverviewPage({ onNavigate, notify }) {
         .ov-step-num { width: 34px; height: 34px; border-radius: 50%; background: #00703c; color: #fff; font-weight: 800; font-size: 16px; display: grid; place-items: center; flex-shrink: 0; }
         .ov-step-title { font-size: 16px; font-weight: 800; color: #0e223d; line-height: 1.35; margin: 0; min-width: 0; flex: 1; }
         .ov-step-alert { background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
-        .ov-step-cols { display: grid; grid-template-columns: minmax(0, 1fr) 22px minmax(0, 1.5fr) 22px minmax(0, 1fr); gap: 8px; align-items: stretch; }
+        .ov-step-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-items: stretch; }
         .ov-box { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; background: #fff; min-width: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; line-height: 1.55; color: #334155; }
         .ov-box-label { font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; color: #64748b; }
         .ov-box.main { border-color: #00703c; border-width: 1.5px; }
@@ -361,6 +361,11 @@ export default function OverviewPage({ onNavigate, notify }) {
         .ov-link { background: #fff; color: #00703c; border: 1px solid #00703c; border-radius: 8px; padding: 8px 12px; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; text-align: center; }
         .ov-link:hover { background: #f0fdf4; }
         .ov-next-btn { margin-top: auto; }
+        .ov-flow { display: flex; align-items: stretch; gap: 6px; flex-wrap: wrap; }
+        .ov-flow-btn { flex: 1 1 140px; min-height: 44px; display: flex; flex-direction: column; gap: 2px; text-align: left; background: #fff; border: 1.5px solid #00703c; border-radius: 10px; padding: 8px 12px; font-family: inherit; font-size: 12.5px; color: #0e223d; cursor: pointer; }
+        .ov-flow-btn b { color: #00703c; font-size: 12px; text-transform: uppercase; }
+        .ov-flow-btn:hover { background: #f0fdf4; }
+        .ov-flow-arrow { align-self: center; color: #00703c; font-size: 22px; font-weight: 800; }
         .ov-batch-strip { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 16px; }
         .ov-batch-pills { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
         .ov-batch-pill { border: 1px solid #e2e8f0; background: #f8fafc; color: #0e223d; border-radius: 8px; padding: 5px 9px; font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
@@ -492,6 +497,18 @@ export default function OverviewPage({ onNavigate, notify }) {
       )}
 
       {/* Lưu đồ 6 bước tuyến tính */}
+      <nav className="ov-flow" aria-label="Luồng 6 bước">
+        {steps.map((s, i) => (
+          <React.Fragment key={s.num}>
+            {i > 0 && <span className="ov-flow-arrow" aria-hidden="true">→</span>}
+            <button type="button" className="ov-flow-btn" onClick={s.onOpen} title={s.title}>
+              <b>Bước {s.num}</b>
+              <span>{s.title}</span>
+            </button>
+          </React.Fragment>
+        ))}
+      </nav>
+
       <div className="ov-steps">
         {steps.map((s) => (
           <section key={s.num} id={`ov-step-${s.num}`} className="ov-step" aria-label={`Bước ${s.num}`}>
@@ -502,18 +519,6 @@ export default function OverviewPage({ onNavigate, notify }) {
             </div>
 
             <div className="ov-step-cols">
-              <div className="ov-box">
-                <span className="ov-box-label">Bước trước đó</span>
-                <span>{s.prev.text}</span>
-                {s.prev.from && (
-                  <button type="button" className="ov-link" onClick={() => scrollToStep(s.prev.from)}>
-                    ← Xem Bước {s.prev.from}
-                  </button>
-                )}
-              </div>
-
-              <div className="ov-arrow" aria-hidden="true">➔</div>
-
               <div className="ov-box main">
                 <span className="ov-box-label">Việc cần làm ở bước này</span>
                 <ul>{s.todo.map((t) => <li key={t}>{t}</li>)}</ul>
@@ -526,20 +531,6 @@ export default function OverviewPage({ onNavigate, notify }) {
                     {s.secondary.label}
                   </button>
                 )}
-              </div>
-
-              <div className="ov-arrow" aria-hidden="true">➔</div>
-
-              <div className="ov-box">
-                <span className="ov-box-label">Bước tiếp theo</span>
-                <span>{s.next}</span>
-                <button
-                  type="button"
-                  className="ov-link ov-next-btn"
-                  onClick={() => (s.num < 6 ? scrollToStep(s.num + 1) : scrollToStep(1))}
-                >
-                  {s.num < 6 ? `Sang Bước ${s.num + 1} →` : 'Quay lại Bước 1 ↺'}
-                </button>
               </div>
             </div>
           </section>

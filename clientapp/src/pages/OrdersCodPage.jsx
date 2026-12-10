@@ -970,6 +970,7 @@ export default function OrdersCodPage({ offers = [], notify }) {
                       key={o.id}
                       className="row-clickable"
                       onClick={() => openOrderDrawer(o, 'pnl')}
+                      onDoubleClick={() => openOrderDrawer(o, 'pnl')}
                       title="Bấm để mở Phân tích 360° đơn hàng"
                     >
                       <td style={{ wordBreak: 'break-word' }}>
