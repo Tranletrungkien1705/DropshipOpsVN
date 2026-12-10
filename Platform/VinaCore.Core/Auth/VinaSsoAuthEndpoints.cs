@@ -11,8 +11,24 @@ namespace VinaCore.Core.Auth;
 
 public sealed class VinaSsoAuthOptions
 {
-    public string Authority { get; set; } =
-        Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso.onrender.com";
+    private string? _authority;
+
+    /// <summary>Authority SSO: bắt buộc cấu hình SSO_AUTHORITY ở môi trường chạy thật (không có mặc định ngầm).</summary>
+    public string Authority
+    {
+        get => _authority ??= ResolveAuthority();
+        set => _authority = value;
+    }
+
+    /// <summary>Đọc SSO_AUTHORITY; chỉ môi trường Development mới có mặc định localhost, còn lại báo lỗi rõ ràng.</summary>
+    public static string ResolveAuthority()
+    {
+        var v = Environment.GetEnvironmentVariable("SSO_AUTHORITY");
+        if (!string.IsNullOrWhiteSpace(v)) return v.Trim().TrimEnd('/');
+        var env = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT");
+        if (string.Equals(env, "Development", StringComparison.OrdinalIgnoreCase)) return "http://localhost:5099";
+        throw new InvalidOperationException("Thiếu cấu hình SSO_AUTHORITY: hãy đặt biến môi trường trỏ tới máy chủ MiniSSO.");
+    }
 
     public string ClientId { get; set; } =
         Environment.GetEnvironmentVariable("SSO_CLIENT_ID") ?? "vinacore-fleet-sso";

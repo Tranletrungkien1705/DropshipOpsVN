@@ -192,6 +192,7 @@ public sealed class OperationsDeepService
         var needsDeposit = isCod && (totalValue > 500_000m || eval.RiskScore >= 70);
         var depositAmount = needsDeposit ? Math.Round(totalValue * 0.20m, 0, MidpointRounding.AwayFromZero) : 0m;
         var initialState = needsDeposit ? "HoldDeposit" : "Confirmed";
+        var payCfg = needsDeposit ? await VietQrConfig.GetActiveAsync(db, ct) : null;
 
         var task = new CodRescueTask
         {
@@ -207,7 +208,7 @@ public sealed class OperationsDeepService
             FailureReason = needsDeposit ? $"COD rủi ro {eval.RiskScore}đ / >500k -> yêu cầu cọc 20% VietQR" : string.Empty,
             VietQrDepositRequired = needsDeposit,
             VietQrDepositAmountVnd = depositAmount,
-            VietQrPayload = needsDeposit ? $"VIETQR|VCB|0071001234567|{depositAmount:0}|COC {orderCode}" : string.Empty,
+            VietQrPayload = needsDeposit ? VietQrConfig.BuildPayload(payCfg, depositAmount, orderCode) : string.Empty,
             VietQrPaid = !isCod,
             RescueAction = needsDeposit ? "Đã sinh VietQR cọc 20% & đẩy hàng đợi CSKH" : "Đủ điều kiện xuất Wave Picking",
             RescueStatus = needsDeposit ? "OPEN" : "RESCUED",
@@ -462,7 +463,9 @@ public sealed class OperationsDeepService
         {
             task.VietQrDepositAmountVnd = Math.Round(task.TotalValueVnd * 0.20m, 0, MidpointRounding.AwayFromZero);
         }
-        task.VietQrPayload = $"VIETQR|VCB|0071001234567|{task.VietQrDepositAmountVnd:0}|COC {task.OrderCode}";
+        var payCfg = await VietQrConfig.GetActiveAsync(db, ct);
+        task.VietQrPayload = VietQrConfig.BuildPayload(payCfg, task.VietQrDepositAmountVnd, task.OrderCode);
+        if (payCfg == null) task.RescueAction = VietQrConfig.NotConfiguredNote;
 
         if (markPaid)
         {
@@ -1115,7 +1118,8 @@ public sealed class CreateMultiLineOrderRequest
 {
     public string OrderCode { get; set; } = string.Empty;
     public string CustomerName { get; set; } = "Khách hàng mới";
-    public string Phone { get; set; } = "0909123456";
+    [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Vui lòng nhập số điện thoại khách hàng.")]
+    public string Phone { get; set; } = string.Empty;
     public string Channel { get; set; } = "TikTok Shop";
     public string Province { get; set; } = "TP. Hồ Chí Minh";
     public string PaymentMethod { get; set; } = "COD";

@@ -459,6 +459,17 @@ public sealed class EcosystemBlueprintService
         };
     }
 
+    // Giữ URL mặc định gốc để mỗi lần gọi áp lại cấu hình Ecosystem:Urls:{key} (idempotent).
+    private static readonly Dictionary<string, string> DefaultAppUrls =
+        AppCatalog.ToDictionary(a => a.Key, a => a.LiveUrl, StringComparer.OrdinalIgnoreCase);
+
+    private static List<EcosystemAppDto> ResolveAppUrls()
+    {
+        foreach (var app in AppCatalog)
+            app.LiveUrl = AppUrls.EcosystemUrl(app.Key, DefaultAppUrls[app.Key]);
+        return AppCatalog.ToList();
+    }
+
     public EcosystemBlueprintResponse GetBlueprint()
     {
         var domains = DomainCatalog.Select(d => new EcosystemDomainSummaryDto
@@ -757,7 +768,7 @@ public sealed class EcosystemBlueprintService
             TotalApps = AppCatalog.Length,
             TotalCases = cases.Count,
             Domains = domains,
-            Apps = AppCatalog.ToList(),
+            Apps = ResolveAppUrls(),
             BusinessCases = cases
         };
     }

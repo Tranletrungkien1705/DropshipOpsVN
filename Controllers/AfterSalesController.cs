@@ -261,7 +261,7 @@ public class AfterSalesController : ControllerBase
             ? req.MiniStampBatchCode.Trim().ToUpperInvariant()
             : (!string.IsNullOrWhiteSpace(batch?.MiniStampBatchCode) ? batch.MiniStampBatchCode : $"MS-{req.ManufactureYear}-{offer.SkuCode}");
 
-        var verifyUrl = $"https://ministamp.onrender.com/Verify?batch={Uri.EscapeDataString(stampCode)}";
+        var verifyUrl = DropshipOpsVN.Services.AppUrls.MiniStampVerify(stampCode);
 
         var specs = BuildTechnicalSpecs(offer);
         var usage = BuildUsageInstructions(offer);

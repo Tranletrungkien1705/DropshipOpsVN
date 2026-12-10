@@ -64,6 +64,7 @@ public class AppDbContext : DbContext
     public DbSet<WorkspaceAuditLog> WorkspaceAuditLogs => Set<WorkspaceAuditLog>();
     public DbSet<AutomationRule> AutomationRules => Set<AutomationRule>();
     public DbSet<ExceptionInboxItem> ExceptionInboxItems => Set<ExceptionInboxItem>();
+    public DbSet<OrgPaymentSetting> OrgPaymentSettings => Set<OrgPaymentSetting>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -508,6 +509,12 @@ public class AppDbContext : DbContext
             e.HasIndex(x => x.AlertCode).IsUnique();
             e.HasIndex(x => x.Severity);
             e.HasIndex(x => x.Status);
+        });
+
+        modelBuilder.Entity<OrgPaymentSetting>(e =>
+        {
+            e.ToTable("OrgPaymentSettings");
+            e.HasIndex(x => x.IsActive);
         });
     }
 }

@@ -1,5 +1,6 @@
 import React from 'react';
 import Icon from './Icons';
+import { VinaLanguageSwitcher } from '../vinacore-ui/i18n/VinaI18nProvider.jsx';
 
 export const TOP_TABS = [
   { id: 'overview', label: 'Luồng 6 Bước', iconName: 'gitBranch' },
@@ -75,6 +76,7 @@ export default function Topbar({
       </div>
 
       <div className="ops-top-right">
+        <VinaLanguageSwitcher />
         <span className="ops-admin-pill" title="Cổng mở công khai — không cần đăng nhập">
           <Icon name="globe" size={13} />
           <span>100% Public</span>

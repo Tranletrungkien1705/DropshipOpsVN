@@ -110,10 +110,11 @@ static SocketsHttpHandler CreateSsrfSafeHttpHandler() => new()
     }
 };
 
+AppUrls.Init(builder.Configuration);
 builder.Services.AddHttpClient("ExternalOps", client =>
 {
     client.Timeout = TimeSpan.FromSeconds(10);
-    client.DefaultRequestHeaders.Add("User-Agent", "DropshipOpsVN/1.0 (+https://dropshipopsvn.onrender.com)");
+    client.DefaultRequestHeaders.Add("User-Agent", $"DropshipOpsVN/1.0 (+{AppUrls.PublicBaseUrl})");
 }).ConfigurePrimaryHttpMessageHandler(CreateSsrfSafeHttpHandler);
 
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
@@ -324,8 +325,7 @@ internal static class AnonymousPaths
         if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri)) return false;
         var host = uri.Host;
         if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host == "127.0.0.1") return true;
-        return uri.Scheme == Uri.UriSchemeHttps &&
-               host.EndsWith(".onrender.com", StringComparison.OrdinalIgnoreCase);
+        return uri.Scheme == Uri.UriSchemeHttps && AppUrls.IsAllowedHost(host);
     }
 }
 
@@ -336,10 +336,11 @@ internal sealed class MiniSsoJwtHandler : AuthenticationHandler<AuthenticationSc
     private static Dictionary<string, RSAParameters> _keys = new();
     private static DateTimeOffset _keysFetchedAt = DateTimeOffset.MinValue;
 
-    private static readonly string Authority =
-        (Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso.onrender.com").TrimEnd('/');
-    private static readonly string Issuer =
-        (Environment.GetEnvironmentVariable("SSO_ISSUER") ?? Authority).TrimEnd('/');
+    private static readonly Lazy<string> AuthorityLazy = new(() => VinaCore.Core.Auth.VinaSsoAuthOptions.ResolveAuthority());
+    private static string Authority => AuthorityLazy.Value;
+    private static readonly Lazy<string> IssuerLazy = new(() =>
+        (Environment.GetEnvironmentVariable("SSO_ISSUER") ?? Authority).TrimEnd('/'));
+    private static string Issuer => IssuerLazy.Value;
 
     private readonly IHttpClientFactory _http;
 

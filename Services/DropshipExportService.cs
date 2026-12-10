@@ -927,7 +927,7 @@ public sealed class DropshipExportService
                 $"• Thông số / Thành phần: {specs}",
                 $"• Hướng dẫn sử dụng: {usage}",
                 $"• Cảnh báo an toàn: {safety}",
-                $"• Mã xác thực QR MiniStamp: {stampCode} (https://ministamp.onrender.com/Verify?batch={Uri.EscapeDataString(stampCode)})"
+                $"• Mã xác thực QR MiniStamp: {stampCode} ({AppUrls.MiniStampVerify(stampCode)})"
             ],
             tone: "white",
             thickBorder: true);

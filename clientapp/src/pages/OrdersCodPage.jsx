@@ -408,7 +408,7 @@ export default function OrdersCodPage({ offers = [], notify }) {
   const [form, setForm] = useState({
     channel: 'TikTok Shop',
     customerName: '',
-    customerPhone: '0903123456',
+    customerPhone: '',
     province: 'TP. Hồ Chí Minh',
     skuCode: '',
     quantity: 1,
@@ -615,7 +615,7 @@ export default function OrdersCodPage({ offers = [], notify }) {
       const created = await api.createOrder({
         channel: form.channel,
         customerName: form.customerName.trim(),
-        customerPhone: form.customerPhone.trim() || '0903000111',
+        customerPhone: form.customerPhone.trim(),
         province: form.province.trim() || 'TP. Hồ Chí Minh',
         skuCode: skuToSubmit,
         quantity: Math.max(1, Number(form.quantity) || 1),

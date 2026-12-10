@@ -6,7 +6,7 @@ import { useVinaPageExport } from '../../vinacore-ui';
 
 export default function RmaDebitNotesPage({ notify, onNavigate }) {
   const [data, setData] = useState({ rmaStates: [], summary: {}, rmaCases: [], debitNotes: [] });
-  const [form, setForm] = useState({ orderCode: 'DH-261202', skuCode: 'TECH-QI2-3IN1', customerName: 'Trần Hoàng Phúc', phone: '0912345678', reason: 'Lỗi sạc không vào điện', qcGrade: 'Grade C', refundAmountVnd: 489000 });
+  const [form, setForm] = useState({ orderCode: '', skuCode: '', customerName: '', phone: '', reason: '', qcGrade: '', refundAmountVnd: '' });
 
   const load = useCallback(async () => {
     try {
@@ -86,9 +86,11 @@ export default function RmaDebitNotesPage({ notify, onNavigate }) {
       <div className="card">
         <h3 style={{ margin: '0 0 10px', fontSize: 15 }}>Hồ sơ Đổi trả RMA (9 Trạng thái)</h3>
         <form onSubmit={handleCreateRma} className="form-grid" style={{ marginBottom: 12 }}>
-          <label className="field"><span>Mã đơn</span><input className="input" required value={form.orderCode} onChange={(e) => setForm({ ...form, orderCode: e.target.value })} /></label>
+          <label className="field"><span>Mã đơn</span><input className="input" required placeholder="VD: DH-000123" value={form.orderCode} onChange={(e) => setForm({ ...form, orderCode: e.target.value })} /></label>
           <label className="field"><span>SKU</span><input className="input" required value={form.skuCode} onChange={(e) => setForm({ ...form, skuCode: e.target.value })} /></label>
           <label className="field"><span>Khách hàng</span><input className="input" required value={form.customerName} onChange={(e) => setForm({ ...form, customerName: e.target.value })} /></label>
+          <label className="field"><span>Số điện thoại</span><input className="input" required placeholder="0903xxxxxx" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
+          <label className="field"><span>Số tiền hoàn (VND)</span><input className="input" type="number" min="0" required value={form.refundAmountVnd} onChange={(e) => setForm({ ...form, refundAmountVnd: e.target.value })} /></label>
           <label className="field"><span>Lý do đổi trả</span><input className="input" required value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} /></label>
           <div className="row" style={{ alignItems: 'flex-end' }}>
             <button type="submit" className="btn primary sm">Tạo RMA</button>

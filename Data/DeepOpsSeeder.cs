@@ -23,6 +23,7 @@ public static class DeepOpsSeeder
     {
         if (!await db.CodRescueTasks.AnyAsync(ct))
         {
+            var payCfg = await Services.VietQrConfig.GetActiveAsync(db, ct); // null => payload rỗng, không dùng tài khoản mẫu
             var tasks = new List<CodRescueTask>
             {
                 new()
@@ -31,7 +32,7 @@ public static class DeepOpsSeeder
                     Channel = "Facebook Ads", Province = "Cà Mau", TotalValueVnd = 798000m, RiskScore = 82,
                     OrderState = "HoldDeposit", AttemptCount = 0, FailureReason = "COD > 500k + tuyến xa",
                     VietQrDepositRequired = true, VietQrDepositAmountVnd = 160000m,
-                    VietQrPayload = "VIETQR|VCB|0071001234567|160000|COC DH-261201", VietQrPaid = false,
+                    VietQrPayload = Services.VietQrConfig.BuildPayload(payCfg, 160000m, "DH-261201"), VietQrPaid = false,
                     RescueAction = "Gửi ZNS mời cọc 20% VietQR", RescueStatus = "ZNS_SENT",
                     SlaDeadlineUtc = now.AddHours(6), UpdatedAtUtc = now.AddMinutes(-35)
                 },
@@ -41,7 +42,7 @@ public static class DeepOpsSeeder
                     Channel = "TikTok Shop", Province = "TP. Hồ Chí Minh", TotalValueVnd = 689000m, RiskScore = 71,
                     OrderState = "DeliveryRescue", AttemptCount = 2, FailureReason = "Giao lần 2 không nghe máy",
                     VietQrDepositRequired = true, VietQrDepositAmountVnd = 138000m,
-                    VietQrPayload = "VIETQR|VCB|0071001234567|138000|COC DH-261202", VietQrPaid = true,
+                    VietQrPayload = Services.VietQrConfig.BuildPayload(payCfg, 138000m, "DH-261202"), VietQrPaid = true,
                     RescueAction = "CSKH gọi gấp hẹn khung 18h-20h trước lần 3", RescueStatus = "OPEN",
                     SlaDeadlineUtc = now.AddHours(2), UpdatedAtUtc = now.AddMinutes(-20)
                 },
@@ -60,7 +61,7 @@ public static class DeepOpsSeeder
                     Channel = "Zalo OA", Province = "TP. Hồ Chí Minh", TotalValueVnd = 549000m, RiskScore = 74,
                     OrderState = "DeliveryRescue", AttemptCount = 1, FailureReason = "Khách hẹn lại cuối tuần",
                     VietQrDepositRequired = true, VietQrDepositAmountVnd = 110000m,
-                    VietQrPayload = "VIETQR|VCB|0071001234567|110000|COC DH-261204", VietQrPaid = false,
+                    VietQrPayload = Services.VietQrConfig.BuildPayload(payCfg, 110000m, "DH-261204"), VietQrPaid = false,
                     RescueAction = "ZNS kèm SĐT bưu tá phát lại lần 2", RescueStatus = "OPEN",
                     SlaDeadlineUtc = now.AddHours(3), UpdatedAtUtc = now.AddMinutes(-40)
                 },
@@ -79,7 +80,7 @@ public static class DeepOpsSeeder
                     Channel = "Facebook Ads", Province = "Đà Nẵng", TotalValueVnd = 619000m, RiskScore = 78,
                     OrderState = "HoldDeposit", AttemptCount = 0, FailureReason = "Risk >= 70 & COD > 500k",
                     VietQrDepositRequired = true, VietQrDepositAmountVnd = 124000m,
-                    VietQrPayload = "VIETQR|VCB|0071001234567|124000|COC DH-261206", VietQrPaid = false,
+                    VietQrPayload = Services.VietQrConfig.BuildPayload(payCfg, 124000m, "DH-261206"), VietQrPaid = false,
                     RescueAction = "Chờ khách quét VietQR cọc 20%", RescueStatus = "OPEN",
                     SlaDeadlineUtc = now.AddHours(8), UpdatedAtUtc = now.AddMinutes(-15)
                 },
