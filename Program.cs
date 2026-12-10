@@ -54,6 +54,7 @@ builder.Services.AddSingleton<Tt78HiloXmlService>();
 builder.Services.AddSingleton<OperationsDeepService>();
 builder.Services.AddSingleton<FinanceOpsService>();
 builder.Services.AddSingleton<ConsentStoreService>();
+builder.Services.AddHostedService<MediaGarbageCollectorService>();
 
 builder.Services.AddSingleton<IVinaCopilotTool, SearchHighMargin1688SkusTool>();
 builder.Services.AddSingleton<IVinaCopilotTool, CalculateOrderProfitAndTax2026Tool>();
