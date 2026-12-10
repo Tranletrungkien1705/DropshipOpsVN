@@ -23,7 +23,9 @@ async function request(path, options = {}) {
 
   if (!res.ok) {
     const firstFieldError = data?.errors ? Object.values(data.errors).flat().find(Boolean) : null;
-    throw new Error(firstFieldError || data?.message || data?.title || `HTTP ${res.status}`);
+    const e = new Error(firstFieldError || data?.message || data?.error || data?.title || `HTTP ${res.status}`);
+    e.status = res.status;
+    throw e;
   }
   return data;
 }
@@ -131,6 +133,12 @@ export async function downloadBinaryFile(url, fallbackName = 'dropshipopsvn-expo
 }
 
 export const api = {
+  auth: {
+    me: () => request('/api/v1/auth/me'),
+    login: (body) => request('/api/v1/auth/login', { method: 'POST', body: JSON.stringify(body) }),
+    register: (body) => request('/api/v1/auth/register', { method: 'POST', body: JSON.stringify(body) }),
+    logout: () => request('/api/v1/auth/logout', { method: 'POST' })
+  },
   health: () => request('/api/v1/health'),
   getOverview: (options = {}) => request('/api/v1/overview', options),
 

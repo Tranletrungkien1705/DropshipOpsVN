@@ -27,6 +27,7 @@ import ReconcileCashflowPage from './pages/deep/ReconcileCashflowPage';
 import Tt78AutoQueuePage from './pages/deep/Tt78AutoQueuePage';
 import WorkspaceGovernancePage from './pages/deep/WorkspaceGovernancePage';
 import { api } from './api/client';
+import LoginGate from './components/LoginGate';
 import './vinacore-ui/styles/vinacore-responsive.css';
 import { VinaCopilotDrawer, VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui';
 
@@ -103,7 +104,7 @@ function SubbarExports({ activeTab, subView, onOpenTt78, notify }) {
   );
 }
 
-export default function App() {
+function AppShell() {
   const isVerifyPath = typeof window !== 'undefined' && window.location.pathname.toLowerCase().startsWith('/verify');
   const initialVerifyCode = typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('code') || '') : '';
   const [activeTab, setActiveTab] = useState(isVerifyPath ? 'finance-law' : 'overview');
@@ -802,4 +803,19 @@ export default function App() {
       </div>
     </VinaPageExportProvider>
   );
+}
+
+// SSO-first Login Gate: chỉ render ops-shell (và gọi fetchCatalog) sau khi GET /api/v1/auth/me thành công.
+export default function App() {
+  const isVerifyPath = typeof window !== 'undefined' && window.location.pathname.toLowerCase().startsWith('/verify');
+  const [auth, setAuth] = useState(isVerifyPath ? 'ok' : 'checking');
+
+  useEffect(() => {
+    if (isVerifyPath) return;
+    api.auth.me().then(() => setAuth('ok'), () => setAuth('anon'));
+  }, [isVerifyPath]);
+
+  if (auth === 'checking') return <div style={{ padding: 24 }}>Đang kiểm tra phiên đăng nhập…</div>;
+  if (auth === 'anon') return <LoginGate onAuthenticated={() => setAuth('ok')} />;
+  return <AppShell />;
 }
