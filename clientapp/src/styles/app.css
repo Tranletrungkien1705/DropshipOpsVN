@@ -1128,3 +1128,22 @@ svg { max-width: 100%; height: auto; }
     grid-template-columns: 1fr !important;
   }
 }
+
+/* ── Rail SkyCS + Topbar trắng chuẩn SkyCS ───────────────────────────────── */
+.ops-root { display: flex; width: 100%; min-height: 100vh; }
+.ops-root > .ops-shell { flex: 1; min-width: 0; width: auto; }
+.ops-topbar { background: #ffffff; color: #0e223d; border-bottom: 1px solid #e2e8f0; box-shadow: none; }
+.ops-topbar .ops-brand { color: #0e223d; }
+.ops-topbar .ops-brand:hover { background: #f1f5f9; }
+.ops-topbar .ops-brand-mark { background: #00703c; color: #fff; border-color: #00703c; }
+.ops-topbar .ops-brand-sub { color: #64748b; }
+.ops-topbar .ops-top-context { background: #f8fafc; border-color: #e2e8f0; color: #0e223d; }
+.ops-topbar .ops-top-context-mod { color: #64748b; }
+.ops-topbar .ops-top-context-sub { color: #0e223d; }
+.ops-topbar .ops-top-btn,
+.ops-topbar .ops-hamburger-btn { background: #fff; color: #0e223d; border-color: #e2e8f0; }
+.ops-topbar .ops-top-btn:hover:not(:disabled) { background: #f0fdf4; border-color: #00703c; color: #00703c; }
+.ops-topbar .ops-kbd { background: #f1f5f9; color: #0e223d; }
+.ops-topbar .ops-admin-pill { background: #f0fdf4; border-color: #bbf7d0; color: #00703c; }
+.ops-topbar .ops-login-cta { background: #00703c !important; color: #fff !important; border-color: #00703c !important; }
+.ops-topbar .ops-login-cta:hover { background: #005a30 !important; color: #fff !important; }

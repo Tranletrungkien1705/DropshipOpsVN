@@ -2,7 +2,7 @@ import React from 'react';
 import Icon from './Icons';
 
 export const TOP_TABS = [
-  { id: 'overview', label: 'Luồng 12 Khối', iconName: 'gitBranch' },
+  { id: 'overview', label: 'Luồng 6 Bước', iconName: 'gitBranch' },
   { id: 'masters', label: 'Master (10)', iconName: 'layers' },
   { id: 'reports', label: 'Báo cáo (8)', iconName: 'barChart' },
   { id: 'sourcing', label: 'Nguồn 1688', iconName: 'store' },
@@ -13,7 +13,7 @@ export const TOP_TABS = [
 ];
 
 export default function Topbar({
-  activeTabLabel = 'Luồng 12 Khối',
+  activeTabLabel = 'Luồng 6 Bước',
   activeSubLabel = '',
   onSelectTab,
   onOpenCmd,

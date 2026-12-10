@@ -29,7 +29,7 @@ import WorkspaceGovernancePage from './pages/deep/WorkspaceGovernancePage';
 import { api } from './api/client';
 import LoginGate from './components/LoginGate';
 import './vinacore-ui/styles/vinacore-responsive.css';
-import { VinaCopilotDrawer, VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui';
+import { VinaAppRail, VinaCopilotDrawer, VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui/index.js';
 
 const MAX_WARMUP_RETRIES = 24;
 const WARMUP_DELAY_MS = 2500;
@@ -236,7 +236,7 @@ function AppShell() {
     overview: {
       title: 'Bản đồ Luồng Nghiệp vụ',
       items: [
-        { id: 'command-center', label: 'Luồng Vận hành 12 Khối', iconName: 'gitBranch' }
+        { id: 'command-center', label: 'Luồng Vận hành 6 Bước', iconName: 'gitBranch' }
       ]
     },
     masters: {
@@ -416,7 +416,7 @@ function AppShell() {
   const commands = useMemo(() => [
     {
       id: 'cmd-overview',
-      label: 'Luồng Vận hành 12 Khối (Control Tower)',
+      label: 'Luồng Vận hành 6 Bước',
       hint: 'Luồng Nghiệp vụ',
       iconName: 'gitBranch',
       action: () => handleNavigate('overview', 'command-center')
@@ -528,6 +528,8 @@ function AppShell() {
 
   return (
     <VinaPageExportProvider>
+      <div className="ops-root">
+      <VinaAppRail activeKey="DROPSHIP" />
       <div className="ops-shell">
         <Topbar
           activeTabLabel={activeTabLabel}
@@ -800,6 +802,7 @@ function AppShell() {
         welcomeMessage="Xin chào! Tôi là DropshipCopilot — trợ lý AI vận hành Dropshipping VN. Tôi có thể tìm SKU 1688 biên ròng cao, tính lãi ròng & thuế 2026 (Shopee/TikTok), lọc đơn bom hàng COD, xem dòng tiền 6 hũ hoặc lập PO nhập hàng nháp (qua Thẻ Xác Nhận)."
         onActionConfirmed={() => refreshHealthAndCatalog()}
       />
+      </div>
       </div>
     </VinaPageExportProvider>
   );
