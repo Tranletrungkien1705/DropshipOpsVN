@@ -805,17 +805,7 @@ function AppShell() {
   );
 }
 
-// SSO-first Login Gate: chỉ render ops-shell (và gọi fetchCatalog) sau khi GET /api/v1/auth/me thành công.
+// Cổng Public DropshipOpsVN: vào thẳng giao diện vận hành công khai không bắt đăng nhập (vẫn hỗ trợ đăng nhập tùy chọn trên topbar).
 export default function App() {
-  const isVerifyPath = typeof window !== 'undefined' && window.location.pathname.toLowerCase().startsWith('/verify');
-  const [auth, setAuth] = useState(isVerifyPath ? 'ok' : 'checking');
-
-  useEffect(() => {
-    if (isVerifyPath) return;
-    api.auth.me().then(() => setAuth('ok'), () => setAuth('anon'));
-  }, [isVerifyPath]);
-
-  if (auth === 'checking') return <div style={{ padding: 24 }}>Đang kiểm tra phiên đăng nhập…</div>;
-  if (auth === 'anon') return <LoginGate onAuthenticated={() => setAuth('ok')} />;
   return <AppShell />;
 }

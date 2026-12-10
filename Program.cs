@@ -189,14 +189,12 @@ var globalAuthPolicy = new AuthorizationPolicyBuilder(MiniSsoScheme)
 
 builder.Services.AddAuthorization(options =>
 {
-    options.DefaultPolicy = globalAuthPolicy;
-    options.FallbackPolicy = globalAuthPolicy;
+    // DropshipOpsVN là Cổng Public một chiều cho user Dropshipping TQ -> VN:
+    // KHÔNG chặn FallbackPolicy 401 khi khách truy cập công khai; giữ policy cho endpoint yêu cầu [Authorize] tường minh.
+    options.AddPolicy("RequireAuth", globalAuthPolicy);
 });
 
-builder.Services.AddControllers(options =>
-{
-    options.Filters.Add(new AuthorizeFilter(globalAuthPolicy));
-});
+builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddCors(opt =>
