@@ -737,12 +737,10 @@ tbody tr.row-clickable:hover { background: var(--brand-soft); }
 
 /* ── Dedicated 2-Column Hub Layout (Master Data 10 & BI Reports 8) ──────── */
 .hub-workspace {
-  display: grid;
-  grid-template-columns: 272px minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
+  display: block;
   width: 100%;
   max-width: 100%;
+  min-width: 0;
 }
 .hub-sidebar {
   background: #ffffff;
