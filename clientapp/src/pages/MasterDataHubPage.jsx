@@ -8,7 +8,7 @@ const PAGE_SIZE_OPTIONS = [15, 25, 50];
 
 function formatCellValue(val, col, row) {
   if (col.type === 'image') {
-    return <VinaAvatar src={val || ''} name={row?.skuCode || row?.productName || 'SKU'} size={40} shape="rounded" />;
+    return <VinaAvatar src={val || ''} name={row?.skuCode || row?.productName || 'SKU'} size={44} shape="rounded" />;
   }
   if (val === null || val === undefined || val === '') return '—';
   if (col.type === 'bool') {
@@ -46,6 +46,18 @@ function formatCellValue(val, col, row) {
     return <span className={`badge ${tone}`}>{str}</span>;
   }
   return String(val);
+}
+
+// min-width (px) theo khóa cột để chữ không bị bóp 1 ký tự/dòng; cột khác dùng mặc định theo type.
+const COL_MIN_WIDTH = {
+  imageUrl: 64, skuCode: 130, productName: 240, categoryCode: 140,
+  baseCostVnd: 120, wholesaleCostVnd: 120, retailPriceVnd: 120, stockQty: 90
+};
+function colMinWidth(col) {
+  if (COL_MIN_WIDTH[col.key]) return COL_MIN_WIDTH[col.key];
+  if (col.type === 'money') return 120;
+  if (col.type === 'number' || col.type === 'pct' || col.type === 'bool') return 90;
+  return 130;
 }
 
 function buildInitialForm(columns, existingRow = null) {
@@ -365,19 +377,20 @@ export default function MasterDataHubPage({ initialMasterKey = 'products', notif
         {/* Data Table Card */}
         <div className="card" style={{ padding: 0, overflow: 'hidden', marginBottom: 0 }}>
           <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
-            <table>
+            <table className="master-table">
               <thead>
                 <tr>
-                  <th style={{ width: 44 }} className="center">#</th>
+                  <th style={{ width: 44, minWidth: 44 }} className="center">#</th>
                   {visibleColumns.map((col) => (
                     <th
                       key={col.key}
+                      style={{ minWidth: colMinWidth(col) }}
                       className={col.type === 'money' || col.type === 'pct' || col.type === 'number' ? 'right' : ''}
                     >
                       {col.label}
                     </th>
                   ))}
-                  <th className="center" style={{ width: 120 }}>Thao tác</th>
+                  <th className="center" style={{ width: 130, minWidth: 130 }}>Thao tác</th>
                 </tr>
               </thead>
               <tbody>
@@ -395,7 +408,7 @@ export default function MasterDataHubPage({ initialMasterKey = 'products', notif
                   </tr>
                 ) : (
                   items.map((row, idx) => (
-                    <tr key={row.id || idx}>
+                    <tr key={row.id || idx} onDoubleClick={() => openEditModal(row)} title="Nhấp đúp để xem/sửa chi tiết" style={{ cursor: 'pointer' }}>
                       <td className="center mono muted">
                         {(currentPage - 1) * pageSize + idx + 1}
                       </td>
@@ -403,7 +416,7 @@ export default function MasterDataHubPage({ initialMasterKey = 'products', notif
                         <td
                           key={col.key}
                           className={col.type === 'money' || col.type === 'pct' || col.type === 'number' ? 'right' : ''}
-                          style={{ maxWidth: 260 }}
+                          style={{ minWidth: colMinWidth(col), maxWidth: 320 }}
                         >
                           {formatCellValue(row[col.key], col, row)}
                         </td>

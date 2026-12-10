@@ -71,6 +71,21 @@ public class MediaController : ControllerBase
         return Ok(new { id = asset.Id, url = "/api/v1/media/" + asset.Id });
     }
 
+    /// <summary>Xóa thật ảnh trong DB và đặt ImageUrl='' cho SKU đang trỏ tới ảnh này (idempotent).</summary>
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> Delete(string id, CancellationToken ct)
+    {
+        var url = "/api/v1/media/" + id;
+        var products = await _db.MasterProducts.Where(p => p.ImageUrl == url).ToListAsync(ct);
+        foreach (var p in products) p.ImageUrl = string.Empty;
+
+        var asset = await _db.MediaAssets.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (asset != null) _db.MediaAssets.Remove(asset);
+
+        await _db.SaveChangesAsync(ct);
+        return NoContent();
+    }
+
     private static string Clip(string? s, int max, string fallback)
     {
         var t = (s ?? string.Empty).Trim();
