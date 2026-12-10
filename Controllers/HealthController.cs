@@ -7,6 +7,7 @@ namespace DropshipOpsVN.Controllers;
 /// <summary>Kiểm tra sức khỏe dịch vụ và kết nối cơ sở dữ liệu DropshipOpsVN.</summary>
 [ApiController]
 [Route("api/v1/health")]
+[Microsoft.AspNetCore.Authorization.AllowAnonymous]
 public class HealthController : ControllerBase
 {
     private readonly AppDbContext _db;

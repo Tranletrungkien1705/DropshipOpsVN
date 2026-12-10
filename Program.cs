@@ -439,8 +439,8 @@ internal sealed class MiniSsoJwtHandler : AuthenticationHandler<AuthenticationSc
             }
             catch { /* dùng đường dẫn JWKS mặc định */ }
 
-            _keysFetchedAt = DateTimeOffset.UtcNow;
             using var doc = JsonDocument.Parse(await client.GetStringAsync(jwksUrl, ct));
+            _keysFetchedAt = DateTimeOffset.UtcNow;
             var dict = new Dictionary<string, RSAParameters>();
             foreach (var key in doc.RootElement.GetProperty("keys").EnumerateArray())
             {
