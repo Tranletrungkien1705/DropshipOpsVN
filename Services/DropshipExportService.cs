@@ -946,7 +946,7 @@ public sealed class DropshipExportService
         var sheetName = SanitizeWorksheetName($"Master_{dataset.Key}");
         var ws = wb.Worksheets.Add(sheetName);
 
-        var cols = dataset.Columns;
+        var cols = dataset.Columns.Where(c => c.Type != "image").ToList(); // ảnh không xuất ra Excel
         var headers = cols.Select(c => c.Label).ToArray();
         var widths = cols.Select(c => Math.Clamp(c.Width, 10, 48)).ToArray();
         SetupSheetHeader(ws, headers, widths);
@@ -970,8 +970,9 @@ public sealed class DropshipExportService
 
     public byte[] ExportMasterPdf(MasterExportDataset dataset)
     {
-        var visibleCols = dataset.Columns.Where(c => !c.HideInTable).Take(10).ToList();
-        if (visibleCols.Count == 0) visibleCols = dataset.Columns.Take(10).ToList();
+        var exportable = dataset.Columns.Where(c => c.Type != "image").ToList();
+        var visibleCols = exportable.Where(c => !c.HideInTable).Take(10).ToList();
+        if (visibleCols.Count == 0) visibleCols = exportable.Take(10).ToList();
 
         using var pdf = new PdfLayoutWriter(
             "DROPSHIPOPS VN · DANH MỤC MASTER DATA",

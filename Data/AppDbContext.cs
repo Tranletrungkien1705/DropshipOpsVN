@@ -27,6 +27,7 @@ public class AppDbContext : DbContext
 
     // 10 Master Data Entities
     public DbSet<MasterProduct> MasterProducts => Set<MasterProduct>();
+    public DbSet<MediaAsset> MediaAssets => Set<MediaAsset>();
     public DbSet<MasterCategory> MasterCategories => Set<MasterCategory>();
     public DbSet<MasterSupplier> MasterSuppliers => Set<MasterSupplier>();
     public DbSet<MasterWarehouse> MasterWarehouses => Set<MasterWarehouse>();
@@ -211,6 +212,12 @@ public class AppDbContext : DbContext
             e.Property(x => x.WholesaleCostVnd).HasPrecision(18, 2);
             e.Property(x => x.RetailPriceVnd).HasPrecision(18, 2);
             e.Property(x => x.MinMarginPct).HasPrecision(6, 2);
+        });
+
+        modelBuilder.Entity<MediaAsset>(e =>
+        {
+            e.ToTable("MediaAssets");
+            e.HasIndex(x => new { x.OwnerType, x.OwnerId });
         });
 
         modelBuilder.Entity<MasterCategory>(e =>

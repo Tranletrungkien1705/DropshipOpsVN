@@ -1781,8 +1781,54 @@ CREATE TABLE IF NOT EXISTS ""dropshipops"".""ExceptionInboxItems"" (
             }
         }
 
+        await EnsureMediaSchemaAsync(db);
+
         logger.LogInformation("Lược đồ cơ sở dữ liệu DropshipOpsVN đã sẵn sàng ({Provider}).",
             db.Database.IsNpgsql() ? "PostgreSQL schema dropshipops" : "SQLite");
+    }
+
+    /// <summary>Safe ALTER/CREATE (idempotent) cho MediaAssets + cột MasterProducts.ImageUrl trên DB đã tồn tại từ trước.</summary>
+    private static async Task EnsureMediaSchemaAsync(AppDbContext db)
+    {
+        if (db.Database.IsNpgsql())
+        {
+            await db.Database.ExecuteSqlRawAsync(@"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""MediaAssets"" (
+    ""Id"" character varying(40) PRIMARY KEY,
+    ""OwnerType"" character varying(40) NOT NULL,
+    ""OwnerId"" character varying(80) NOT NULL DEFAULT '',
+    ""ContentType"" character varying(60) NOT NULL,
+    ""Base64Data"" text NOT NULL,
+    ""UpdatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS ""IX_MediaAssets_OwnerType_OwnerId"" ON ""dropshipops"".""MediaAssets"" (""OwnerType"", ""OwnerId"");
+ALTER TABLE ""dropshipops"".""MasterProducts"" ADD COLUMN IF NOT EXISTS ""ImageUrl"" character varying(400) NOT NULL DEFAULT '';");
+            return;
+        }
+
+        await db.Database.ExecuteSqlRawAsync(@"
+CREATE TABLE IF NOT EXISTS ""MediaAssets"" (
+    ""Id"" TEXT NOT NULL CONSTRAINT ""PK_MediaAssets"" PRIMARY KEY,
+    ""OwnerType"" TEXT NOT NULL,
+    ""OwnerId"" TEXT NOT NULL DEFAULT '',
+    ""ContentType"" TEXT NOT NULL,
+    ""Base64Data"" TEXT NOT NULL,
+    ""UpdatedAtUtc"" TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ""IX_MediaAssets_OwnerType_OwnerId"" ON ""MediaAssets"" (""OwnerType"", ""OwnerId"");");
+
+        var conn = db.Database.GetDbConnection();
+        var wasClosed = conn.State != System.Data.ConnectionState.Open;
+        if (wasClosed) await conn.OpenAsync();
+        try
+        {
+            await VinaCore.Core.Data.VinaSafeMigrator.EnsureColumnAsync(
+                conn, "MasterProducts", "ImageUrl", "TEXT NOT NULL DEFAULT ''", isPostgreSql: false);
+        }
+        finally
+        {
+            if (wasClosed) await conn.CloseAsync();
+        }
     }
 
     public static async Task<T> ExecuteInTransactionAsync<T>(

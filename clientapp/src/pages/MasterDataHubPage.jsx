@@ -2,11 +2,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Icon from '../components/Icons';
 import PaginationBar from '../components/PaginationBar';
 import { api, downloadBinaryFile, fmtMoney } from '../api/client';
-import { useVinaPageExport } from '../vinacore-ui';
+import { useVinaPageExport, VinaAvatar, VinaImageUploader } from '../vinacore-ui';
 
 const PAGE_SIZE_OPTIONS = [15, 25, 50];
 
-function formatCellValue(val, col) {
+function formatCellValue(val, col, row) {
+  if (col.type === 'image') {
+    return <VinaAvatar src={val || ''} name={row?.skuCode || row?.productName || 'SKU'} size={40} shape="rounded" />;
+  }
   if (val === null || val === undefined || val === '') return '—';
   if (col.type === 'bool') {
     const isYes = Boolean(val);
@@ -402,7 +405,7 @@ export default function MasterDataHubPage({ initialMasterKey = 'products', notif
                           className={col.type === 'money' || col.type === 'pct' || col.type === 'number' ? 'right' : ''}
                           style={{ maxWidth: 260 }}
                         >
-                          {formatCellValue(row[col.key], col)}
+                          {formatCellValue(row[col.key], col, row)}
                         </td>
                       ))}
                       <td className="center">
@@ -478,6 +481,22 @@ export default function MasterDataHubPage({ initialMasterKey = 'products', notif
                   {columns.map((col) => {
                     const isReadOnly = Boolean(editingRow && col.readOnlyOnEdit);
                     const val = formState[col.key];
+
+                    if (col.type === 'image') {
+                      return (
+                        <div key={col.key} style={{ gridColumn: '1 / -1' }}>
+                          <VinaImageUploader
+                            label={col.label}
+                            value={val || ''}
+                            shape="rounded"
+                            uploadEndpoint="/api/v1/media/upload"
+                            ownerType="sku"
+                            ownerId={formState.skuCode || ''}
+                            onChange={(url) => handleFieldChange(col.key, url || '', 'text')}
+                          />
+                        </div>
+                      );
+                    }
 
                     if (col.type === 'bool') {
                       return (

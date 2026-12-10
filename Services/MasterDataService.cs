@@ -349,6 +349,7 @@ public sealed class MasterDataService
             CodeField = "skuCode",
             Columns = new()
             {
+                new() { Key = "imageUrl", Label = "Ảnh SKU", Type = "image", Width = 10 },
                 new() { Key = "skuCode", Label = "Mã SKU", Type = "badge", Width = 20, Required = true, ReadOnlyOnEdit = true },
                 new() { Key = "productName", Label = "Tên sản phẩm", Type = "text", Width = 36, Required = true },
                 new() { Key = "variantName", Label = "Biến thể", Type = "text", Width = 22 },

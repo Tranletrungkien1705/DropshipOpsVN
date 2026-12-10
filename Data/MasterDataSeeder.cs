@@ -15,6 +15,7 @@ public static class MasterDataSeeder
         await SeedCategoriesAsync(db, now, ct);
         await SeedSuppliersAsync(db, now, ct);
         await SeedProductsAsync(db, now, ct);
+        await SeedProductImagesAsync(db, now, ct);
         await SeedWarehousesAsync(db, now, ct);
         await SeedSalesChannelsAsync(db, now, ct);
         await SeedCustomersAsync(db, now, ct);
@@ -127,6 +128,58 @@ public static class MasterDataSeeder
             db.MasterProducts.AddRange(toAdd);
             await db.SaveChangesAsync(ct);
         }
+    }
+
+    // Ngành -> (màu đầu, màu cuối, biểu tượng). Ngành lạ dùng mặc định.
+    private static readonly Dictionary<string, (string C1, string C2, string Icon)> CategoryArt = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["CAT-OFF"] = ("#0ea5e9", "#1e3a8a", "💡"),
+        ["CAT-TECH"] = ("#6366f1", "#111827", "🔌"),
+        ["CAT-HOME"] = ("#14b8a6", "#134e4a", "🏠"),
+        ["CAT-CARE"] = ("#f472b6", "#9d174d", "💆"),
+        ["CAT-AUTO"] = ("#f59e0b", "#7c2d12", "🚗"),
+        ["CAT-PET"] = ("#fb923c", "#9a3412", "🐾"),
+        ["CAT-B2B"] = ("#475569", "#0f172a", "🎁"),
+        ["CAT-LIVE"] = ("#ef4444", "#7f1d1d", "🎙️"),
+        ["CAT-DECOR"] = ("#a855f7", "#4c1d95", "🌅"),
+        ["CAT-MOM"] = ("#f9a8d4", "#be185d", "🍼"),
+        ["CAT-SPORT"] = ("#22c55e", "#14532d", "🏋️"),
+        ["CAT-FASH"] = ("#374151", "#030712", "👜"),
+        ["CAT-CAMP"] = ("#65a30d", "#1a2e05", "⛺"),
+        ["CAT-DIY"] = ("#eab308", "#713f12", "🔧"),
+        ["CAT-STEM"] = ("#06b6d4", "#164e63", "🤖"),
+    };
+
+    private static string BuildProductSvg(string sku, string category)
+    {
+        var (c1, c2, icon) = CategoryArt.TryGetValue(category, out var a) ? a : ("#00703c", "#0e223d", "📦");
+        var label = System.Security.SecurityElement.Escape(sku) ?? string.Empty;
+        return $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 320\"><defs><linearGradient id=\"g\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"{c1}\"/><stop offset=\"1\" stop-color=\"{c2}\"/></linearGradient></defs>"
+             + "<rect width=\"320\" height=\"320\" rx=\"36\" fill=\"url(#g)\"/><circle cx=\"160\" cy=\"140\" r=\"92\" fill=\"#ffffff\" fill-opacity=\".16\"/>"
+             + $"<text x=\"160\" y=\"176\" font-size=\"104\" text-anchor=\"middle\">{icon}</text>"
+             + $"<text x=\"160\" y=\"280\" font-size=\"22\" font-family=\"Arial,sans-serif\" font-weight=\"700\" fill=\"#ffffff\" text-anchor=\"middle\">{label}</text></svg>";
+    }
+
+    /// <summary>Gán ảnh SVG theo ngành cho SKU chưa có ImageUrl (lưu vào MediaAssets, idempotent).</summary>
+    private static async Task SeedProductImagesAsync(AppDbContext db, DateTime now, CancellationToken ct)
+    {
+        var missing = await db.MasterProducts.Where(x => x.ImageUrl == "" || x.ImageUrl == null).ToListAsync(ct);
+        if (missing.Count == 0) return;
+
+        foreach (var p in missing)
+        {
+            var asset = new MediaAsset
+            {
+                OwnerType = "sku",
+                OwnerId = p.SkuCode,
+                ContentType = "image/svg+xml",
+                Base64Data = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(BuildProductSvg(p.SkuCode, p.CategoryCode))),
+                UpdatedAtUtc = now
+            };
+            db.MediaAssets.Add(asset);
+            p.ImageUrl = "/api/v1/media/" + asset.Id;
+        }
+        await db.SaveChangesAsync(ct);
     }
 
     private static async Task SeedWarehousesAsync(AppDbContext db, DateTime now, CancellationToken ct)
