@@ -86,6 +86,11 @@ export async function downloadPostBinaryFile(url, body, fallbackName = 'dropship
     fallbackName
   );
   const blobUrl = URL.createObjectURL(blob);
+  const isPdf = /\.pdf(\?|$)/i.test(filename || '') || /\.pdf(\?|$)/i.test(url || '') || blob.type === 'application/pdf';
+  if (isPdf && typeof window !== 'undefined' && typeof window.__VINACORE_OPEN_PDF_PREVIEW__ === 'function') {
+    window.__VINACORE_OPEN_PDF_PREVIEW__({ url: blobUrl, title: body?.title || filename, fileName: filename, revokeOnClose: true });
+    return { filename, size: blob.size };
+  }
   const link = document.createElement('a');
   link.href = blobUrl;
   link.download = filename;
@@ -122,6 +127,11 @@ export async function downloadBinaryFile(url, fallbackName = 'dropshipopsvn-expo
     fallbackName
   );
   const blobUrl = URL.createObjectURL(blob);
+  const isPdf = /\.pdf(\?|$)/i.test(filename || '') || /\.pdf(\?|$)/i.test(url || '') || blob.type === 'application/pdf';
+  if (isPdf && typeof window !== 'undefined' && typeof window.__VINACORE_OPEN_PDF_PREVIEW__ === 'function') {
+    window.__VINACORE_OPEN_PDF_PREVIEW__({ url: blobUrl, title: filename, fileName: filename, revokeOnClose: true });
+    return { filename, size: blob.size };
+  }
   const link = document.createElement('a');
   link.href = blobUrl;
   link.download = filename;
