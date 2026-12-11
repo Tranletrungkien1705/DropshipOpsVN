@@ -241,7 +241,7 @@ public sealed class MasterDataService
                 var url = prop.GetString()?.Trim();
                 if (!string.IsNullOrWhiteSpace(url))
                 {
-                    if (url.Contains("minisso.onrender.com", StringComparison.OrdinalIgnoreCase) ||
+                    if (url.Contains("minisso-pw2f.onrender.com", StringComparison.OrdinalIgnoreCase) ||
                         url.Contains("/portal", StringComparison.OrdinalIgnoreCase))
                     {
                         throw new MasterCrudException(400, "Liên kết nội bộ không được phép lưu trong cổng Public.");

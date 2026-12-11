@@ -716,7 +716,7 @@ public class DropshipOpsTests
             Assert.Equal(12, pb!.Total);
             Assert.All(pb.Playbooks, p =>
             {
-                Assert.DoesNotContain("minisso.onrender.com", p.EcosystemAppUrl, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("minisso-pw2f.onrender.com", p.EcosystemAppUrl, StringComparison.OrdinalIgnoreCase);
                 Assert.DoesNotContain("/portal", p.EcosystemAppUrl, StringComparison.OrdinalIgnoreCase);
             });
 
@@ -726,12 +726,12 @@ public class DropshipOpsTests
             Assert.Equal(14, bp.TotalCases);
             Assert.All(bp.Apps, a =>
             {
-                Assert.DoesNotContain("minisso.onrender.com", a.LiveUrl, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("minisso-pw2f.onrender.com", a.LiveUrl, StringComparison.OrdinalIgnoreCase);
                 Assert.DoesNotContain("/portal", a.LiveUrl, StringComparison.OrdinalIgnoreCase);
             });
             Assert.All(bp.BusinessCases.SelectMany(c => c.AppChain), s =>
             {
-                Assert.DoesNotContain("minisso.onrender.com", s.LiveUrl, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("minisso-pw2f.onrender.com", s.LiveUrl, StringComparison.OrdinalIgnoreCase);
                 Assert.DoesNotContain("/portal", s.LiveUrl, StringComparison.OrdinalIgnoreCase);
             });
 
@@ -1422,7 +1422,7 @@ public class DropshipOpsTests
             foreach (var jsFile in assetFiles)
             {
                 var js = File.ReadAllText(jsFile);
-                Assert.DoesNotContain("https://minisso.onrender.com", js, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("https://minisso-pw2f.onrender.com", js, StringComparison.OrdinalIgnoreCase);
                 Assert.DoesNotContain("idocNet", js, StringComparison.OrdinalIgnoreCase);
                 Assert.DoesNotContain("eCore", js, StringComparison.OrdinalIgnoreCase);
             }
@@ -1532,7 +1532,7 @@ public class DropshipOpsTests
                 skuCode = "MST-BAD-URL",
                 productName = "Bad URL",
                 categoryCode = "CAT-OFF",
-                imageUrl = "https://minisso.onrender.com/logo.png"
+                imageUrl = "https://minisso-pw2f.onrender.com/logo.png"
             });
             Assert.Equal(HttpStatusCode.BadRequest, badCreate.StatusCode);
         }

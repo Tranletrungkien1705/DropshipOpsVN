@@ -9,7 +9,7 @@ export function safeHttpUrl(rawUrl) {
       const host = parsed.hostname.toLowerCase();
       const path = parsed.pathname.toLowerCase();
       // Cổng DropshipOpsVN là Public một chiều: tuyệt đối không trỏ ngược về MiniSSO hoặc /portal nội bộ.
-      if (host === 'minisso.onrender.com' || host.endsWith('.minisso.onrender.com')) {
+      if (host === 'minisso-pw2f.onrender.com' || host.endsWith('.minisso-pw2f.onrender.com')) {
         return null;
       }
       if (path === '/portal' || path.startsWith('/portal/')) {

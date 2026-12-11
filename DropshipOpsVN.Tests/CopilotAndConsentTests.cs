@@ -122,9 +122,9 @@ public class CopilotAndConsentTests
             foreach (var jsFile in assetFiles)
             {
                 var js = File.ReadAllText(jsFile);
-                Assert.DoesNotContain("https://minisso.onrender.com", js, StringComparison.OrdinalIgnoreCase);
-                Assert.DoesNotContain("http://minisso.onrender.com", js, StringComparison.OrdinalIgnoreCase);
-                Assert.DoesNotContain("minisso.onrender.com/portal", js, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("https://minisso-pw2f.onrender.com", js, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("http://minisso-pw2f.onrender.com", js, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("minisso-pw2f.onrender.com/portal", js, StringComparison.OrdinalIgnoreCase);
                 Assert.DoesNotContain("idocNet", js, StringComparison.OrdinalIgnoreCase);
                 Assert.DoesNotContain("eCore", js, StringComparison.OrdinalIgnoreCase);
             }
