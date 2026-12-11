@@ -1,6 +1,17 @@
 import React from 'react';
-import Icon from './Icons';
-import { VinaLanguageSwitcher } from '../vinacore-ui/i18n/VinaI18nProvider.jsx';
+import {
+  Globe,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Search,
+  ShieldCheck
+} from 'lucide-react';
+import {
+  VinaAppSwitcherButton,
+  VinaLanguageSwitcher,
+  VinaNotifBell
+} from '../vinacore-ui/index.js';
 
 export const TOP_TABS = [
   { id: 'overview', label: 'Luồng 6 Bước', iconName: 'gitBranch' },
@@ -36,18 +47,22 @@ export default function Topbar({
           aria-expanded={Boolean(mobileNavOpen)}
           title="Mở menu điều hướng"
         >
-          ☰
+          <Menu size={18} strokeWidth={1.85} aria-hidden="true" />
         </button>
 
         <button
           type="button"
           className="ops-top-btn ops-desktop-toggle"
           onClick={onToggleSidebar}
-          aria-label={sidebarCollapsed ? 'Mở menu trái' : 'Thu gọn menu trái'}
-          title={sidebarCollapsed ? 'Mở menu trái' : 'Thu gọn menu trái'}
+          aria-label={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
+          title={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
         >
-          {sidebarCollapsed ? '☰' : '⇄'}
+          {sidebarCollapsed
+            ? <PanelLeftOpen size={18} strokeWidth={1.85} aria-hidden="true" />
+            : <PanelLeftClose size={18} strokeWidth={1.85} aria-hidden="true" />}
         </button>
+
+        <VinaAppSwitcherButton />
 
         <button
           type="button"
@@ -76,9 +91,11 @@ export default function Topbar({
       </div>
 
       <div className="ops-top-right">
+        <VinaNotifBell />
         <VinaLanguageSwitcher />
+
         <span className="ops-admin-pill" title="Cổng mở công khai — không cần đăng nhập">
-          <Icon name="globe" size={13} />
+          <Globe size={15} strokeWidth={1.85} aria-hidden="true" />
           <span>100% Public</span>
         </span>
 
@@ -88,7 +105,7 @@ export default function Topbar({
           onClick={onOpenAccess}
           title="Đăng ký Workspace Public & Quản lý Đồng thuận NĐ 13/2023"
         >
-          <Icon name="shieldCheck" size={14} />
+          <ShieldCheck size={16} strokeWidth={1.85} aria-hidden="true" />
           <span>Đăng ký Shop</span>
         </button>
 
@@ -98,7 +115,7 @@ export default function Topbar({
           onClick={onOpenCmd}
           title="Mở bảng lệnh nhanh (Ctrl+K)"
         >
-          <Icon name="search" size={14} />
+          <Search size={16} strokeWidth={1.85} aria-hidden="true" />
           <span className="ops-hide-xs">Tìm nhanh</span>
           <span className="ops-kbd">Ctrl+K</span>
         </button>

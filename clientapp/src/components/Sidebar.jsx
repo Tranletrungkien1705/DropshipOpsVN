@@ -1,5 +1,62 @@
 import React, { useMemo, useState } from 'react';
-import Icon from './Icons';
+import {
+  Award,
+  BarChart3,
+  Calculator,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  GitBranch,
+  Globe,
+  Layers,
+  ListChecks,
+  Mail,
+  Package,
+  PlayCircle,
+  Search,
+  ShieldCheck,
+  ShoppingBag,
+  SlidersHorizontal,
+  Star,
+  Store,
+  Tag,
+  TrendingUp,
+  Users,
+  Wallet,
+  X,
+  Zap
+} from 'lucide-react';
+
+const NAV_ICONS = {
+  gitBranch: GitBranch,
+  layers: Layers,
+  tag: Tag,
+  store: Store,
+  package: Package,
+  globe: Globe,
+  users: Users,
+  star: Star,
+  calculator: Calculator,
+  shieldCheck: ShieldCheck,
+  mail: Mail,
+  barChart: BarChart3,
+  trendingUp: TrendingUp,
+  shoppingBag: ShoppingBag,
+  wallet: Wallet,
+  play: PlayCircle,
+  award: Award,
+  zap: Zap,
+  listChecks: ListChecks,
+  stickyNote: FileText,
+  search: Search,
+  sliders: SlidersHorizontal
+};
+
+function NavIcon({ name, size = 18, strokeWidth = 1.85 }) {
+  const Comp = NAV_ICONS[name] || Zap;
+  return <Comp size={size} strokeWidth={strokeWidth} aria-hidden="true" className="ops-svg" />;
+}
 
 export default function Sidebar({
   groups = [],
@@ -62,7 +119,9 @@ export default function Sidebar({
             aria-label={collapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
             title={collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
           >
-            <Icon name={collapsed ? 'chevronRight' : 'chevronLeft'} size={15} />
+            {collapsed
+              ? <ChevronRight size={16} strokeWidth={1.85} aria-hidden="true" />
+              : <ChevronLeft size={16} strokeWidth={1.85} aria-hidden="true" />}
           </button>
           <button
             type="button"
@@ -71,7 +130,7 @@ export default function Sidebar({
             aria-label="Đóng menu"
             title="Đóng menu"
           >
-            ✕
+            <X size={18} strokeWidth={1.85} aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -79,7 +138,7 @@ export default function Sidebar({
       {!collapsed && (
         <div className="ops-sidebar-search">
           <div className="input-icon-wrap">
-            <Icon name="search" size={14} className="input-icon-left" />
+            <Search size={15} strokeWidth={1.85} className="input-icon-left" aria-hidden="true" />
             <input
               type="text"
               placeholder="Lọc nhanh 40+ màn hình, 10 Master..."
@@ -98,7 +157,7 @@ export default function Sidebar({
         ) : (
           visibleGroups.map((grp) => {
             const isGroupActive = activeTab === grp.id;
-            // mặc định đóng hết; user bấm nhóm nào mở nhóm đó
+            // Mặc định đóng hết các nhóm; người dùng bấm nhóm nào mở nhóm đó
             const isGroupExpanded = normalizedFilter ? true : !!openGroups[grp.id];
 
             if (collapsed) {
@@ -120,7 +179,7 @@ export default function Sidebar({
                       >
                         <div className="ops-sublink-left">
                           <span className="ops-sublink-ico" aria-hidden="true">
-                            <Icon name={item.iconName || grp.iconName || 'zap'} size={16} strokeWidth={1.8} />
+                            <NavIcon name={item.iconName || grp.iconName || 'zap'} size={18} strokeWidth={1.85} />
                           </span>
                           <span className="ops-sublink-label">{item.label}</span>
                         </div>
@@ -140,10 +199,16 @@ export default function Sidebar({
                   aria-expanded={isGroupExpanded}
                 >
                   <span className="ops-nav-group-left">
-                    <Icon name={grp.iconName || 'layers'} size={14} />
-                    <span>{grp.title}</span>
+                    <span className="ops-nav-group-ico" aria-hidden="true">
+                      <NavIcon name={grp.iconName || 'layers'} size={18} strokeWidth={1.85} />
+                    </span>
+                    <span className="ops-nav-group-text">{grp.title}</span>
                   </span>
-                  <Icon name={isGroupExpanded ? 'chevronDown' : 'chevronRight'} size={14} />
+                  <span className="ops-nav-group-chev" aria-hidden="true">
+                    {isGroupExpanded
+                      ? <ChevronDown size={16} strokeWidth={1.85} />
+                      : <ChevronRight size={16} strokeWidth={1.85} />}
+                  </span>
                 </button>
 
                 {isGroupExpanded && (
@@ -164,7 +229,7 @@ export default function Sidebar({
                         >
                           <div className="ops-sublink-left">
                             <span className="ops-sublink-ico" aria-hidden="true">
-                              <Icon name={item.iconName || 'zap'} size={15} strokeWidth={1.8} />
+                              <NavIcon name={item.iconName || 'zap'} size={18} strokeWidth={1.85} />
                             </span>
                             <span className="ops-sublink-label">{item.label}</span>
                           </div>
