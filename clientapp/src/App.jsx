@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import Topbar, { TOP_TABS } from './components/Topbar';
-import Sidebar from './components/Sidebar';
+import { TOP_TABS } from './components/Topbar';
 import CommandPalette from './components/CommandPalette';
 import PublicAccessModal from './components/PublicAccessModal';
 import Tt78XmlPreviewModal from './components/Tt78XmlPreviewModal';
 import Toast from './components/Toast';
 import Icon from './components/Icons';
+import { Globe, Search, ShieldCheck } from 'lucide-react';
 import OverviewPage from './pages/OverviewPage';
 import MasterDataHubPage from './pages/MasterDataHubPage';
 import ReportsAnalyticsHubPage from './pages/ReportsAnalyticsHubPage';
@@ -27,9 +27,16 @@ import ReconcileCashflowPage from './pages/deep/ReconcileCashflowPage';
 import Tt78AutoQueuePage from './pages/deep/Tt78AutoQueuePage';
 import WorkspaceGovernancePage from './pages/deep/WorkspaceGovernancePage';
 import { api } from './api/client';
-import LoginGate from './components/LoginGate';
 import './vinacore-ui/styles/vinacore-responsive.css';
-import { VinaCopilotDrawer, VinaPageExportProvider, VinaRowDetailHost, useVinaPageExportContext } from './vinacore-ui/index.js';
+import {
+  VinaCopilotDrawer,
+  VinaLanguageSwitcher,
+  VinaNotifBell,
+  VinaPageExportProvider,
+  VinaRowDetailHost,
+  useVinaPageExportContext
+} from './vinacore-ui/index.js';
+import { VinaSkyTopbar } from './vinacore-ui/components/VinaSkyTopbar.jsx';
 
 const MAX_WARMUP_RETRIES = 24;
 const WARMUP_DELAY_MS = 2500;
@@ -315,13 +322,22 @@ function AppShell() {
     }
   }), [sharedOffers.length, health.workflowCount]);
 
-  const menuGroups = useMemo(() => (
-    TOP_TABS.map((t) => ({
-      id: t.id,
-      title: subMenus[t.id]?.title || t.label,
-      iconName: t.iconName,
-      items: subMenus[t.id]?.items || []
-    }))
+  const skyGroups = useMemo(() => (
+    TOP_TABS.map((t) => {
+      const items = (subMenus[t.id]?.items || []).map((item) => ({
+        id: `${t.id}:${item.id}`,
+        tabId: t.id,
+        subId: item.id,
+        label: item.label,
+        badge: item.count
+      }));
+      return {
+        id: t.id,
+        label: t.label,
+        direct: t.id === 'overview',
+        items
+      };
+    })
   ), [subMenus]);
 
   const handleOpenTopbarTt78 = useCallback(async () => {
@@ -524,49 +540,51 @@ function AppShell() {
   const activeMenu = subMenus[activeTab] || subMenus.overview;
   const activeTabLabel = TOP_TABS.find((t) => t.id === activeTab)?.label || 'Luồng Nghiệp vụ';
   const activeSubLabel = activeMenu.items.find((i) => i.id === subView)?.label || activeMenu.items[0]?.label;
-  const topbarProvider = String(health.provider || '').includes('Neon') ? 'PostgreSQL (Neon)' : health.provider;
 
   return (
     <VinaPageExportProvider>
-      <div className="ops-shell">
+      <div className="vsky-shell">
         <VinaRowDetailHost />
-        <Topbar
-          activeTabLabel={activeTabLabel}
-          activeSubLabel={activeSubLabel}
-          onSelectTab={(tabId, nextSub) => handleNavigate(tabId, nextSub)}
-          onOpenCmd={() => setCmdOpen(true)}
-          onOpenAccess={() => setAccessModalOpen(true)}
-          onToggleMobileNav={() => setMobileNavOpen((v) => !v)}
-          mobileNavOpen={mobileNavOpen}
-          sidebarCollapsed={sidebarCollapsed}
-          onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
-          dbProvider={topbarProvider}
+        <VinaSkyTopbar
+          brandName="DropshipOps VN"
+          brandMark="DS"
+          showAppSwitcher={false}
+          onBrandClick={() => handleNavigate('overview', 'command-center')}
+          groups={skyGroups}
+          activeKey={`${activeTab}:${subView}`}
+          onNavigate={(it) => handleNavigate(it.tabId, it.subId)}
+          rightSlot={
+            <>
+              <VinaNotifBell />
+              <VinaLanguageSwitcher />
+              <span className="vsky-ops-pill" title="Cổng mở công khai — không cần đăng nhập">
+                <Globe size={14} strokeWidth={1.85} aria-hidden="true" />
+                <span className="ops-hide-xs">100% Public</span>
+              </span>
+              <button
+                type="button"
+                className="vsky-ops-btn primary"
+                onClick={() => setAccessModalOpen(true)}
+                title="Đăng ký Workspace Public & Quản lý Đồng thuận NĐ 13/2023"
+              >
+                <ShieldCheck size={14} strokeWidth={1.85} aria-hidden="true" />
+                <span className="ops-hide-xs">Đăng ký Shop</span>
+              </button>
+              <button
+                type="button"
+                className="vsky-ops-btn"
+                onClick={() => setCmdOpen(true)}
+                title="Mở bảng lệnh nhanh (Ctrl+K)"
+              >
+                <Search size={14} strokeWidth={1.85} aria-hidden="true" />
+                <span className="ops-hide-xs">Tìm nhanh</span>
+                <span className="vsky-ops-kbd">Ctrl+K</span>
+              </button>
+            </>
+          }
         />
 
-        {mobileNavOpen && (
-          <div
-            className="mobile-nav-backdrop"
-            aria-hidden="true"
-            onMouseDown={(e) => {
-              if (e.target === e.currentTarget) setMobileNavOpen(false);
-            }}
-          />
-        )}
-
-        <div className="ops-body">
-          <Sidebar
-            groups={menuGroups}
-            activeTab={activeTab}
-            activeSub={subView}
-            onSelectRoute={(tabId, nextSub) => handleNavigate(tabId, nextSub)}
-            collapsed={sidebarCollapsed}
-            onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
-            footerText="DropshipOps VN"
-            mobileOpen={mobileNavOpen}
-            onCloseMobile={() => setMobileNavOpen(false)}
-          />
-
-        <main className="ops-main">
+        <main className="vsky-main">
           <div className="ops-subbar">
             <div className="breadcrumb">
               <span>{activeTabLabel}</span>
@@ -760,7 +778,6 @@ function AppShell() {
             )}
           </div>
         </main>
-      </div>
 
       <CommandPalette
         open={cmdOpen}
