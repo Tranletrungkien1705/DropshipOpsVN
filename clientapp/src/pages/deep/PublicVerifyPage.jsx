@@ -1,61 +1,207 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Icon from '../../components/Icons';
 import { api, fmtDate } from '../../api/client';
 import { useVinaPageExport } from '../../vinacore-ui';
 
-const SAMPLE_CODES = ['QR-LB-2611-001', 'QR-QI2-2611-019', 'QR-EMS-2611-088', 'OFF-LIGHTBAR-PRO'];
+const SAMPLE_CODES = [
+  'MS-2026-LB04-041',
+  'QR-LB-2611-001',
+  'QR-QI2-2611-019',
+  'QR-EMS-2611-088',
+  'OFF-LABEL-BT',
+  'OFF-LIGHTBAR-PRO'
+];
+
+/**
+ * Tạo ma trận QR SVG 25×25 độ tương phản cao, xác định theo mã tem để hiển thị tức thì và hỗ trợ click phóng to (data-zoomable="1").
+ */
+function buildDeterministicQrCells(value) {
+  const size = 25;
+  const grid = Array.from({ length: size }, () => Array(size).fill(false));
+
+  const drawFinder = (r0, c0) => {
+    for (let r = 0; r < 7; r += 1) {
+      for (let c = 0; c < 7; c += 1) {
+        const border = r === 0 || r === 6 || c === 0 || c === 6;
+        const center = r >= 2 && r <= 4 && c >= 2 && c <= 4;
+        grid[r0 + r][c0 + c] = border || center;
+      }
+    }
+  };
+  drawFinder(0, 0);
+  drawFinder(0, size - 7);
+  drawFinder(size - 7, 0);
+
+  // Alignment pattern (16..20)
+  for (let r = 16; r <= 20; r += 1) {
+    for (let c = 16; c <= 20; c += 1) {
+      const border = r === 16 || r === 20 || c === 16 || c === 20;
+      grid[r][c] = border || (r === 18 && c === 18);
+    }
+  }
+
+  // Timing patterns
+  for (let i = 8; i < size - 8; i += 1) {
+    grid[6][i] = i % 2 === 0;
+    grid[i][6] = i % 2 === 0;
+  }
+
+  const isReserved = (r, c) => {
+    if (r < 8 && c < 8) return true;
+    if (r < 8 && c >= size - 8) return true;
+    if (r >= size - 8 && c < 8) return true;
+    if (r === 6 || c === 6) return true;
+    if (r >= 16 && r <= 20 && c >= 16 && c <= 20) return true;
+    return false;
+  };
+
+  let hash = 2166136261;
+  const text = String(value || 'DROPSHIPOPSVN');
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  let state = hash >>> 0;
+  for (let r = 0; r < size; r += 1) {
+    for (let c = 0; c < size; c += 1) {
+      if (isReserved(r, c)) continue;
+      state ^= state << 13;
+      state ^= state >>> 17;
+      state ^= state << 5;
+      grid[r][c] = ((state >>> 0) & 1) === 1;
+    }
+  }
+  return { size, grid };
+}
+
+function VerifyQrBadgeSvg({ code, verifyUrl }) {
+  const { size, grid } = useMemo(() => buildDeterministicQrCells(`${code}|${verifyUrl}`), [code, verifyUrl]);
+  const cell = 6;
+  const pad = 12;
+  const dim = size * cell + pad * 2;
+  const rects = [];
+  for (let r = 0; r < size; r += 1) {
+    for (let c = 0; c < size; c += 1) {
+      if (grid[r][c]) {
+        rects.push(<rect key={`${r}-${c}`} x={pad + c * cell} y={pad + r * cell} width={cell} height={cell} fill="#0f172a" />);
+      }
+    }
+  }
+
+  return (
+    <div
+      className="qr-svg-box"
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        gap: 6,
+        padding: 10,
+        borderRadius: 12,
+        background: '#ffffff',
+        border: '1.5px solid #cbd5e1',
+        boxShadow: '0 4px 12px rgba(15, 23, 42, 0.06)'
+      }}
+    >
+      <svg
+        width={138}
+        height={138}
+        viewBox={`0 0 ${dim} ${dim}`}
+        role="img"
+        aria-label={`Mã QR xác thực ${code}`}
+        data-zoomable="1"
+        data-zoom-title={`Tem QR MiniStamp — ${code}`}
+        data-zoom-subtitle={verifyUrl}
+        style={{ display: 'block', borderRadius: 6, background: '#ffffff' }}
+      >
+        <rect x="0" y="0" width={dim} height={dim} fill="#ffffff" />
+        {rects}
+      </svg>
+      <div className="mono" style={{ fontSize: 11, fontWeight: 700, color: '#0f172a' }}>{code}</div>
+      <div className="muted" style={{ fontSize: 10.5 }}>Nhấn QR để phóng to</div>
+    </div>
+  );
+}
+
+function activationLabel(status) {
+  switch (String(status || '').toUpperCase()) {
+    case 'ACTIVATED':
+      return { text: 'ĐÃ KÍCH HOẠT BẢO HÀNH', cls: 'badge success' };
+    case 'RMA_OPEN':
+      return { text: 'ĐANG XỬ LÝ RMA', cls: 'badge warning' };
+    case 'ACTIVE_UNCLAIMED':
+    default:
+      return { text: 'CHÍNH HÃNG · CHỜ KÍCH HOẠT', cls: 'badge info' };
+  }
+}
 
 export default function PublicVerifyPage({ notify, initialCode = '' }) {
-  const [code, setCode] = useState(initialCode || 'QR-LB-2611-001');
+  const urlCode = typeof window !== 'undefined'
+    ? (new URLSearchParams(window.location.search).get('code') || '').trim()
+    : '';
+  const resolvedInitial = (initialCode || urlCode || 'MS-2026-LB04-041').trim();
+
+  const [code, setCode] = useState(resolvedInitial);
   const [phone, setPhone] = useState('0909888123');
   const [record, setRecord] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [activating, setActivating] = useState(false);
+  const [notFoundMsg, setNotFoundMsg] = useState('');
 
   const lookup = useCallback(async (targetCode) => {
     const qCode = (targetCode || code || '').trim();
     if (!qCode) return;
     setLoading(true);
+    setNotFoundMsg('');
     try {
       const res = await api.verifyPublicQr(qCode);
       setRecord(res);
     } catch (err) {
       setRecord(null);
-      notify?.(err.message || 'Không tìm thấy mã QR bảo hành.', 'err');
+      const msg = err?.message || `Không tìm thấy mã QR bảo hành '${qCode}'.`;
+      setNotFoundMsg(msg);
+      notify?.(msg, 'err');
     } finally {
       setLoading(false);
     }
   }, [code, notify]);
 
   useEffect(() => {
-    lookup(initialCode || 'QR-LB-2611-001');
-  }, [initialCode]); // eslint-disable-line react-hooks/exhaustive-deps
+    setCode(resolvedInitial);
+    lookup(resolvedInitial);
+  }, [resolvedInitial]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function handleActivate(e) {
     e.preventDefault();
+    if (!phone.trim()) return;
+    setActivating(true);
     try {
-      const res = await api.activatePublicQr(record?.qrCode || code, { phone });
+      const res = await api.activatePublicQr(record?.qrCode || code, { phone: phone.trim() });
       setRecord(res);
       notify?.('Đã kích hoạt bảo hành điện tử 12 tháng thành công!', 'ok');
     } catch (err) {
-      notify?.(err.message, 'err');
+      notify?.(err?.message || 'Không thể kích hoạt bảo hành.', 'err');
+    } finally {
+      setActivating(false);
     }
   }
 
   useVinaPageExport(() => {
     const buildPayload = () => {
-      const cols = ['Mã QR', 'SKU', 'Sản phẩm', 'Lô C/O', 'Bảo hành (tháng)', 'Đơn vị NK (NĐ 43)', 'HS Code', 'Trạng thái'];
+      const cols = ['Mã QR', 'SKU', 'Sản phẩm', 'Đơn hàng / Phiếu CSKH', 'Lô C/O', 'Bảo hành (tháng)', 'Đơn vị NK (NĐ 43)', 'HS Code', 'Trạng thái'];
       const rows = record
         ? [[
             record.qrCode || code,
             record.skuCode || '—',
             record.productName || '—',
+            [record.orderCode, record.ticketCode].filter(Boolean).join(' · ') || '—',
             `${record.batchCode || '—'} / C/O ${record.coFormENo || '—'}`,
             String(record.warrantyMonths || 12),
             record.importerName || '—',
             record.hsCode || '—',
             record.activationStatus || 'Hợp lệ'
           ]]
-        : SAMPLE_CODES.map((c) => [c, c, 'Mã QR tra cứu bảo hành nội tại', '—', '12', 'DropshipOpsVN', '—', 'Sẵn sàng tra cứu']);
+        : SAMPLE_CODES.map((c) => [c, c, 'Mã QR tra cứu bảo hành nội tại', '—', '—', '12', 'DropshipOpsVN', '—', 'Sẵn sàng tra cứu']);
       return {
         title: record ? `Chứng nhận Bảo hành Tem QR ${record.qrCode}` : 'Cổng Tra cứu Bảo hành & Tem QR Nội tại (/verify)',
         subtitle: record ? `Kho xuất: ${record.warehouseName || '—'} · Ngày SX: ${record.manufacturedDate || '—'}` : 'Danh sách mã QR bảo hành mẫu nội tại',
@@ -71,6 +217,11 @@ export default function PublicVerifyPage({ notify, initialCode = '' }) {
     };
   }, [record, code]);
 
+  const actBadge = activationLabel(record?.activationStatus);
+  const fullVerifyUrl = typeof window !== 'undefined' && record?.qrCode
+    ? `${window.location.origin}/verify?code=${encodeURIComponent(record.qrCode)}`
+    : `/verify?code=${encodeURIComponent(record?.qrCode || code)}`;
+
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="card">
@@ -78,71 +229,190 @@ export default function PublicVerifyPage({ notify, initialCode = '' }) {
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>Cổng Tra cứu Bảo hành &amp; Tem QR Nội tại (/verify)</h2>
             <p className="muted" style={{ margin: '4px 0 0', fontSize: 13 }}>
-              100% tự trị bên trong DropshipOpsVN — khách hàng cuối quét QR kiểm tra hàng chính hãng, lô C/O Form E, HDSD NĐ 43 và kích hoạt bảo hành 12 tháng.
+              100% tự trị bên trong DropshipOpsVN — tra cứu mã tem MiniStamp (MS-2026-...), mã QR lô, mã đơn hàng, phiếu CSKH hoặc SKU, kèm nhãn phụ NĐ 43 &amp; kích hoạt bảo hành 12 tháng.
             </p>
           </div>
           <span className="badge success">Self-Contained /verify</span>
         </div>
 
-        <div className="row" style={{ gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            lookup(code);
+          }}
+          className="row"
+          style={{ gap: 8, marginTop: 12, flexWrap: 'wrap' }}
+        >
           <input
             className="input"
             style={{ minWidth: 260, flex: 1 }}
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            placeholder="Nhập mã tem QR, mã lô hoặc SKU (VD: QR-LB-2611-001)..."
+            placeholder="Nhập mã tem MiniStamp (VD: MS-2026-LB04-041), mã QR, mã đơn (DH-2612-010) hoặc SKU..."
           />
-          <button type="button" className="btn primary" onClick={() => lookup(code)} disabled={loading}>
+          <button type="submit" className="btn primary" disabled={loading}>
             <Icon name="search" size={14} /> {loading ? 'Đang tra cứu...' : 'Tra cứu QR'}
           </button>
-        </div>
+        </form>
 
         <div className="row" style={{ gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
           <span className="muted" style={{ fontSize: 12 }}>Mã thử nhanh:</span>
           {SAMPLE_CODES.map((c) => (
-            <button key={c} type="button" className="btn ghost xs" onClick={() => { setCode(c); lookup(c); }}>
+            <button
+              key={c}
+              type="button"
+              className={`btn xs ${code.toUpperCase() === c.toUpperCase() ? 'primary' : 'ghost'}`}
+              onClick={() => {
+                setCode(c);
+                lookup(c);
+              }}
+            >
               {c}
             </button>
           ))}
         </div>
       </div>
 
+      {notFoundMsg && !record && (
+        <div className="card" style={{ borderLeft: '4px solid #dc2626', background: '#fef2f2' }}>
+          <strong style={{ color: '#991b1b' }}>Không tìm thấy bản ghi xác thực</strong>
+          <div style={{ fontSize: 13, color: '#7f1d1d', marginTop: 4 }}>{notFoundMsg}</div>
+        </div>
+      )}
+
       {record && (
-        <div className="card" style={{ borderLeft: '4px solid #0f766e' }}>
-          <div className="card-head">
-            <div>
-              <span className="badge success">CHÍNH HÃNG · XÁC THỰC NỘI TẠI</span>
-              <h3 style={{ margin: '6px 0 0', fontSize: 18 }}>{record.productName}</h3>
-              <div className="muted" style={{ fontSize: 13 }}>Mã QR: <strong>{record.qrCode}</strong> · SKU: {record.skuCode} · Lô: {record.batchCode}</div>
+        <div className="card" style={{ borderLeft: '4px solid #00703c' }}>
+          <div style={{ display: 'flex', gap: 18, justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap' }}>
+            <div style={{ flex: '1 1 360px', minWidth: 0 }}>
+              <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+                <span className="badge success">CHÍNH HÃNG · XÁC THỰC NỘI TẠI</span>
+                <span className={actBadge.cls}>{actBadge.text}</span>
+                <span className="badge primary">Bảo hành {record.warrantyMonths || 12} tháng</span>
+              </div>
+              <h3 style={{ margin: '6px 0 4px', fontSize: 20, color: '#0f172a' }}>{record.productName}</h3>
+              <div className="muted mono" style={{ fontSize: 12.5 }}>
+                Tem QR: <strong>{record.qrCode}</strong> · SKU: <strong>{record.skuCode}</strong> · Lô: <strong>{record.batchCode}</strong>
+              </div>
+              {record.category && (
+                <div className="muted" style={{ fontSize: 12.5, marginTop: 4 }}>
+                  Ngành hàng: <strong>{record.category}</strong>
+                </div>
+              )}
+
+              {(record.orderCode || record.ticketCode) && (
+                <div
+                  style={{
+                    marginTop: 12,
+                    padding: '10px 14px',
+                    borderRadius: 10,
+                    background: '#ecfdf5',
+                    border: '1px solid #a7f3d0',
+                    display: 'grid',
+                    gap: 6
+                  }}
+                >
+                  <div style={{ fontSize: 12.5, fontWeight: 700, color: '#065f46' }}>
+                    Hồ sơ Đơn hàng &amp; CSKH MiniStamp liên kết thực (DB)
+                  </div>
+                  <div className="row" style={{ gap: 12, flexWrap: 'wrap', fontSize: 13 }}>
+                    {record.orderCode && (
+                      <span>Đơn hàng: <strong className="mono">{record.orderCode}</strong></span>
+                    )}
+                    {record.ticketCode && (
+                      <span>Phiếu CSKH: <strong className="mono">{record.ticketCode}</strong></span>
+                    )}
+                    {record.customerNameMasked && (
+                      <span>Khách hàng: <strong>{record.customerNameMasked}</strong></span>
+                    )}
+                    {record.issueType && (
+                      <span className="badge info">{record.issueType}</span>
+                    )}
+                    {record.ticketStatus && (
+                      <span className="badge warning">{record.ticketStatus}</span>
+                    )}
+                  </div>
+                  {(record.orderChannel || record.orderProvince) && (
+                    <div className="muted" style={{ fontSize: 12 }}>
+                      Kênh bán: <strong>{record.orderChannel || '—'}</strong>
+                      {record.orderProvince ? ` · Khu vực: ${record.orderProvince}` : ''}
+                    </div>
+                  )}
+                  {record.ticketDescription && (
+                    <div style={{ fontSize: 12.5, color: '#064e3b' }}>
+                      Ghi chú xử lý: {record.ticketDescription}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
-            <div style={{ textAlign: 'right' }}>
-              <div className="badge info">Bảo hành {record.warrantyMonths} tháng</div>
-              <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>Trạng thái: <strong>{record.activationStatus}</strong></div>
+
+            <VerifyQrBadgeSvg code={record.qrCode} verifyUrl={fullVerifyUrl} />
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 12, marginTop: 16 }}>
+            <div style={{ background: '#f8fafc', padding: 12, borderRadius: 10, border: '1px solid #e2e8f0' }}>
+              <div className="muted" style={{ fontSize: 11.5, textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                Nhãn phụ NĐ 43/2017 — Đơn vị NK
+              </div>
+              <strong style={{ display: 'block', marginTop: 4 }}>{record.nd43SubLabel?.importer || record.importerName}</strong>
+              <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+                Xuất xứ: {record.nd43SubLabel?.origin || 'Trung Quốc (Made in China)'}
+              </div>
+              <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
+                Kho xuất: {record.warehouseName}
+              </div>
+            </div>
+
+            <div style={{ background: '#f8fafc', padding: 12, borderRadius: 10, border: '1px solid #e2e8f0' }}>
+              <div className="muted" style={{ fontSize: 11.5, textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                Chứng từ thông quan &amp; Quy chuẩn
+              </div>
+              <strong style={{ display: 'block', marginTop: 4 }}>C/O Form E: {record.coFormENo}</strong>
+              <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+                HS Code: <strong className="mono">{record.hsCode}</strong> · Năm/Tháng SX: <strong>{record.manufacturedDate}</strong>
+              </div>
+              {record.nd43SubLabel?.specs && (
+                <div className="muted" style={{ fontSize: 11.8, marginTop: 4 }}>{record.nd43SubLabel.specs}</div>
+              )}
+            </div>
+
+            <div style={{ background: '#f0fdfa', padding: 12, borderRadius: 10, border: '1px solid #99f6e4' }}>
+              <div className="muted" style={{ fontSize: 11.5, textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                Hướng dẫn sử dụng &amp; Lưu ý an toàn
+              </div>
+              <div style={{ fontSize: 12.8, marginTop: 4, color: '#0f172a' }}>{record.guideSummary}</div>
+              {record.nd43SubLabel?.safetyWarning && (
+                <div className="muted" style={{ fontSize: 11.8, marginTop: 6 }}>{record.nd43SubLabel.safetyWarning}</div>
+              )}
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginTop: 14 }}>
-            <div style={{ background: '#f8fafc', padding: 12, borderRadius: 8 }}>
-              <div className="muted" style={{ fontSize: 12 }}>Đơn vị nhập khẩu (NĐ 43/2017)</div>
-              <strong>{record.importerName}</strong>
-              <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>Kho xuất: {record.warehouseName}</div>
-            </div>
-            <div style={{ background: '#f8fafc', padding: 12, borderRadius: 8 }}>
-              <div className="muted" style={{ fontSize: 12 }}>Chứng từ thông quan</div>
-              <strong>C/O Form E: {record.coFormENo}</strong>
-              <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>HS Code: {record.hsCode} · SX: {record.manufacturedDate}</div>
-            </div>
-            <div style={{ background: '#f0fdfa', padding: 12, borderRadius: 8 }}>
-              <div className="muted" style={{ fontSize: 12 }}>Hướng dẫn sử dụng nhanh</div>
-              <div style={{ fontSize: 13, marginTop: 4 }}>{record.guideSummary}</div>
-            </div>
-          </div>
-
-          <form onSubmit={handleActivate} className="row" style={{ gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
-            <input className="input" style={{ width: 220 }} required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="SĐT kích hoạt bảo hành" />
-            <button type="submit" className="btn primary sm">Kích hoạt Bảo hành Điện tử 12 Tháng</button>
+          <form
+            onSubmit={handleActivate}
+            className="row"
+            style={{
+              gap: 10,
+              marginTop: 16,
+              paddingTop: 14,
+              borderTop: '1px solid #e2e8f0',
+              flexWrap: 'wrap',
+              alignItems: 'center'
+            }}
+          >
+            <input
+              className="input"
+              style={{ width: 240 }}
+              required
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="Nhập SĐT kích hoạt bảo hành"
+            />
+            <button type="submit" className="btn primary sm" disabled={activating}>
+              <Icon name="shieldCheck" size={14} />
+              <span>{activating ? 'Đang kích hoạt...' : 'Kích hoạt Bảo hành Điện tử 12 Tháng'}</span>
+            </button>
             {record.activatedAtUtc && (
-              <span className="muted" style={{ fontSize: 12 }}>
+              <span className="badge success">
                 Đã kích hoạt cho {record.customerPhoneMasked} lúc {fmtDate(record.activatedAtUtc)}
               </span>
             )}

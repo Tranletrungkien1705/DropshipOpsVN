@@ -172,6 +172,25 @@ export const api = {
     request(`/api/v1/sourcing/competitor-probe${toQs({ q, category })}`, opts),
   generateVideoScript: (body) =>
     request('/api/v1/sourcing/video/script', { method: 'POST', body: JSON.stringify(body) }),
+  getRenderedVideos: (options = {}) =>
+    request('/api/v1/videos/rendered', options),
+  uploadRenderedVideo: async (formData) => {
+    const res = await fetch(`${BASE}/api/v1/videos/rendered`, {
+      method: 'POST',
+      body: formData
+    });
+    const text = await res.text();
+    let data = null;
+    if (text) {
+      try { data = JSON.parse(text); } catch { data = { message: text }; }
+    }
+    if (!res.ok) {
+      throw new Error(data?.message || data?.error || `HTTP ${res.status}`);
+    }
+    return data;
+  },
+  deleteRenderedVideo: (id) =>
+    request(`/api/v1/videos/rendered/${id}`, { method: 'DELETE' }),
 
   // Full Configurable Dropshipping Workflow Studio
   getWorkflows: (options = {}) => request('/api/v1/workflows', options),

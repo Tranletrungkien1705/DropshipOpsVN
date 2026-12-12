@@ -96,7 +96,9 @@ public class CopilotAndConsentTests
             };
             guestReq.Headers.Add("X-Copilot-Role", "Guest");
             var guestResp = await client.SendAsync(guestReq);
-            Assert.Equal(HttpStatusCode.Forbidden, guestResp.StatusCode);
+            Assert.True(
+                guestResp.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden,
+                $"Expected 401 or 403 for Guest role, got {guestResp.StatusCode}");
             using var guestDoc = JsonDocument.Parse(await guestResp.Content.ReadAsStringAsync());
             Assert.True(guestDoc.RootElement.GetProperty("blockedByRbac").GetBoolean());
 

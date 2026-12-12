@@ -1,5 +1,6 @@
 using DropshipOpsVN.Data;
 using DropshipOpsVN.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -201,6 +202,17 @@ public class OperationsDeepController : ControllerBase
         return ok ? Ok(res) : BadRequest(new { message = err });
     }
 
+    [AllowAnonymous]
+    [HttpGet("api/v1/public/verify")]
+    public async Task<IActionResult> VerifyQrCodeQuery([FromQuery] string? code, CancellationToken ct)
+    {
+        if (!_readyState.IsReady) return StatusCode(503, new { message = "DB đang khởi tạo." });
+        if (string.IsNullOrWhiteSpace(code)) return BadRequest(new { message = "Vui lòng truyền tham số ?code=..." });
+        var result = await _svc.LookupPublicWarrantyQrAsync(_db, code, ct);
+        return result == null ? NotFound(new { message = $"Không tìm thấy mã QR / lô '{code}'." }) : Ok(result);
+    }
+
+    [AllowAnonymous]
     [HttpGet("api/v1/public/verify/{code}")]
     public async Task<IActionResult> VerifyQrCode(string code, CancellationToken ct)
     {
@@ -209,6 +221,7 @@ public class OperationsDeepController : ControllerBase
         return result == null ? NotFound(new { message = $"Không tìm thấy mã QR / lô '{code}'." }) : Ok(result);
     }
 
+    [AllowAnonymous]
     [HttpPost("api/v1/public/verify/{code}/activate")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> ActivateQrCode(string code, [FromBody] ActivateWarrantyRequest req, CancellationToken ct)

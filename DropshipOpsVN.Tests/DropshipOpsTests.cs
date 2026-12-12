@@ -35,10 +35,14 @@ public class DropshipOpsTests
 
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
-            if (Request.Headers.ContainsKey("X-Test-Anonymous") || Request.Headers.ContainsKey("X-Copilot-Role"))
+            if (Request.Headers.ContainsKey("X-Test-Anonymous"))
             {
                 return Task.FromResult(AuthenticateResult.NoResult());
             }
+
+            var roleValue = Request.Headers.TryGetValue("X-Copilot-Role", out var roleHdr) && !string.IsNullOrWhiteSpace(roleHdr)
+                ? roleHdr.ToString().Trim()
+                : "Owner";
 
             var claims = new[]
             {
@@ -47,8 +51,8 @@ public class DropshipOpsTests
                 new Claim(ClaimTypes.Name, "Test Operator"),
                 new Claim("name", "Test Operator"),
                 new Claim("email", "operator@dropshipopsvn.test"),
-                new Claim(ClaimTypes.Role, "Owner"),
-                new Claim("role", "Owner"),
+                new Claim(ClaimTypes.Role, roleValue),
+                new Claim("role", roleValue),
             };
             var identity = new ClaimsIdentity(claims, Scheme.Name, ClaimTypes.Name, ClaimTypes.Role);
             var principal = new ClaimsPrincipal(identity);
@@ -119,14 +123,14 @@ public class DropshipOpsTests
         var testDbPath = Path.Combine(Path.GetTempPath(), $"dropship_overview_{Guid.NewGuid():N}.db");
         try
         {
-            // Verify anonymous business API requests are blocked with 401 while /healthz remains public
+            // Verify DropshipOpsVN is 100% public by default: both /healthz and /api/v1/overview return 200 OK anonymously
             await using (var anonFactory = CreateTestFactory(testDbPath, enableTestAuth: false))
             {
                 using var anonClient = anonFactory.CreateClient();
                 var healthzResp = await anonClient.GetAsync("/healthz");
                 Assert.Equal(HttpStatusCode.OK, healthzResp.StatusCode);
                 var anonOvResp = await anonClient.GetAsync("/api/v1/overview");
-                Assert.Equal(HttpStatusCode.Unauthorized, anonOvResp.StatusCode);
+                Assert.Equal(HttpStatusCode.OK, anonOvResp.StatusCode);
             }
 
             await using var factory = CreateTestFactory(testDbPath);
@@ -1909,6 +1913,130 @@ public class DropshipOpsTests
                 revokeTier2Only = false
             });
             Assert.Equal(HttpStatusCode.OK, revokeAll.StatusCode);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(testDbPath)) File.Delete(testDbPath);
+        }
+    }
+
+    [Fact]
+    public async Task PublicVerify_Ms2026Lb04041_AndAll15TicketStamps_VerifyAndActivate_WithRealLinkedData()
+    {
+        var testDbPath = Path.Combine(Path.GetTempPath(), $"dropship_verify_{Guid.NewGuid():N}.db");
+        try
+        {
+            await using var factory = CreateTestFactory(testDbPath, enableTestAuth: false);
+            using var client = factory.CreateClient();
+
+            // 1. Public query-param endpoint GET /api/v1/public/verify?code=MS-2026-LB04-041
+            var qResp = await client.GetAsync("/api/v1/public/verify?code=MS-2026-LB04-041");
+            Assert.Equal(HttpStatusCode.OK, qResp.StatusCode);
+            using var qDoc = JsonDocument.Parse(await qResp.Content.ReadAsStringAsync());
+            var root = qDoc.RootElement;
+            Assert.True(root.GetProperty("found").GetBoolean());
+            Assert.True(root.GetProperty("authentic").GetBoolean());
+            Assert.Equal("MS-2026-LB04-041", root.GetProperty("qrCode").GetString());
+            Assert.Equal("OFF-LABEL-BT", root.GetProperty("skuCode").GetString());
+            Assert.Equal("DH-2612-010", root.GetProperty("orderCode").GetString());
+            Assert.Equal("TK-2612-13", root.GetProperty("ticketCode").GetString());
+            Assert.Contains("Máy in tem nhãn", root.GetProperty("productName").GetString());
+            Assert.False(string.IsNullOrWhiteSpace(root.GetProperty("customerNameMasked").GetString()));
+            Assert.Equal("Tư vấn HDSD", root.GetProperty("issueType").GetString());
+            Assert.Equal("Mới tiếp nhận", root.GetProperty("ticketStatus").GetString());
+            Assert.True(root.TryGetProperty("nd43SubLabel", out var nd43) && nd43.ValueKind == JsonValueKind.Object);
+
+            // 2. Path-param endpoint case-insensitive lookup
+            var pResp = await client.GetAsync("/api/v1/public/verify/ms-2026-lb04-041");
+            Assert.Equal(HttpStatusCode.OK, pResp.StatusCode);
+
+            // 3. Activate warranty 1-click on MS-2026-LB04-041
+            var actResp = await client.PostAsJsonAsync("/api/v1/public/verify/MS-2026-LB04-041/activate", new { phone = "0909888123" });
+            Assert.Equal(HttpStatusCode.OK, actResp.StatusCode);
+            using var actDoc = JsonDocument.Parse(await actResp.Content.ReadAsStringAsync());
+            Assert.Equal("ACTIVATED", actDoc.RootElement.GetProperty("activationStatus").GetString());
+            Assert.Equal("090***123", actDoc.RootElement.GetProperty("customerPhoneMasked").GetString());
+
+            // 4. Verify all 15 seeded AfterSalesTickets MiniStampCodes
+            var ticketsResp = await client.GetAsync("/api/v1/after-sales/tickets");
+            Assert.Equal(HttpStatusCode.OK, ticketsResp.StatusCode);
+            var ticketsList = await ticketsResp.Content.ReadFromJsonAsync<AfterSalesListResponse>();
+            Assert.NotNull(ticketsList);
+            Assert.Equal(15, ticketsList!.Items.Count);
+            foreach (var t in ticketsList.Items)
+            {
+                var vr = await client.GetAsync($"/api/v1/public/verify?code={Uri.EscapeDataString(t.MiniStampCode)}");
+                Assert.Equal(HttpStatusCode.OK, vr.StatusCode);
+                using var vd = JsonDocument.Parse(await vr.Content.ReadAsStringAsync());
+                Assert.True(vd.RootElement.GetProperty("found").GetBoolean());
+                Assert.Equal(t.SkuCode, vd.RootElement.GetProperty("skuCode").GetString());
+                Assert.Equal(t.TicketCode, vd.RootElement.GetProperty("ticketCode").GetString());
+            }
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(testDbPath)) File.Delete(testDbPath);
+        }
+    }
+
+    [Fact]
+    public async Task RenderedVideos_SeededChristmasGlovesWebm_ServesVideoWebm_AndSupportsUploadDelete()
+    {
+        var testDbPath = Path.Combine(Path.GetTempPath(), $"dropship_videos_{Guid.NewGuid():N}.db");
+        try
+        {
+            await using var factory = CreateTestFactory(testDbPath, enableTestAuth: false);
+            using var client = factory.CreateClient();
+
+            // 1. Public /api/auth/session returns authenticated=false cleanly (200 OK)
+            var sessResp = await client.GetAsync("/api/auth/session");
+            Assert.Equal(HttpStatusCode.OK, sessResp.StatusCode);
+            using var sessDoc = JsonDocument.Parse(await sessResp.Content.ReadAsStringAsync());
+            Assert.False(sessDoc.RootElement.GetProperty("authenticated").GetBoolean());
+
+            // 2. GET /api/v1/videos/rendered contains seeded VID-2612-XMAS01
+            var listResp = await client.GetAsync("/api/v1/videos/rendered");
+            Assert.Equal(HttpStatusCode.OK, listResp.StatusCode);
+            using var listDoc = JsonDocument.Parse(await listResp.Content.ReadAsStringAsync());
+            var items = listDoc.RootElement.GetProperty("items");
+            Assert.True(items.GetArrayLength() >= 1);
+            var seeded = items.EnumerateArray().First(v => v.GetProperty("videoCode").GetString() == "VID-2612-XMAS01");
+            var videoUrl = seeded.GetProperty("videoUrl").GetString();
+            Assert.Equal("/media/videos/christmas-gloves-2026-9x16.webm", videoUrl);
+            Assert.True(seeded.GetProperty("fileSizeBytes").GetInt64() > 1_000_000);
+
+            // 3. Static file GET /media/videos/christmas-gloves-2026-9x16.webm returns 200 OK with video/webm
+            var fileResp = await client.GetAsync(videoUrl);
+            Assert.Equal(HttpStatusCode.OK, fileResp.StatusCode);
+            Assert.Equal("video/webm", fileResp.Content.Headers.ContentType?.MediaType);
+            var fileBytes = await fileResp.Content.ReadAsByteArrayAsync();
+            Assert.True(fileBytes.Length > 1_000_000);
+            Assert.Equal(0x1A, fileBytes[0]);
+            Assert.Equal(0x45, fileBytes[1]);
+            Assert.Equal(0xDF, fileBytes[2]);
+            Assert.Equal(0xA3, fileBytes[3]);
+
+            // 4. Upload new .webm via multipart POST + DELETE cleanup
+            using var form = new MultipartFormDataContent();
+            var dummyWebm = new byte[] { 0x1A, 0x45, 0xDF, 0xA3, 0x9F, 0x42, 0x86, 0x81, 0x01 };
+            var fileContent = new ByteArrayContent(dummyWebm);
+            fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("video/webm");
+            form.Add(fileContent, "file", "test-clip.webm");
+            form.Add(new StringContent("OFF-LABEL-BT"), "skuCode");
+            form.Add(new StringContent("Test Render Clip 9:16"), "title");
+            form.Add(new StringContent("8.0"), "durationSec");
+
+            var upResp = await client.PostAsync("/api/v1/videos/rendered", form);
+            Assert.Equal(HttpStatusCode.Created, upResp.StatusCode);
+            using var upDoc = JsonDocument.Parse(await upResp.Content.ReadAsStringAsync());
+            var createdId = upDoc.RootElement.GetProperty("id").GetInt32();
+            var createdUrl = upDoc.RootElement.GetProperty("videoUrl").GetString();
+            Assert.StartsWith("/media/videos/", createdUrl);
+
+            var delResp = await client.DeleteAsync($"/api/v1/videos/rendered/{createdId}");
+            Assert.Equal(HttpStatusCode.NoContent, delResp.StatusCode);
         }
         finally
         {

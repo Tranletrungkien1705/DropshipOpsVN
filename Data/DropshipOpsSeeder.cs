@@ -24,6 +24,8 @@ public static class DropshipOpsSeeder
         await SeedKocCampaignsAsync(db, now, ct);
         await SeedAfterSalesTicketsAsync(db, now, ct);
         await DeepOpsSeeder.SeedAsync(db, ct);
+        await EnsureTicketStampWarrantyRecordsAsync(db, ct);
+        await EnsureSeededRenderedVideosAsync(db, ct);
     }
 
     private static async Task SeedWorkflowsAsync(AppDbContext db, DateTime now, CancellationToken ct)
@@ -492,5 +494,186 @@ public static class DropshipOpsSeeder
             db.AfterSalesTickets.AddRange(toAdd);
             await db.SaveChangesAsync(ct);
         }
+    }
+
+    /// <summary>
+    /// Idempotent boot-time sync: bảo đảm 100% tem MiniStamp trong AfterSalesTickets (bao gồm MS-2026-LB04-041)
+    /// đều có bản ghi WarrantyQrRecord thực trong DB (PostgreSQL &amp; SQLite đang chạy live).
+    /// </summary>
+    public static async Task EnsureTicketStampWarrantyRecordsAsync(AppDbContext db, CancellationToken ct = default)
+    {
+        var tickets = await db.AfterSalesTickets
+            .AsNoTracking()
+            .Where(t => t.MiniStampCode != null && t.MiniStampCode != "")
+            .ToListAsync(ct);
+
+        if (tickets.Count == 0) return;
+
+        var existingQrCodes = new HashSet<string>(
+            await db.WarrantyQrRecords.AsNoTracking().Select(w => w.QrCode).ToListAsync(ct),
+            StringComparer.OrdinalIgnoreCase);
+
+        var offers = await db.SupplierOffers.AsNoTracking()
+            .ToDictionaryAsync(o => o.SkuCode, StringComparer.OrdinalIgnoreCase, ct);
+
+        var orders = await db.DropshipOrders.AsNoTracking()
+            .ToDictionaryAsync(o => o.OrderCode, StringComparer.OrdinalIgnoreCase, ct);
+
+        var batches = (await db.ShipmentBatches.AsNoTracking().ToListAsync(ct))
+            .GroupBy(b => b.SkuCode, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.UpdatedAtUtc).First(), StringComparer.OrdinalIgnoreCase);
+
+        var toAdd = new List<WarrantyQrRecord>();
+        foreach (var t in tickets)
+        {
+            var stamp = t.MiniStampCode.Trim().ToUpperInvariant();
+            if (string.IsNullOrWhiteSpace(stamp) || existingQrCodes.Contains(stamp)) continue;
+
+            existingQrCodes.Add(stamp);
+            offers.TryGetValue(t.SkuCode, out var offer);
+            orders.TryGetValue(t.OrderCode, out var order);
+            batches.TryGetValue(t.SkuCode, out var batch);
+
+            var productName = !string.IsNullOrWhiteSpace(offer?.ProductName) ? offer.ProductName : t.ProductName;
+            var batchCode = !string.IsNullOrWhiteSpace(batch?.BatchCode)
+                ? batch.BatchCode
+                : DeriveBatchCodeFromStamp(stamp, t.SkuCode);
+            var hsCode = !string.IsNullOrWhiteSpace(batch?.HsCode)
+                ? batch.HsCode
+                : GuessHsCodeForCategory(offer?.Category);
+            var coFormE = !string.IsNullOrWhiteSpace(batch?.CustomsDeclarationNo)
+                ? batch.CustomsDeclarationNo
+                : $"CO-FE-2612-{DeriveShortSegment(stamp, t.SkuCode)}";
+            var warehouse = !string.IsNullOrWhiteSpace(batch?.DestinationWarehouse)
+                ? batch.DestinationWarehouse
+                : "Kho Thủ Đức HCM";
+
+            var maskedName = MaskCustomerName(t.CustomerName);
+            var maskedPhone = order?.MaskedPhone ?? string.Empty;
+            var guide = $"Đơn hàng {t.OrderCode} · Phiếu {t.TicketCode} ({t.IssueType}) · Khách {maskedName}. " +
+                        $"Nhãn phụ NĐ 43/2017 chuẩn chính hãng cho {productName}. " +
+                        $"Giữ nguyên tem QR {stamp} để hưởng bảo hành điện tử 12 tháng & đổi mới 1-1.";
+            if (guide.Length > 395) guide = guide[..395];
+
+            toAdd.Add(new WarrantyQrRecord
+            {
+                QrCode = stamp,
+                BatchCode = batchCode,
+                SkuCode = t.SkuCode.Trim().ToUpperInvariant(),
+                ProductName = productName,
+                HsCode = hsCode,
+                CoFormENo = coFormE,
+                ImporterName = "CÔNG TY TNHH TMĐT DROPSHIPOPSVN",
+                WarehouseName = warehouse,
+                ManufacturedDate = "2026-10",
+                WarrantyMonths = 12,
+                GuideSummary = guide,
+                CustomerPhoneMasked = maskedPhone,
+                ActivationStatus = "ACTIVE_UNCLAIMED"
+            });
+        }
+
+        if (toAdd.Count > 0)
+        {
+            db.WarrantyQrRecords.AddRange(toAdd);
+            await db.SaveChangesAsync(ct);
+        }
+    }
+
+    /// <summary>
+    /// Idempotent boot-time seed cho thư viện Video .webm đã render (Bao tay Giáng Sinh 9:16).
+    /// </summary>
+    public static async Task EnsureSeededRenderedVideosAsync(AppDbContext db, CancellationToken ct = default)
+    {
+        const string seedCode = "VID-2612-XMAS01";
+        const string relUrl = "/media/videos/christmas-gloves-2026-9x16.webm";
+
+        long fileSize = ResolveSeededVideoFileSize("christmas-gloves-2026-9x16.webm");
+        var existing = await db.RenderedVideoAssets.FirstOrDefaultAsync(x => x.VideoCode == seedCode, ct);
+        if (existing != null)
+        {
+            if (fileSize > 0 && existing.FileSizeBytes != fileSize)
+            {
+                existing.FileSizeBytes = fileSize;
+                await db.SaveChangesAsync(ct);
+            }
+            return;
+        }
+
+        db.RenderedVideoAssets.Add(new RenderedVideoAsset
+        {
+            VideoCode = seedCode,
+            SkuCode = "XMAS-GLOVES-2026",
+            ProductName = "Bao tay Giáng Sinh giữ ấm mùa đông 2026 (Combo quà Noel)",
+            Title = "Video AI 9:16 — Bao tay Giáng Sinh (MC AI + Cảnh sản phẩm)",
+            Format = "9:16 (TikTok / Reels)",
+            DurationSec = 18.0,
+            FileSizeBytes = fileSize > 0 ? fileSize : 2_051_917L,
+            VideoUrl = relUrl,
+            MimeType = "video/webm",
+            ScriptSummary = "MC AI mở đầu hook 3 giây giữ ấm mùa Noel, quay cận chất len lông cừu chống gió kèm chốt đơn combo quà Giáng Sinh.",
+            CreatedBy = "AI Video Studio 9:16",
+            CreatedAtUtc = new DateTime(2026, 12, 11, 16, 15, 0, DateTimeKind.Utc)
+        });
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static long ResolveSeededVideoFileSize(string fileName)
+    {
+        var candidates = new[]
+        {
+            Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "media", "videos", fileName),
+            Path.Combine(AppContext.BaseDirectory, "wwwroot", "media", "videos", fileName),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "wwwroot", "media", "videos", fileName))
+        };
+        foreach (var path in candidates)
+        {
+            if (File.Exists(path))
+            {
+                return new FileInfo(path).Length;
+            }
+        }
+        return 0L;
+    }
+
+    internal static string DeriveBatchCodeFromStamp(string stamp, string sku)
+    {
+        var parts = stamp.Split('-', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length >= 3)
+        {
+            return $"LOT-2612-{parts[2].ToUpperInvariant()}";
+        }
+        var cleanSku = (sku ?? "SKU").Trim().ToUpperInvariant();
+        return $"LOT-2612-{(cleanSku.Length > 12 ? cleanSku[..12] : cleanSku)}";
+    }
+
+    internal static string DeriveShortSegment(string stamp, string sku)
+    {
+        var parts = stamp.Split('-', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length >= 4) return $"{parts[2]}{parts[3]}".ToUpperInvariant();
+        if (parts.Length >= 3) return parts[2].ToUpperInvariant();
+        return (sku ?? "AUTO").Replace("-", "").ToUpperInvariant();
+    }
+
+    internal static string MaskCustomerName(string? fullName)
+    {
+        var t = (fullName ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(t)) return string.Empty;
+        var words = t.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 1) return words[0].Length <= 2 ? words[0] : $"{words[0][0]}***{words[0][^1]}";
+        if (words.Length == 2) return $"{words[0]} ***";
+        return $"{words[0]} *** {words[^1]}";
+    }
+
+    internal static string GuessHsCodeForCategory(string? category)
+    {
+        if (string.IsNullOrWhiteSpace(category)) return "8504.40.90";
+        if (category.Contains("Văn phòng", StringComparison.OrdinalIgnoreCase)) return "8443.32.39";
+        if (category.Contains("Công nghệ", StringComparison.OrdinalIgnoreCase) || category.Contains("Livestream", StringComparison.OrdinalIgnoreCase)) return "8504.40.90";
+        if (category.Contains("Gia dụng", StringComparison.OrdinalIgnoreCase)) return "8422.30.00";
+        if (category.Contains("Ô tô", StringComparison.OrdinalIgnoreCase)) return "8508.11.00";
+        if (category.Contains("Chăm sóc", StringComparison.OrdinalIgnoreCase)) return "9019.10.10";
+        if (category.Contains("Decor", StringComparison.OrdinalIgnoreCase)) return "9405.42.90";
+        return "3926.90.99";
     }
 }

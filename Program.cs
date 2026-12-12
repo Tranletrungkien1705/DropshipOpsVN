@@ -9,12 +9,12 @@ using DropshipOpsVN.Services;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.Options;
 using VinaCore.Core;
 using VinaCore.Core.Copilot;
@@ -269,7 +269,14 @@ app.UseCors();
 app.UseRateLimiter();
 
 app.UseDefaultFiles();
-app.UseStaticFiles();
+var staticContentTypes = new FileExtensionContentTypeProvider();
+staticContentTypes.Mappings[".webm"] = "video/webm";
+staticContentTypes.Mappings[".mp4"] = "video/mp4";
+staticContentTypes.Mappings[".srt"] = "text/plain; charset=utf-8";
+app.UseStaticFiles(new StaticFileOptions
+{
+    ContentTypeProvider = staticContentTypes
+});
 
 app.UseAuthentication();
 app.UseAuthorization();
@@ -309,6 +316,11 @@ internal static class AnonymousPaths
             (p.Length == 15 || p[15] == '/')) return true;
         if (p.StartsWith("/api/v1/copilot", StringComparison.OrdinalIgnoreCase) &&
             (p.Length == 15 || p[15] == '/')) return true;
+        if (p.StartsWith("/api/v1/public/verify", StringComparison.OrdinalIgnoreCase) &&
+            (p.Length == 21 || p[21] == '/')) return true;
+        if (p.StartsWith("/api/v1/videos/rendered", StringComparison.OrdinalIgnoreCase) &&
+            (p.Length == 23 || p[23] == '/')) return true;
+        if (p.Equals("/verify", StringComparison.OrdinalIgnoreCase)) return true;
         if (p.Equals("/auth/callback", StringComparison.OrdinalIgnoreCase)) return true;
         return false;
     }
@@ -336,7 +348,7 @@ internal sealed class MiniSsoJwtHandler : AuthenticationHandler<AuthenticationSc
     private static Dictionary<string, RSAParameters> _keys = new();
     private static DateTimeOffset _keysFetchedAt = DateTimeOffset.MinValue;
 
-    private static readonly Lazy<string> AuthorityLazy = new(() => VinaCore.Core.Auth.VinaSsoAuthOptions.ResolveAuthority());
+    private static readonly Lazy<string> AuthorityLazy = new(() => new VinaCore.Core.Auth.VinaSsoAuthOptions().Authority.TrimEnd('/'));
     private static string Authority => AuthorityLazy.Value;
     private static readonly Lazy<string> IssuerLazy = new(() =>
         (Environment.GetEnvironmentVariable("SSO_ISSUER") ?? Authority).TrimEnd('/'));

@@ -65,6 +65,7 @@ public class AppDbContext : DbContext
     public DbSet<AutomationRule> AutomationRules => Set<AutomationRule>();
     public DbSet<ExceptionInboxItem> ExceptionInboxItems => Set<ExceptionInboxItem>();
     public DbSet<OrgPaymentSetting> OrgPaymentSettings => Set<OrgPaymentSetting>();
+    public DbSet<RenderedVideoAsset> RenderedVideoAssets => Set<RenderedVideoAsset>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -515,6 +516,14 @@ public class AppDbContext : DbContext
         {
             e.ToTable("OrgPaymentSettings");
             e.HasIndex(x => x.IsActive);
+        });
+
+        modelBuilder.Entity<RenderedVideoAsset>(e =>
+        {
+            e.ToTable("RenderedVideoAssets");
+            e.HasIndex(x => x.VideoCode).IsUnique();
+            e.HasIndex(x => x.SkuCode);
+            e.HasIndex(x => x.CreatedAtUtc);
         });
     }
 }

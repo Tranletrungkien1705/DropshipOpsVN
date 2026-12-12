@@ -31,27 +31,235 @@ const SearchIcon = () => (
   </svg>
 );
 
-function resolveSsoOrigin() {
+const MINIGATE_ORIGIN = 'https://minigate-iskv.onrender.com';
+
+function resolveSsoOrigin(explicitOrigin = '') {
+  if (explicitOrigin) return String(explicitOrigin).replace(/\/+$/, '');
   if (typeof window === 'undefined') return '';
   if (window.__VINACORE_CONFIG__?.ssoBaseUrl) return String(window.__VINACORE_CONFIG__.ssoBaseUrl).replace(/\/+$/, '');
   const h = window.location.hostname;
   const isLocalSso = (h === '127.0.0.1' || h === 'localhost') && window.location.port === '5099';
   if (h.includes('minisso') || isLocalSso) return '';
-  return (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SSO_ORIGIN) || 'https://minisso-pw2f.onrender.com';
+  return (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SSO_ORIGIN) || '';
+}
+
+function isAdminRoleList(roles) {
+  if (!Array.isArray(roles)) return false;
+  return roles.some((r) => /^(admin|superadmin|super_admin|system_admin|root|owner)$/i.test(String(r || '').trim()));
+}
+
+function ensureTopbarHubStyles() {
+  if (typeof document === 'undefined' || document.getElementById('vc-topbar-hub-css')) return;
+  const style = document.createElement('style');
+  style.id = 'vc-topbar-hub-css';
+  style.textContent = `
+.vc-tb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease;
+  position: relative;
+  white-space: nowrap;
+}
+.vc-tb-btn:hover,
+.vc-tb-btn.is-open {
+  background: #f0fdf4;
+  border-color: #00703c;
+  color: #00703c;
+}
+.vc-tb-icon {
+  width: 36px;
+  padding: 0;
+}
+.vc-tb-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #ffffff;
+}
+.vc-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  width: min(440px, 92vw);
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  box-shadow: 0 20px 48px rgba(15, 23, 42, 0.18), 0 4px 12px rgba(15, 23, 42, 0.08);
+  z-index: 1250;
+  overflow: hidden;
+  color: #0f172a;
+}
+.vc-pop-left { left: 0; }
+.vc-pop-right { right: 0; width: min(380px, 92vw); }
+.vc-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 13px;
+}
+.vc-pop-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #00703c;
+  text-decoration: none;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+}
+.vc-pop-link:hover { text-decoration: underline; }
+.vc-pop-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #64748b;
+}
+.vc-pop-search input {
+  flex: 1;
+  border: none;
+  outline: none;
+  font-size: 13px;
+  color: #0f172a;
+  background: transparent;
+}
+.vc-pop-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 12px;
+  max-height: 360px;
+  overflow-y: auto;
+  background: #f8fafc;
+}
+.vc-pop-app {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  text-decoration: none;
+  color: #0f172a;
+  transition: border-color .15s ease, box-shadow .15s ease, transform .12s ease;
+}
+.vc-pop-app:hover {
+  border-color: #00703c;
+  box-shadow: 0 4px 12px rgba(0, 112, 60, 0.12);
+  transform: translateY(-1px);
+}
+.vc-pop-app-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.3;
+}
+.vc-pop-app-cat {
+  font-size: 11px;
+  color: #64748b;
+  line-height: 1.25;
+}
+.vc-pop-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 12px;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+}
+.vc-pop-tab {
+  flex: 1;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+  cursor: pointer;
+}
+.vc-pop-tab.is-active {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #00703c;
+}
+.vc-pop-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.vc-pop-notif {
+  display: block;
+  padding: 10px 14px;
+  border-bottom: 1px solid #f1f5f9;
+  text-decoration: none;
+  color: #0f172a;
+}
+.vc-pop-notif:hover { background: #f8fafc; }
+.vc-pop-notif.unread { background: #f0fdf4; }
+.vc-pop-notif-title { font-size: 12.5px; font-weight: 600; color: #0f172a; }
+.vc-pop-notif-desc { font-size: 11.5px; color: #64748b; margin-top: 2px; }
+.vc-pop-empty {
+  grid-column: 1 / -1;
+  padding: 20px 12px;
+  text-align: center;
+  font-size: 12.5px;
+  color: #64748b;
+}
+`;
+  document.head.appendChild(style);
 }
 
 /**
- * Nút chuyển ứng dụng dạng lưới (⊞ Ứng dụng) đặt trên Topbar — thay thế thanh dọc thứ 2 bên trái.
- * Đọc động danh sách ứng dụng từ DB MiniSSO (/api/v1/portal/apps).
+ * Nút chuyển ứng dụng dạng lưới (⊞ Ứng dụng) đặt trên Topbar.
+ * ẨN HOÀN TOÀN với người dùng Public / chưa đăng nhập hoặc chỉ được phép truy cập <= 1 ứng dụng (MiniGate fail-closed).
  */
 export function VinaAppSwitcherButton() {
   const { t } = useVinaI18n();
   const [open, setOpen] = useState(false);
+  const [visible, setVisible] = useState(false);
   const [apps, setApps] = useState([]);
+  const [ssoOrigin, setSsoOrigin] = useState('');
   const [q, setQ] = useState('');
   const wrapRef = useRef(null);
 
   useEffect(() => {
+    ensureTopbarHubStyles();
+  }, []);
+
+  useEffect(() => {
+    ensureTopbarHubStyles();
     const onDown = (e) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false);
     };
@@ -60,16 +268,93 @@ export function VinaAppSwitcherButton() {
   }, []);
 
   useEffect(() => {
-    if (!open || apps.length > 0) return;
-    const base = resolveSsoOrigin();
-    fetch(`${base}/api/v1/portal/apps`, { credentials: 'omit' })
-      .then((r) => (r.ok ? r.json() : []))
-      .then((list) => { if (Array.isArray(list)) setApps(list); })
-      .catch(() => {});
-  }, [open, apps.length]);
+    let alive = true;
+    (async () => {
+      try {
+        const sessRes = await fetch('/api/auth/session', { credentials: 'include' });
+        if (!alive || !sessRes.ok) return;
+        const session = await sessRes.json().catch(() => null);
+        if (!alive || !session || session.authenticated !== true) {
+          setVisible(false);
+          setApps([]);
+          return;
+        }
+
+        const email = String(session.email || '').trim();
+        const roles = Array.isArray(session.roles)
+          ? session.roles
+          : (session.role ? [session.role] : []);
+        const resolvedSso = resolveSsoOrigin(session.ssoOrigin || '');
+        if (alive && resolvedSso) setSsoOrigin(resolvedSso);
+
+        const qs = new URLSearchParams({
+          email,
+          roles: roles.join(','),
+          currentApp: 'dropshipopsvn'
+        });
+
+        try {
+          const gateRes = await fetch(`${MINIGATE_ORIGIN}/api/v1/app-access/allowed-apps?${qs.toString()}`, {
+            credentials: 'omit'
+          });
+          if (!alive) return;
+          if (gateRes.ok) {
+            const gateData = await gateRes.json().catch(() => null);
+            const rawList = Array.isArray(gateData)
+              ? gateData
+              : (Array.isArray(gateData?.apps) ? gateData.apps : (Array.isArray(gateData?.allowedApps) ? gateData.allowedApps : []));
+            const allowFlag = gateData && typeof gateData.allowSwitcher === 'boolean'
+              ? gateData.allowSwitcher
+              : rawList.length > 1;
+            if (allowFlag && rawList.length > 1) {
+              setApps(rawList);
+              setVisible(true);
+            } else {
+              setApps([]);
+              setVisible(false);
+            }
+            return;
+          }
+        } catch {
+          // MiniGate unreachable -> fail-closed cho user thường; chỉ fallback khi là Admin/SuperAdmin
+        }
+
+        if (!isAdminRoleList(roles) || !resolvedSso) {
+          if (alive) {
+            setApps([]);
+            setVisible(false);
+          }
+          return;
+        }
+
+        try {
+          const fallbackRes = await fetch(`${resolvedSso}/api/v1/portal/apps`, { credentials: 'omit' });
+          if (!alive || !fallbackRes.ok) return;
+          const list = await fallbackRes.json().catch(() => []);
+          if (alive && Array.isArray(list) && list.length > 1) {
+            setApps(list);
+            setVisible(true);
+          }
+        } catch {
+          if (alive) {
+            setApps([]);
+            setVisible(false);
+          }
+        }
+      } catch {
+        if (alive) {
+          setApps([]);
+          setVisible(false);
+        }
+      }
+    })();
+    return () => { alive = false; };
+  }, []);
+
+  if (!visible || apps.length <= 1) return null;
 
   const filtered = q.trim()
-    ? apps.filter((a) => `${a.name} ${a.catLabel} ${a.slug}`.toLowerCase().includes(q.trim().toLowerCase()))
+    ? apps.filter((a) => `${a.name || ''} ${a.catLabel || a.category || ''} ${a.slug || ''}`.toLowerCase().includes(q.trim().toLowerCase()))
     : apps;
 
   return (
@@ -93,9 +378,11 @@ export function VinaAppSwitcherButton() {
         >
           <div className="vc-pop-head">
             <strong>{t('topbar.ecosystem', 'Hệ sinh thái VinaCore')} ({apps.length})</strong>
-            <a className="vc-pop-link" href={`${resolveSsoOrigin()}/portal`} onClick={() => setOpen(false)}>
-              {t('topbar.view_all', 'Xem tất cả')} <ArrowUpRightIcon />
-            </a>
+            {ssoOrigin && (
+              <a className="vc-pop-link" href={`${ssoOrigin}/portal`} onClick={() => setOpen(false)}>
+                {t('topbar.view_all', 'Xem tất cả')} <ArrowUpRightIcon />
+              </a>
+            )}
           </div>
           <div className="vc-pop-search">
             <SearchIcon />
@@ -110,15 +397,15 @@ export function VinaAppSwitcherButton() {
           <div className="vc-pop-grid">
             {filtered.map((a) => (
               <a
-                key={a.id || a.slug}
+                key={a.id || a.slug || a.code}
                 href={a.url && /^https?:\/\//i.test(a.url) ? a.url : '#'}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => setOpen(false)}
                 className="vc-pop-app"
               >
-                <span className="vc-pop-app-name">{a.name}</span>
-                <span className="vc-pop-app-cat">{a.catLabel}</span>
+                <span className="vc-pop-app-name">{a.name || a.title}</span>
+                <span className="vc-pop-app-cat">{a.catLabel || a.category || 'Ứng dụng'}</span>
               </a>
             ))}
             {filtered.length === 0 && (
@@ -191,6 +478,7 @@ export function VinaNotifBell() {
   const hostScope = typeof window !== 'undefined' ? window.location.host : 'local';
 
   useEffect(() => {
+    ensureTopbarHubStyles();
     const onDown = (e) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false);
     };

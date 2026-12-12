@@ -1,0 +1,272 @@
+using System.Text.RegularExpressions;
+using DropshipOpsVN.Data;
+using DropshipOpsVN.Models;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
+
+namespace DropshipOpsVN.Controllers;
+
+public sealed class UploadRenderedVideoJsonRequest
+{
+    public string? SkuCode { get; set; }
+    public string? ProductName { get; set; }
+    public string? Title { get; set; }
+    public string? Format { get; set; }
+    public double DurationSec { get; set; }
+    public string? MimeType { get; set; }
+    public string? ScriptSummary { get; set; }
+    public string? CreatedBy { get; set; }
+    public string? Base64Data { get; set; }
+    public string? DataUrl { get; set; }
+}
+
+/// <summary>
+/// API Thư viện Video .webm đã render cho phân hệ Video &amp; KOC / Kịch bản &amp; Render Video .webm.
+/// </summary>
+[ApiController]
+[AllowAnonymous]
+[Route("api/v1/videos/rendered")]
+public class RenderedVideosController : ControllerBase
+{
+    private const long MaxVideoBytes = 32L * 1024 * 1024; // 32MB
+    private const string ProtectedSeedVideoFile = "christmas-gloves-2026-9x16.webm";
+
+    private static readonly Regex SafeSlugRx = new(@"[^a-zA-Z0-9_-]+", RegexOptions.Compiled);
+
+    private readonly AppDbContext _db;
+    private readonly IWebHostEnvironment _env;
+    private readonly DatabaseReadyState _readyState;
+
+    public RenderedVideosController(AppDbContext db, IWebHostEnvironment env, DatabaseReadyState readyState)
+    {
+        _db = db;
+        _env = env;
+        _readyState = readyState;
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> List(CancellationToken ct)
+    {
+        if (!_readyState.IsReady)
+        {
+            return Ok(new { warmingUp = true, total = 0, items = Array.Empty<RenderedVideoAsset>() });
+        }
+
+        var items = await _db.RenderedVideoAssets
+            .AsNoTracking()
+            .OrderByDescending(x => x.CreatedAtUtc)
+            .ThenByDescending(x => x.Id)
+            .ToListAsync(ct);
+
+        return Ok(new
+        {
+            warmingUp = false,
+            total = items.Count,
+            items
+        });
+    }
+
+    [HttpPost]
+    [EnableRateLimiting("public-write")]
+    [RequestSizeLimit(36_000_000)]
+    [RequestFormLimits(MultipartBodyLengthLimit = 36_000_000)]
+    public async Task<IActionResult> Upload(CancellationToken ct)
+    {
+        if (!_readyState.IsReady)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                new { message = "Cơ sở dữ liệu đang khởi tạo, vui lòng thử lại sau vài giây." });
+        }
+
+        byte[] videoBytes;
+        string skuCode;
+        string productName;
+        string title;
+        string format;
+        double durationSec;
+        string mimeType;
+        string scriptSummary;
+        string createdBy;
+
+        if (Request.HasFormContentType)
+        {
+            var form = await Request.ReadFormAsync(ct);
+            var file = form.Files.GetFile("file") ?? form.Files.FirstOrDefault();
+            if (file == null || file.Length == 0)
+            {
+                return BadRequest(new { message = "Vui lòng gửi tệp video .webm hợp lệ (field 'file')." });
+            }
+            if (file.Length > MaxVideoBytes)
+            {
+                return BadRequest(new { message = "Tệp video vượt quá giới hạn 32 MB." });
+            }
+
+            await using var ms = new MemoryStream((int)file.Length);
+            await file.CopyToAsync(ms, ct);
+            videoBytes = ms.ToArray();
+
+            skuCode = Clip(form["skuCode"].ToString(), 60, "STUDIO-SKU");
+            productName = Clip(form["productName"].ToString(), 200, skuCode);
+            title = Clip(form["title"].ToString(), 240, $"Video 9:16 — {productName}");
+            format = Clip(form["format"].ToString(), 60, "9:16 (540x960)");
+            double.TryParse(form["durationSec"].ToString(), System.Globalization.NumberStyles.Any,
+                System.Globalization.CultureInfo.InvariantCulture, out durationSec);
+            mimeType = NormalizeVideoMime(form["mimeType"].ToString(), file.ContentType);
+            scriptSummary = Clip(form["scriptSummary"].ToString(), 1000, string.Empty);
+            createdBy = Clip(form["createdBy"].ToString(), 100, "Video Studio 9:16");
+        }
+        else
+        {
+            UploadRenderedVideoJsonRequest? req;
+            try
+            {
+                req = await Request.ReadFromJsonAsync<UploadRenderedVideoJsonRequest>(cancellationToken: ct);
+            }
+            catch
+            {
+                return BadRequest(new { message = "Nội dung JSON không hợp lệ." });
+            }
+
+            var rawB64 = req?.Base64Data;
+            var detectedMime = req?.MimeType;
+            if (string.IsNullOrWhiteSpace(rawB64) && !string.IsNullOrWhiteSpace(req?.DataUrl))
+            {
+                var idx = req.DataUrl.IndexOf("base64,", StringComparison.OrdinalIgnoreCase);
+                if (idx >= 0)
+                {
+                    var header = req.DataUrl[..idx];
+                    if (header.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        detectedMime = header[5..].TrimEnd(';');
+                    }
+                    rawB64 = req.DataUrl[(idx + 7)..];
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(rawB64))
+            {
+                return BadRequest(new { message = "Thiếu dữ liệu video .webm (base64Data hoặc multipart file)." });
+            }
+
+            try
+            {
+                videoBytes = Convert.FromBase64String(rawB64.Trim());
+            }
+            catch (FormatException)
+            {
+                return BadRequest(new { message = "Dữ liệu base64 video không hợp lệ." });
+            }
+
+            if (videoBytes.Length == 0 || videoBytes.Length > MaxVideoBytes)
+            {
+                return BadRequest(new { message = "Kích thước video không hợp lệ (tối đa 32 MB)." });
+            }
+
+            skuCode = Clip(req?.SkuCode, 60, "STUDIO-SKU");
+            productName = Clip(req?.ProductName, 200, skuCode);
+            title = Clip(req?.Title, 240, $"Video 9:16 — {productName}");
+            format = Clip(req?.Format, 60, "9:16 (540x960)");
+            durationSec = req?.DurationSec ?? 0;
+            mimeType = NormalizeVideoMime(detectedMime, "video/webm");
+            scriptSummary = Clip(req?.ScriptSummary, 1000, string.Empty);
+            createdBy = Clip(req?.CreatedBy, 100, "Video Studio 9:16");
+        }
+
+        // Xác thực sơ bộ phần đầu tệp EBML/WebM (0x1A 0x45 0xDF 0xA3) hoặc video/webm hợp lệ
+        var hasWebmMagic = videoBytes.Length >= 4 &&
+                           videoBytes[0] == 0x1A && videoBytes[1] == 0x45 &&
+                           videoBytes[2] == 0xDF && videoBytes[3] == 0xA3;
+        if (!hasWebmMagic && !mimeType.StartsWith("video/webm", StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(new { message = "Chỉ chấp nhận tệp video định dạng .webm hợp lệ." });
+        }
+
+        var now = DateTime.UtcNow;
+        var suffix = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        var videoCode = $"VID-{now:yyMMdd}-{suffix}";
+        var safeSku = SafeSlugRx.Replace(skuCode.ToLowerInvariant(), "-").Trim('-');
+        if (string.IsNullOrWhiteSpace(safeSku)) safeSku = "video";
+        if (safeSku.Length > 32) safeSku = safeSku[..32];
+
+        var fileName = $"{safeSku}-{now:yyyyMMddHHmmss}-{suffix.ToLowerInvariant()}.webm";
+        var webRoot = _env.WebRootPath ?? Path.Combine(_env.ContentRootPath, "wwwroot");
+        var videoDir = Path.Combine(webRoot, "media", "videos");
+        Directory.CreateDirectory(videoDir);
+        var diskPath = Path.Combine(videoDir, fileName);
+
+        await System.IO.File.WriteAllBytesAsync(diskPath, videoBytes, ct);
+
+        var entity = new RenderedVideoAsset
+        {
+            VideoCode = videoCode,
+            SkuCode = skuCode.ToUpperInvariant(),
+            ProductName = productName,
+            Title = title,
+            Format = format,
+            DurationSec = Math.Round(Math.Max(0, durationSec), 1),
+            FileSizeBytes = videoBytes.LongLength,
+            VideoUrl = $"/media/videos/{fileName}",
+            MimeType = mimeType,
+            ScriptSummary = scriptSummary,
+            CreatedBy = createdBy,
+            CreatedAtUtc = now
+        };
+
+        _db.RenderedVideoAssets.Add(entity);
+        await _db.SaveChangesAsync(ct);
+
+        return StatusCode(StatusCodes.Status201Created, entity);
+    }
+
+    [HttpDelete("{id:int}")]
+    [EnableRateLimiting("public-write")]
+    public async Task<IActionResult> Delete(int id, CancellationToken ct)
+    {
+        if (!_readyState.IsReady)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                new { message = "Cơ sở dữ liệu đang khởi tạo, vui lòng thử lại sau vài giây." });
+        }
+
+        var asset = await _db.RenderedVideoAssets.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (asset == null)
+        {
+            return NotFound(new { message = $"Không tìm thấy video #{id}." });
+        }
+
+        var fileName = Path.GetFileName(asset.VideoUrl);
+        if (!string.IsNullOrWhiteSpace(fileName) &&
+            !string.Equals(fileName, ProtectedSeedVideoFile, StringComparison.OrdinalIgnoreCase))
+        {
+            var webRoot = _env.WebRootPath ?? Path.Combine(_env.ContentRootPath, "wwwroot");
+            var diskPath = Path.Combine(webRoot, "media", "videos", fileName);
+            if (System.IO.File.Exists(diskPath))
+            {
+                try { System.IO.File.Delete(diskPath); } catch { /* ignore */ }
+            }
+        }
+
+        _db.RenderedVideoAssets.Remove(asset);
+        await _db.SaveChangesAsync(ct);
+        return NoContent();
+    }
+
+    private static string NormalizeVideoMime(string? preferred, string? fallback)
+    {
+        var candidate = !string.IsNullOrWhiteSpace(preferred) ? preferred.Trim() : (fallback ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(candidate) || !candidate.StartsWith("video/webm", StringComparison.OrdinalIgnoreCase))
+        {
+            return "video/webm";
+        }
+        return candidate.Length > 80 ? candidate[..80] : candidate;
+    }
+
+    private static string Clip(string? s, int max, string fallback)
+    {
+        var t = (s ?? string.Empty).Trim();
+        if (t.Length == 0) return fallback;
+        return t.Length > max ? t[..max] : t;
+    }
+}

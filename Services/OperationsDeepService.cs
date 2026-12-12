@@ -1017,36 +1017,44 @@ public sealed class OperationsDeepService
 
     public async Task<object?> LookupPublicWarrantyQrAsync(AppDbContext db, string code, CancellationToken ct)
     {
+        if (string.IsNullOrWhiteSpace(code)) return null;
         var key = code.Trim().ToUpperInvariant();
-        var record = await db.WarrantyQrRecords.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.QrCode == key || x.BatchCode == key || x.SkuCode == key, ct);
 
-        if (record == null)
+        var (record, matchedTicket, matchedOrder, matchedOffer) = await ResolveOrCreateWarrantyRecordAsync(db, key, ct);
+        if (record == null) return null;
+
+        // Luôn làm giàu thông tin phiếu CSKH / Đơn hàng / Nhãn phụ NĐ 43 thật nếu liên kết khớp
+        matchedTicket ??= await FindMatchingTicketAsync(db, record.QrCode, key, ct);
+        if (matchedOrder == null && matchedTicket != null && !string.IsNullOrWhiteSpace(matchedTicket.OrderCode))
         {
-            var offer = await db.SupplierOffers.AsNoTracking().FirstOrDefaultAsync(x => x.SkuCode == key, ct);
-            if (offer == null) return null;
-
-            return new
-            {
-                found = true,
-                authentic = true,
-                selfContainedVerifyPath = $"/verify?code={Uri.EscapeDataString(key)}",
-                qrCode = $"QR-{offer.SkuCode}",
-                batchCode = $"LOT-2612-{offer.SkuCode}",
-                skuCode = offer.SkuCode,
-                productName = offer.ProductName,
-                hsCode = "8504.40.90",
-                coFormENo = "CO-FE-2612-AUTO",
-                importerName = "CÔNG TY TNHH TMĐT DROPSHIPOPSVN",
-                warehouseName = "Kho Thủ Đức HCM",
-                manufacturedDate = "2026-10",
-                warrantyMonths = 12,
-                guideSummary = $"Hướng dẫn sử dụng chuẩn NĐ 43 cho {offer.ProductName}. Kiểm tra nguồn điện và giữ tem QR còn nguyên vẹn.",
-                customerPhoneMasked = string.Empty,
-                activationStatus = "ACTIVE_UNCLAIMED",
-                activatedAtUtc = (DateTime?)null
-            };
+            var ordKey = matchedTicket.OrderCode.Trim().ToUpperInvariant();
+            matchedOrder = await db.DropshipOrders.AsNoTracking()
+                .FirstOrDefaultAsync(o => o.OrderCode.ToUpper() == ordKey, ct);
         }
+        matchedOffer ??= await db.SupplierOffers.AsNoTracking()
+            .FirstOrDefaultAsync(o => o.SkuCode.ToUpper() == record.SkuCode.ToUpper(), ct);
+
+        var customerNameMasked = matchedTicket != null
+            ? DropshipOpsSeeder.MaskCustomerName(matchedTicket.CustomerName)
+            : (matchedOrder != null ? DropshipOpsSeeder.MaskCustomerName(matchedOrder.CustomerName) : string.Empty);
+
+        var nd43SubLabel = new
+        {
+            productName = record.ProductName,
+            skuCode = record.SkuCode,
+            origin = "Trung Quốc (Made in China)",
+            importer = record.ImporterName,
+            importerAddress = "Tầng 5, Khu Công Nghệ Cao, TP. Thủ Đức, TP. Hồ Chí Minh",
+            warehouse = record.WarehouseName,
+            hsCode = record.HsCode,
+            coFormENo = record.CoFormENo,
+            manufacturedDate = record.ManufacturedDate,
+            specs = matchedOffer != null
+                ? $"Khối lượng tịnh: {matchedOffer.WeightKg:0.##} kg | Ngành hàng: {matchedOffer.Category} ({matchedOffer.SubNiche}) | Kiểm định xuất xưởng."
+                : $"Sản phẩm chính hãng phân phối bởi {record.ImporterName}.",
+            safetyWarning = "Bảo quản nơi khô ráo, dùng đúng nguồn điện/hướng dẫn đi kèm và giữ nguyên tem QR để hưởng bảo hành 12 tháng.",
+            legalCompliance = "Đáp ứng đủ nội dung bắt buộc theo Nghị định 43/2017/NĐ-CP & Nghị định 111/2021/NĐ-CP."
+        };
 
         return new
         {
@@ -1057,6 +1065,7 @@ public sealed class OperationsDeepService
             batchCode = record.BatchCode,
             skuCode = record.SkuCode,
             productName = record.ProductName,
+            category = matchedOffer?.Category ?? string.Empty,
             hsCode = record.HsCode,
             coFormENo = record.CoFormENo,
             importerName = record.ImporterName,
@@ -1064,9 +1073,20 @@ public sealed class OperationsDeepService
             manufacturedDate = record.ManufacturedDate,
             warrantyMonths = record.WarrantyMonths,
             guideSummary = record.GuideSummary,
-            customerPhoneMasked = record.CustomerPhoneMasked,
+            customerPhoneMasked = !string.IsNullOrWhiteSpace(record.CustomerPhoneMasked)
+                ? record.CustomerPhoneMasked
+                : (matchedOrder?.MaskedPhone ?? string.Empty),
             activationStatus = record.ActivationStatus,
-            activatedAtUtc = record.ActivatedAtUtc
+            activatedAtUtc = record.ActivatedAtUtc,
+            ticketCode = matchedTicket?.TicketCode ?? string.Empty,
+            orderCode = matchedTicket?.OrderCode ?? matchedOrder?.OrderCode ?? string.Empty,
+            customerNameMasked,
+            issueType = matchedTicket?.IssueType ?? string.Empty,
+            ticketStatus = matchedTicket?.Status ?? string.Empty,
+            ticketDescription = matchedTicket?.Description ?? string.Empty,
+            orderChannel = matchedOrder?.Channel ?? string.Empty,
+            orderProvince = matchedOrder?.Province ?? string.Empty,
+            nd43SubLabel
         };
     }
 
@@ -1076,16 +1096,220 @@ public sealed class OperationsDeepService
         string phone,
         CancellationToken ct)
     {
-        var key = code.Trim().ToUpperInvariant();
-        var record = await db.WarrantyQrRecords.FirstOrDefaultAsync(x => x.QrCode == key || x.BatchCode == key || x.SkuCode == key, ct);
-        if (record == null) return (false, $"Không tìm thấy mã tem '{key}'.", null);
+        if (string.IsNullOrWhiteSpace(code)) return (false, "Vui lòng nhập mã tem QR cần kích hoạt.", null);
+        if (string.IsNullOrWhiteSpace(phone)) return (false, "Vui lòng nhập số điện thoại kích hoạt bảo hành.", null);
 
-        record.CustomerPhoneMasked = OrderCodService.MaskPhone(phone);
-        record.ActivatedAtUtc = DateTime.UtcNow;
-        record.ActivationStatus = "ACTIVATED";
+        var key = code.Trim().ToUpperInvariant();
+        var (resolved, _, _, _) = await ResolveOrCreateWarrantyRecordAsync(db, key, ct);
+        if (resolved == null) return (false, $"Không tìm thấy mã tem '{key}'.", null);
+
+        var tracked = await db.WarrantyQrRecords.FirstOrDefaultAsync(x => x.Id == resolved.Id, ct);
+        if (tracked == null) return (false, $"Không tìm thấy mã tem '{key}'.", null);
+
+        tracked.CustomerPhoneMasked = OrderCodService.MaskPhone(phone);
+        tracked.ActivatedAtUtc = DateTime.UtcNow;
+        tracked.ActivationStatus = "ACTIVATED";
         await db.SaveChangesAsync(ct);
 
-        return (true, null, await LookupPublicWarrantyQrAsync(db, record.QrCode, ct));
+        return (true, null, await LookupPublicWarrantyQrAsync(db, tracked.QrCode, ct));
+    }
+
+    private static async Task<AfterSalesTicket?> FindMatchingTicketAsync(
+        AppDbContext db,
+        string qrCode,
+        string searchKey,
+        CancellationToken ct)
+    {
+        var qrUpper = qrCode.Trim().ToUpperInvariant();
+        return await db.AfterSalesTickets.AsNoTracking()
+            .Where(t =>
+                t.MiniStampCode.ToUpper() == qrUpper ||
+                t.MiniStampCode.ToUpper() == searchKey ||
+                t.TicketCode.ToUpper() == searchKey ||
+                t.OrderCode.ToUpper() == searchKey)
+            .OrderByDescending(t => t.MiniStampCode.ToUpper() == qrUpper ? 2 : 1)
+            .ThenByDescending(t => t.UpdatedAtUtc)
+            .FirstOrDefaultAsync(ct);
+    }
+
+    private static async Task<(WarrantyQrRecord? Record, AfterSalesTicket? Ticket, DropshipOrder? Order, SupplierOffer? Offer)>
+        ResolveOrCreateWarrantyRecordAsync(AppDbContext db, string keyUpper, CancellationToken ct)
+    {
+        // 1. Tìm trực tiếp trong WarrantyQrRecords (không phân biệt hoa thường)
+        var existing = await db.WarrantyQrRecords.AsNoTracking()
+            .FirstOrDefaultAsync(x =>
+                x.QrCode.ToUpper() == keyUpper ||
+                x.BatchCode.ToUpper() == keyUpper ||
+                x.SkuCode.ToUpper() == keyUpper, ct);
+
+        if (existing != null)
+        {
+            return (existing, null, null, null);
+        }
+
+        // 2. Tìm trong AfterSalesTickets theo MiniStampCode / OrderCode / TicketCode -> liên kết SupplierOffers & tự lưu WarrantyQrRecord
+        var ticket = await db.AfterSalesTickets.AsNoTracking()
+            .FirstOrDefaultAsync(t =>
+                t.MiniStampCode.ToUpper() == keyUpper ||
+                t.OrderCode.ToUpper() == keyUpper ||
+                t.TicketCode.ToUpper() == keyUpper, ct);
+
+        if (ticket != null)
+        {
+            var skuKey = ticket.SkuCode.Trim().ToUpperInvariant();
+            var offer = await db.SupplierOffers.AsNoTracking().FirstOrDefaultAsync(o => o.SkuCode.ToUpper() == skuKey, ct);
+            var order = !string.IsNullOrWhiteSpace(ticket.OrderCode)
+                ? await db.DropshipOrders.AsNoTracking().FirstOrDefaultAsync(o => o.OrderCode.ToUpper() == ticket.OrderCode.ToUpper(), ct)
+                : null;
+            var batch = await db.ShipmentBatches.AsNoTracking()
+                .Where(b => b.SkuCode.ToUpper() == skuKey)
+                .OrderByDescending(b => b.UpdatedAtUtc)
+                .FirstOrDefaultAsync(ct);
+
+            var stampCode = !string.IsNullOrWhiteSpace(ticket.MiniStampCode)
+                ? ticket.MiniStampCode.Trim().ToUpperInvariant()
+                : $"MS-2026-{ticket.OrderCode.Trim().ToUpperInvariant()}";
+
+            var byStamp = await db.WarrantyQrRecords.AsNoTracking()
+                .FirstOrDefaultAsync(w => w.QrCode.ToUpper() == stampCode, ct);
+            if (byStamp != null)
+            {
+                return (byStamp, ticket, order, offer);
+            }
+
+            var productName = !string.IsNullOrWhiteSpace(offer?.ProductName) ? offer.ProductName : ticket.ProductName;
+            var maskedName = DropshipOpsSeeder.MaskCustomerName(ticket.CustomerName);
+            var guide = $"Đơn hàng {ticket.OrderCode} · Phiếu {ticket.TicketCode} ({ticket.IssueType}) · Khách {maskedName}. " +
+                        $"Nhãn phụ NĐ 43/2017 chuẩn chính hãng cho {productName}. " +
+                        $"Giữ nguyên tem QR {stampCode} để hưởng bảo hành điện tử 12 tháng & đổi mới 1-1.";
+            if (guide.Length > 395) guide = guide[..395];
+
+            var created = new WarrantyQrRecord
+            {
+                QrCode = stampCode,
+                BatchCode = !string.IsNullOrWhiteSpace(batch?.BatchCode)
+                    ? batch.BatchCode
+                    : DropshipOpsSeeder.DeriveBatchCodeFromStamp(stampCode, skuKey),
+                SkuCode = skuKey,
+                ProductName = productName,
+                HsCode = !string.IsNullOrWhiteSpace(batch?.HsCode)
+                    ? batch.HsCode
+                    : DropshipOpsSeeder.GuessHsCodeForCategory(offer?.Category),
+                CoFormENo = !string.IsNullOrWhiteSpace(batch?.CustomsDeclarationNo)
+                    ? batch.CustomsDeclarationNo
+                    : $"CO-FE-2612-{DropshipOpsSeeder.DeriveShortSegment(stampCode, skuKey)}",
+                ImporterName = "CÔNG TY TNHH TMĐT DROPSHIPOPSVN",
+                WarehouseName = !string.IsNullOrWhiteSpace(batch?.DestinationWarehouse)
+                    ? batch.DestinationWarehouse
+                    : "Kho Thủ Đức HCM",
+                ManufacturedDate = "2026-10",
+                WarrantyMonths = 12,
+                GuideSummary = guide,
+                CustomerPhoneMasked = order?.MaskedPhone ?? string.Empty,
+                ActivationStatus = "ACTIVE_UNCLAIMED"
+            };
+
+            db.WarrantyQrRecords.Add(created);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException)
+            {
+                db.Entry(created).State = EntityState.Detached;
+                created = await db.WarrantyQrRecords.AsNoTracking()
+                    .FirstAsync(w => w.QrCode.ToUpper() == stampCode, ct);
+            }
+
+            return (created, ticket, order, offer);
+        }
+
+        // 3. Tìm trong DropshipOrders theo OrderCode -> tự liên kết & lưu WarrantyQrRecord
+        var directOrder = await db.DropshipOrders.AsNoTracking()
+            .FirstOrDefaultAsync(o => o.OrderCode.ToUpper() == keyUpper, ct);
+        if (directOrder != null)
+        {
+            var skuKey = directOrder.SkuCode.Trim().ToUpperInvariant();
+            var offer = await db.SupplierOffers.AsNoTracking().FirstOrDefaultAsync(o => o.SkuCode.ToUpper() == skuKey, ct);
+            var qrCode = $"MS-{directOrder.OrderCode.Trim().ToUpperInvariant()}";
+            var byOrderQr = await db.WarrantyQrRecords.AsNoTracking()
+                .FirstOrDefaultAsync(w => w.QrCode.ToUpper() == qrCode, ct);
+            if (byOrderQr != null)
+            {
+                return (byOrderQr, null, directOrder, offer);
+            }
+
+            var created = new WarrantyQrRecord
+            {
+                QrCode = qrCode,
+                BatchCode = DropshipOpsSeeder.DeriveBatchCodeFromStamp(qrCode, skuKey),
+                SkuCode = skuKey,
+                ProductName = offer?.ProductName ?? directOrder.ProductName,
+                HsCode = DropshipOpsSeeder.GuessHsCodeForCategory(offer?.Category),
+                CoFormENo = $"CO-FE-2612-{DropshipOpsSeeder.DeriveShortSegment(qrCode, skuKey)}",
+                ImporterName = "CÔNG TY TNHH TMĐT DROPSHIPOPSVN",
+                WarehouseName = "Kho Thủ Đức HCM",
+                ManufacturedDate = "2026-10",
+                WarrantyMonths = 12,
+                GuideSummary = $"Đơn hàng {directOrder.OrderCode} ({directOrder.Channel}) · HDSD chuẩn NĐ 43 cho {offer?.ProductName ?? directOrder.ProductName}.",
+                CustomerPhoneMasked = directOrder.MaskedPhone,
+                ActivationStatus = "ACTIVE_UNCLAIMED"
+            };
+            db.WarrantyQrRecords.Add(created);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException)
+            {
+                db.Entry(created).State = EntityState.Detached;
+                created = await db.WarrantyQrRecords.AsNoTracking().FirstAsync(w => w.QrCode.ToUpper() == qrCode, ct);
+            }
+
+            return (created, null, directOrder, offer);
+        }
+
+        // 4. Tìm trong SupplierOffers theo SkuCode -> tự lưu WarrantyQrRecord cho SKU
+        var directOffer = await db.SupplierOffers.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.SkuCode.ToUpper() == keyUpper, ct);
+        if (directOffer == null) return (null, null, null, null);
+
+        var skuQr = $"QR-{directOffer.SkuCode.ToUpperInvariant()}";
+        var bySkuQr = await db.WarrantyQrRecords.AsNoTracking()
+            .FirstOrDefaultAsync(w => w.QrCode.ToUpper() == skuQr, ct);
+        if (bySkuQr != null)
+        {
+            return (bySkuQr, null, null, directOffer);
+        }
+
+        var skuRecord = new WarrantyQrRecord
+        {
+            QrCode = skuQr,
+            BatchCode = $"LOT-2612-{directOffer.SkuCode.ToUpperInvariant()}",
+            SkuCode = directOffer.SkuCode.ToUpperInvariant(),
+            ProductName = directOffer.ProductName,
+            HsCode = DropshipOpsSeeder.GuessHsCodeForCategory(directOffer.Category),
+            CoFormENo = "CO-FE-2612-AUTO",
+            ImporterName = "CÔNG TY TNHH TMĐT DROPSHIPOPSVN",
+            WarehouseName = "Kho Thủ Đức HCM",
+            ManufacturedDate = "2026-10",
+            WarrantyMonths = 12,
+            GuideSummary = $"Hướng dẫn sử dụng chuẩn NĐ 43 cho {directOffer.ProductName}. Kiểm tra nguồn điện và giữ tem QR còn nguyên vẹn.",
+            CustomerPhoneMasked = string.Empty,
+            ActivationStatus = "ACTIVE_UNCLAIMED"
+        };
+        db.WarrantyQrRecords.Add(skuRecord);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            db.Entry(skuRecord).State = EntityState.Detached;
+            skuRecord = await db.WarrantyQrRecords.AsNoTracking().FirstAsync(w => w.QrCode.ToUpper() == skuQr, ct);
+        }
+
+        return (skuRecord, null, null, directOffer);
     }
 
     private static List<object> BuildComboBom(string comboSku, string? composition, int parentQty)

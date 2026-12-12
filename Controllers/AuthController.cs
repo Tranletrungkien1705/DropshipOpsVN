@@ -24,11 +24,51 @@ public class AuthController : ControllerBase
     public IActionResult Me()
     {
         if (User.Identity?.IsAuthenticated != true) return Unauthorized(new { message = "Chưa đăng nhập." });
+        var roles = User.FindAll(ClaimTypes.Role)
+            .Concat(User.FindAll("role"))
+            .Concat(User.FindAll("roles"))
+            .Select(c => c.Value)
+            .Where(v => !string.IsNullOrWhiteSpace(v))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
         return Ok(new
         {
             authenticated = true,
             email = User.FindFirstValue("email") ?? User.FindFirstValue(ClaimTypes.Email),
-            name = User.FindFirstValue("name") ?? User.Identity?.Name
+            name = User.FindFirstValue("name") ?? User.Identity?.Name,
+            roles
+        });
+    }
+
+    /// <summary>Endpoint kiểm tra phiên chuẩn hệ sinh thái (/api/auth/session) — trả 200 OK { authenticated: false } ở chế độ Public.</summary>
+    [HttpGet("/api/auth/session")]
+    public IActionResult Session()
+    {
+        if (User.Identity?.IsAuthenticated != true)
+        {
+            return Ok(new
+            {
+                authenticated = false,
+                mode = "public",
+                roles = Array.Empty<string>()
+            });
+        }
+
+        var roles = User.FindAll(ClaimTypes.Role)
+            .Concat(User.FindAll("role"))
+            .Concat(User.FindAll("roles"))
+            .Select(c => c.Value)
+            .Where(v => !string.IsNullOrWhiteSpace(v))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        return Ok(new
+        {
+            authenticated = true,
+            email = User.FindFirstValue("email") ?? User.FindFirstValue(ClaimTypes.Email),
+            name = User.FindFirstValue("name") ?? User.Identity?.Name,
+            roles,
+            ssoOrigin = Sso.Authority.TrimEnd('/')
         });
     }
 

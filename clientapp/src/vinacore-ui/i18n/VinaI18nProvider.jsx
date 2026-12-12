@@ -10,8 +10,7 @@ const DOM_DEBOUNCE_MS = 140;
 const DOM_BATCH_SIZE = 40;
 const MAX_DOM_CACHE_ENTRIES = 1500;
 const DEFAULT_SSO_ORIGIN =
-  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SSO_ORIGIN) ||
-  'https://minisso-pw2f.onrender.com';
+  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SSO_ORIGIN) || '';
 
 const SKIP_TAGS = new Set([
   'SCRIPT',
