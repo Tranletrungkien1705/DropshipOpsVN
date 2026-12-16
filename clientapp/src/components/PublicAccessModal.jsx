@@ -94,9 +94,7 @@ export default function PublicAccessModal({ open, onClose, notify, onSaved }) {
       };
       try {
         localStorage.setItem(IDENTITY_STORAGE_KEY, JSON.stringify(identity));
-      } catch {
-        // Ignore storage quota errors
-      }
+      } catch (err) { console.warn('[VinaCore]', err?.message || err); }
       await loadConsentStatus(form.ownerEmail);
       notify?.('Đã đăng ký Workspace Public & lưu đồng thuận NĐ 13/2023 thành công.', 'ok');
       onSaved?.(res, identity);

@@ -189,10 +189,24 @@ var globalAuthPolicy = new AuthorizationPolicyBuilder(MiniSsoScheme)
         AnonymousPaths.IsAllowed(AnonymousPaths.ResolveHttpContext(ctx.Resource)?.Request.Path.Value))
     .Build();
 
+var fallbackAuthPolicy = new AuthorizationPolicyBuilder(MiniSsoScheme)
+    .RequireAssertion(ctx =>
+    {
+        if (ctx.User.Identity?.IsAuthenticated == true) return true;
+        var http = AnonymousPaths.ResolveHttpContext(ctx.Resource);
+        if (http is null) return false;
+        if (AnonymousPaths.IsAllowed(http.Request.Path.Value)) return true;
+        // Cổng Public DropshipOpsVN: giữ công khai các route đọc (GET/HEAD/OPTIONS),
+        // bắt buộc xác thực MiniSSO (HTTP 401) cho mọi thao tác ghi/sửa/xóa (POST/PUT/PATCH/DELETE).
+        return HttpMethods.IsGet(http.Request.Method)
+            || HttpMethods.IsHead(http.Request.Method)
+            || HttpMethods.IsOptions(http.Request.Method);
+    })
+    .Build();
+
 builder.Services.AddAuthorization(options =>
 {
-    // DropshipOpsVN là Cổng Public một chiều cho user Dropshipping TQ -> VN:
-    // KHÔNG chặn FallbackPolicy 401 khi khách truy cập công khai; giữ policy cho endpoint yêu cầu [Authorize] tường minh.
+    options.FallbackPolicy = fallbackAuthPolicy;
     options.AddPolicy("RequireAuth", globalAuthPolicy);
 });
 

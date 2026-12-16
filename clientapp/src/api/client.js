@@ -74,9 +74,7 @@ export async function downloadPostBinaryFile(url, body, fallbackName = 'dropship
           errMsg = text;
         }
       }
-    } catch {
-      // Ignore secondary parse failure
-    }
+    } catch (err) { console.warn('[VinaCore]', err?.message || err); }
     throw new Error(errMsg);
   }
 
@@ -115,9 +113,7 @@ export async function downloadBinaryFile(url, fallbackName = 'dropshipopsvn-expo
           errMsg = text;
         }
       }
-    } catch {
-      // Ignore secondary parse failure
-    }
+    } catch (err) { console.warn('[VinaCore]', err?.message || err); }
     throw new Error(errMsg);
   }
 

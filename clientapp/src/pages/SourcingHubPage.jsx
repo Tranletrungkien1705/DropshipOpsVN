@@ -657,9 +657,7 @@ export default function SourcingHubPage({
   useEffect(() => {
     try {
       localStorage.setItem(TEST_14D_STORAGE_KEY, JSON.stringify(checklist));
-    } catch {
-      // Ignore storage quota errors
-    }
+    } catch (err) { console.warn('[VinaCore]', err?.message || err); }
   }, [checklist]);
 
   const categoryCounts = useMemo(() => {
@@ -1010,9 +1008,7 @@ export default function SourcingHubPage({
           setCooldownSecondsLeft(Math.max(0, Number(latest.cooldownRemainingSeconds) || 0));
           if (latest.liveFx) setLiveFx(latest.liveFx);
         }
-      } catch {
-        // Ignore background refresh error
-      }
+      } catch (err) { console.warn('[VinaCore]', err?.message || err); }
     } finally {
       setRunningScan(false);
     }

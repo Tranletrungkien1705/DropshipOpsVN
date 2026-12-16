@@ -248,14 +248,13 @@ public sealed class ConsentStoreService
             AddParam(cmd, "@email", email.Trim());
         }
 
-        cmd.CommandText = $"""
-            SELECT "Id", "UserId", "Email", "FullName", "Phone", "Role", "SystemCode",
-                   "ConsentProfileAndLogin", "ConsentPreferencesAndAiHistory",
-                   "PolicyVersion", "AcceptedAtUtc", "IpAddress", "UserAgent", "RevokedAtUtc"
-            FROM {table}
-            WHERE {string.Join(" OR ", clauses)}
-            ORDER BY "AcceptedAtUtc" DESC;
-            """;
+        cmd.CommandText = string.Concat(
+            "SELECT \"Id\", \"UserId\", \"Email\", \"FullName\", \"Phone\", \"Role\", \"SystemCode\", ",
+            "\"ConsentProfileAndLogin\", \"ConsentPreferencesAndAiHistory\", ",
+            "\"PolicyVersion\", \"AcceptedAtUtc\", \"IpAddress\", \"UserAgent\", \"RevokedAtUtc\" ",
+            "FROM ", table, " ",
+            "WHERE ", string.Join(" OR ", clauses), " ",
+            "ORDER BY \"AcceptedAtUtc\" DESC;");
 
         var list = new List<UserConsentRecord>();
         await using var reader = await cmd.ExecuteReaderAsync(ct);
@@ -321,12 +320,11 @@ public sealed class ConsentStoreService
                 AddParam(cmd, "@email", request.Email.Trim());
             }
 
-            cmd.CommandText = $"""
-                UPDATE {table}
-                SET "RevokedAtUtc" = @revoked
-                WHERE ({string.Join(" OR ", clauses)})
-                  AND "RevokedAtUtc" IS NULL;
-                """;
+            cmd.CommandText = string.Concat(
+                "UPDATE ", table, " ",
+                "SET \"RevokedAtUtc\" = @revoked ",
+                "WHERE (", string.Join(" OR ", clauses), ") ",
+                "AND \"RevokedAtUtc\" IS NULL;");
             AddParam(cmd, "@revoked", now.ToString("O"));
             await cmd.ExecuteNonQueryAsync(ct);
         }
@@ -394,17 +392,15 @@ public sealed class ConsentStoreService
     private static async Task InsertRecordAsync(DbConnection conn, bool usePostgres, UserConsentRecord record, CancellationToken ct)
     {
         await using var cmd = conn.CreateCommand();
-        cmd.CommandText = $"""
-            INSERT INTO {TableRef(usePostgres)} (
-                "Id", "UserId", "Email", "FullName", "Phone", "Role", "SystemCode",
-                "ConsentProfileAndLogin", "ConsentPreferencesAndAiHistory",
-                "PolicyVersion", "AcceptedAtUtc", "IpAddress", "UserAgent", "RevokedAtUtc"
-            ) VALUES (
-                @id, @uid, @email, @fullName, @phone, @role, @sys,
-                @c1, @c2,
-                @ver, @acceptedAt, @ip, @ua, @revokedAt
-            );
-            """;
+        cmd.CommandText = string.Concat(
+            "INSERT INTO ", TableRef(usePostgres), " (",
+            "\"Id\", \"UserId\", \"Email\", \"FullName\", \"Phone\", \"Role\", \"SystemCode\", ",
+            "\"ConsentProfileAndLogin\", \"ConsentPreferencesAndAiHistory\", ",
+            "\"PolicyVersion\", \"AcceptedAtUtc\", \"IpAddress\", \"UserAgent\", \"RevokedAtUtc\"",
+            ") VALUES (",
+            "@id, @uid, @email, @fullName, @phone, @role, @sys, ",
+            "@c1, @c2, ",
+            "@ver, @acceptedAt, @ip, @ua, @revokedAt);");
 
         AddParam(cmd, "@id", record.Id);
         AddParam(cmd, "@uid", record.UserId);

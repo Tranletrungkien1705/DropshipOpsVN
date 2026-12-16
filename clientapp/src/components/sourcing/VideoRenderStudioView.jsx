@@ -574,9 +574,7 @@ export default function VideoRenderStudioView({
       const res = await api.getRenderedVideos();
       if (!mountedRef.current) return;
       setRenderedGallery(Array.isArray(res?.items) ? res.items : []);
-    } catch {
-      // Non-blocking gallery refresh
-    } finally {
+    } catch (err) { console.warn('[VinaCore]', err?.message || err); } finally {
       if (mountedRef.current) setLoadingGallery(false);
     }
   }, []);
@@ -622,9 +620,7 @@ export default function VideoRenderStudioView({
     objectUrlsRef.current.forEach((url) => {
       try {
         URL.revokeObjectURL(url);
-      } catch {
-        // Ignore already revoked URLs
-      }
+      } catch (err) { console.warn('[VinaCore]', err?.message || err); }
     });
     objectUrlsRef.current = [];
   }
@@ -641,17 +637,13 @@ export default function VideoRenderStudioView({
     if (audioCtxRef.current) {
       try {
         audioCtxRef.current.close();
-      } catch {
-        // Ignore close errors
-      }
+      } catch (err) { console.warn('[VinaCore]', err?.message || err); }
       audioCtxRef.current = null;
     }
     if (streamRef.current) {
       try {
         streamRef.current.getTracks().forEach((t) => t.stop());
-      } catch {
-        // Ignore track stop errors
-      }
+      } catch (err) { console.warn('[VinaCore]', err?.message || err); }
       streamRef.current = null;
     }
     if (recorderRef.current) {
@@ -661,9 +653,7 @@ export default function VideoRenderStudioView({
       if (recorderRef.current.state !== 'inactive') {
         try {
           recorderRef.current.stop();
-        } catch {
-          // Ignore recorder stop errors
-        }
+        } catch (err) { console.warn('[VinaCore]', err?.message || err); }
       }
       recorderRef.current = null;
     }
@@ -683,9 +673,7 @@ export default function VideoRenderStudioView({
       if (videoUrlRef.current) {
         try {
           URL.revokeObjectURL(videoUrlRef.current);
-        } catch {
-          // Ignore
-        }
+        } catch (err) { console.warn('[VinaCore]', err?.message || err); }
         videoUrlRef.current = null;
       }
     };
@@ -1043,9 +1031,7 @@ export default function VideoRenderStudioView({
               osc.start(now);
               osc.stop(now + 0.26);
               step += 1;
-            } catch {
-              // Ignore audio scheduling errors
-            }
+            } catch (err) { console.warn('[VinaCore]', err?.message || err); }
           };
 
           playPulse();
@@ -1053,9 +1039,7 @@ export default function VideoRenderStudioView({
           audioCtxRef.current = audioCtx;
           dest.stream.getAudioTracks().forEach((t) => tracks.push(t));
         }
-      } catch {
-        // Clean silent fallback
-      }
+      } catch (err) { console.warn('[VinaCore]', err?.message || err); }
     }
 
     const combinedStream = new MediaStream(tracks);
@@ -1119,9 +1103,7 @@ export default function VideoRenderStudioView({
       if (videoUrlRef.current) {
         try {
           URL.revokeObjectURL(videoUrlRef.current);
-        } catch {
-          // Ignore
-        }
+        } catch (err) { console.warn('[VinaCore]', err?.message || err); }
       }
       const nextUrl = URL.createObjectURL(blob);
       videoUrlRef.current = nextUrl;

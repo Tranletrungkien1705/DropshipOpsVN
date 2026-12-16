@@ -128,9 +128,7 @@ export default function MasterDataHubPage({ initialMasterKey = 'products', notif
       if (Array.isArray(res?.items) && res.items.length > 0) {
         setCatalog(res.items);
       }
-    } catch {
-      // Handled by main fetch
-    }
+    } catch (err) { console.warn('[VinaCore]', err?.message || err); }
   }, []);
 
   const loadMasterTable = useCallback(async ({ key, q, pg, size, manual = false } = {}) => {

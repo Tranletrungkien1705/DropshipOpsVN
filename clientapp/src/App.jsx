@@ -167,9 +167,7 @@ function AppShell() {
       if (Array.isArray(sup?.items) && sup.items.length > 0) {
         setSharedOffers(sup.items);
       }
-    } catch {
-      // Non-blocking background sync
-    }
+    } catch (err) { console.warn('[VinaCore]', err?.message || err); }
   }, []);
 
   // Boot: health check + background 120-SKU catalog cache with 24x warmup retry
@@ -353,9 +351,7 @@ function AppShell() {
           productName: first.productName || ''
         });
       }
-    } catch {
-      // Fallback to default batch #1
-    }
+    } catch (err) { console.warn('[VinaCore]', err?.message || err); }
   }, []);
 
   const handleNavigate = useCallback((tabId, subId, opts = {}) => {
