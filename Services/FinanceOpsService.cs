@@ -444,6 +444,7 @@ public sealed class FinanceOpsService
     {
         var now = DateTime.UtcNow;
         var deliveredOrders = await db.CodRescueTasks
+            .AsNoTracking()
             .Where(o => o.OrderState == "Delivered" && o.UpdatedAtUtc <= now.AddDays(-7))
             .ToListAsync(ct);
 

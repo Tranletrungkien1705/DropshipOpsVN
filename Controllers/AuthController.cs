@@ -104,7 +104,8 @@ public class AuthController : ControllerBase
         if (!resp.IsSuccessStatusCode) return Unauthorized(new { message = "Sai email hoặc mật khẩu." });
 
         string? token = null;
-        try { token = JsonDocument.Parse(body).RootElement.GetProperty("access_token").GetString(); } catch { }
+        try { token = JsonDocument.Parse(body).RootElement.GetProperty("access_token").GetString(); }
+        catch (Exception ex) { Console.Error.WriteLine($"[DropshipOpsVN] AuthController.Login token JSON parse failed: {ex.GetType().Name}"); }
         if (string.IsNullOrWhiteSpace(token))
             return StatusCode(502, new { message = "MiniSSO không trả về phiên đăng nhập hợp lệ." });
 

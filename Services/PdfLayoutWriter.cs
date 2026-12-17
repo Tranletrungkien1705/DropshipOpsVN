@@ -140,9 +140,9 @@ public sealed class PdfLayoutWriter : IDisposable
                 // Always assign directly inside try/catch(InvalidOperationException): reading FontResolver in PdfSharpCore 1.3.65 lazy-inits a default resolver.
                 GlobalFontSettings.FontResolver = new DropshipPdfFontResolver();
             }
-            catch (InvalidOperationException)
+            catch (InvalidOperationException ex)
             {
-                // Keep existing locked font resolver.
+                Console.Error.WriteLine($"[DropshipOpsVN] PdfLayoutWriter keeping existing locked font resolver: {ex.Message}");
             }
             _fontResolverInitialized = true;
         }

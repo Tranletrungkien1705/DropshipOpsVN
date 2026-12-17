@@ -54,6 +54,7 @@ builder.Services.AddSingleton<Tt78HiloXmlService>();
 builder.Services.AddSingleton<OperationsDeepService>();
 builder.Services.AddSingleton<FinanceOpsService>();
 builder.Services.AddSingleton<ConsentStoreService>();
+builder.Services.AddSingleton<Nd117TaxService>();
 builder.Services.AddHostedService<MediaGarbageCollectorService>();
 
 builder.Services.AddSingleton<IVinaCopilotTool, SearchHighMargin1688SkusTool>();
@@ -463,7 +464,7 @@ internal sealed class MiniSsoJwtHandler : AuthenticationHandler<AuthenticationSc
                 if (d.RootElement.TryGetProperty("jwks_uri", out var ju) && !string.IsNullOrWhiteSpace(ju.GetString()))
                     jwksUrl = ju.GetString()!;
             }
-            catch { /* dùng đường dẫn JWKS mặc định */ }
+            catch (Exception ex) { Console.Error.WriteLine($"[DropshipOpsVN] OIDC discovery fallback to default JWKS URL: {ex.Message}"); }
 
             using var doc = JsonDocument.Parse(await client.GetStringAsync(jwksUrl, ct));
             _keysFetchedAt = DateTimeOffset.UtcNow;

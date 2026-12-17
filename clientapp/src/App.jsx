@@ -26,6 +26,7 @@ import ChannelListingsMarginPage from './pages/deep/ChannelListingsMarginPage';
 import ReconcileCashflowPage from './pages/deep/ReconcileCashflowPage';
 import Tt78AutoQueuePage from './pages/deep/Tt78AutoQueuePage';
 import WorkspaceGovernancePage from './pages/deep/WorkspaceGovernancePage';
+import Nd117TaxPage from './pages/Nd117TaxPage';
 import { api } from './api/client';
 import './vinacore-ui/styles/vinacore-responsive.css';
 import {
@@ -68,7 +69,7 @@ const SUB_ALIASES = {
 function SubbarExports({ activeTab, subView, onOpenTt78, notify }) {
   const { exportConfig } = useVinaPageExportContext();
   const [busyType, setBusyType] = useState(null);
-  const showTt78 = activeTab === 'finance-law' || (activeTab === 'orders-fulfill' && subView === 'orders-cod');
+  const showTt78 = activeTab === 'finance-law' || activeTab === 'nd117-tax' || (activeTab === 'orders-fulfill' && subView === 'orders-cod');
   const hasExcel = Boolean(exportConfig?.onExportExcel);
   const hasPdf = Boolean(exportConfig?.onExportPdf);
   if (!hasExcel && !hasPdf && !showTt78) return null;
@@ -113,9 +114,10 @@ function SubbarExports({ activeTab, subView, onOpenTt78, notify }) {
 
 function AppShell() {
   const isVerifyPath = typeof window !== 'undefined' && window.location.pathname.toLowerCase().startsWith('/verify');
+  const isNd117Path = typeof window !== 'undefined' && window.location.pathname.toLowerCase().startsWith('/nd117-tax');
   const initialVerifyCode = typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('code') || '') : '';
-  const [activeTab, setActiveTab] = useState(isVerifyPath ? 'finance-law' : 'overview');
-  const [subView, setSubView] = useState(isVerifyPath ? 'verify-qr' : 'command-center');
+  const [activeTab, setActiveTab] = useState(isVerifyPath ? 'finance-law' : isNd117Path ? 'nd117-tax' : 'overview');
+  const [subView, setSubView] = useState(isVerifyPath ? 'verify-qr' : isNd117Path ? 'nd117-tax' : 'command-center');
   const [navContext, setNavContext] = useState({
     ledgerSubTab: 'overview',
     afterSalesTab: 'tickets',
@@ -225,7 +227,7 @@ function AppShell() {
     };
   }, []);
 
-  // Global Ctrl+K / Cmd+K shortcut for Command Palette
+  // Global Ctrl+K / Cmd+K shortcut for Command Palette + /nd117-tax browser history sync
   useEffect(() => {
     function onKeyDown(e) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -233,8 +235,22 @@ function AppShell() {
         setCmdOpen((v) => !v);
       }
     }
+    function onPopState() {
+      const p = window.location.pathname.toLowerCase();
+      if (p.startsWith('/nd117-tax')) {
+        setActiveTab('nd117-tax');
+        setSubView('nd117-tax');
+      } else if (p.startsWith('/verify')) {
+        setActiveTab('finance-law');
+        setSubView('verify-qr');
+      }
+    }
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('popstate', onPopState);
+    };
   }, []);
 
   const subMenus = useMemo(() => ({
@@ -310,12 +326,19 @@ function AppShell() {
       title: 'Thuế 2026, CSKH & Luật',
       items: [
         { id: 'tax-pnl', label: 'P&L, 7 Chế độ Thuế & Kế toán', iconName: 'calculator' },
+        { id: 'nd117-tax', label: 'Thuế TMĐT NĐ 117/2025 (Sàn khấu trừ)', iconName: 'calculator' },
         { id: 'after-sales', label: 'CSKH, Bảo hành & Nhãn NĐ 43', iconName: 'award' },
         { id: 'playbooks', label: '12 Playbook Luật & 35 App', iconName: 'shieldCheck', count: 12 },
         { id: 'reconcile-cashflow', label: 'Đối soát 3 Chiều & Dòng tiền 6 Hũ', iconName: 'wallet' },
         { id: 'tt78-auto', label: 'Tự động TT78 & 04/SS', iconName: 'stickyNote' },
         { id: 'verify-qr', label: 'Tra cứu Bảo hành QR (/verify)', iconName: 'search' },
         { id: 'workspace-gov', label: 'Quản trị Shop, RBAC & Rules', fullLabel: 'Quản trị Shop (Onboarding, RBAC 6 Vai trò, Rules If-Then & Exception Inbox)', iconName: 'sliders' }
+      ]
+    },
+    'nd117-tax': {
+      title: 'Thuế TMĐT NĐ 117/2025',
+      items: [
+        { id: 'nd117-tax', label: 'Thuế TMĐT NĐ 117', iconName: 'calculator' }
       ]
     }
   }), [sharedOffers.length, health.workflowCount]);
@@ -332,7 +355,7 @@ function AppShell() {
       return {
         id: t.id,
         label: t.label,
-        direct: t.id === 'overview',
+        direct: t.id === 'overview' || t.id === 'nd117-tax',
         items
       };
     })
@@ -375,6 +398,16 @@ function AppShell() {
     setActiveTab(resolvedTab);
     setSubView(resolvedSub);
     setMobileNavOpen(false);
+
+    if (typeof window !== 'undefined' && window.history?.pushState) {
+      const isNd117Target = resolvedTab === 'nd117-tax' || resolvedSub === 'nd117-tax';
+      const curPath = window.location.pathname.toLowerCase();
+      if (isNd117Target && !curPath.startsWith('/nd117-tax')) {
+        window.history.pushState({}, '', '/nd117-tax');
+      } else if (!isNd117Target && curPath.startsWith('/nd117-tax')) {
+        window.history.pushState({}, '', '/');
+      }
+    }
 
     const defaultLedgerSub = resolvedSub === 'tax-pnl' ? 'tax' : 'overview';
     const rawAfterSalesTab = opts?.afterSalesTab || 'tickets';
@@ -530,6 +563,13 @@ function AppShell() {
       hint: 'Thuế 2026, CSKH & Luật',
       iconName: 'shieldCheck',
       action: () => handleNavigate('finance-law', 'playbooks')
+    },
+    {
+      id: 'cmd-nd117-tax',
+      label: 'Thuế TMĐT NĐ 117/2025 — Sàn Khấu trừ Thay & Đối soát CTKT',
+      hint: 'Thuế TMĐT NĐ 117',
+      iconName: 'calculator',
+      action: () => handleNavigate('nd117-tax', 'nd117-tax')
     }
   ], [handleNavigate]);
 
@@ -771,6 +811,10 @@ function AppShell() {
 
             {activeTab === 'finance-law' && subView === 'workspace-gov' && (
               <WorkspaceGovernancePage notify={notify} />
+            )}
+
+            {(activeTab === 'nd117-tax' || (activeTab === 'finance-law' && subView === 'nd117-tax')) && (
+              <Nd117TaxPage notify={notify} />
             )}
           </div>
         </main>

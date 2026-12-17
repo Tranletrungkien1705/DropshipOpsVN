@@ -381,6 +381,17 @@ export const api = {
     accept: (body) => request('/api/v1/consent/accept', { method: 'POST', body: JSON.stringify(body) }),
     revoke: (body) => request('/api/v1/consent/revoke', { method: 'POST', body: JSON.stringify(body) }),
     exportUrl: (params = {}) => `/api/v1/consent/export${toQs({ ...params, download: 1 })}`
+  },
+
+  // Nghị định 117/2025/NĐ-CP — Thuế TMĐT Sàn Khấu trừ Thay (Shopee / TikTok Shop / Lazada)
+  nd117Tax: {
+    summary: (options = {}) => request('/api/v1/nd117-tax/summary', options),
+    ledgers: (params = {}, options = {}) => request(`/api/v1/nd117-tax/ledgers${toQs(params)}`, options),
+    simulate: (body) => request('/api/v1/nd117-tax/simulate', { method: 'POST', body: JSON.stringify(body) }),
+    reconcile: (id, body = {}) =>
+      request(`/api/v1/nd117-tax/ledgers/${id}/reconcile`, { method: 'POST', body: JSON.stringify(body) }),
+    batchReconcile: (body) =>
+      request('/api/v1/nd117-tax/ledgers/batch-reconcile', { method: 'POST', body: JSON.stringify(body) })
   }
 };
 

@@ -21,7 +21,8 @@ export const TOP_TABS = [
   { id: 'workflows', label: 'Workflow', iconName: 'sliders' },
   { id: 'orders-fulfill', label: 'Đơn & Kho', iconName: 'shoppingBag' },
   { id: 'content-koc', label: 'Video & KOC', iconName: 'play' },
-  { id: 'finance-law', label: 'Thuế & CSKH', iconName: 'shieldCheck' }
+  { id: 'finance-law', label: 'Thuế & CSKH', iconName: 'shieldCheck' },
+  { id: 'nd117-tax', label: 'Thuế TMĐT NĐ 117', iconName: 'calculator' }
 ];
 
 export default function Topbar({

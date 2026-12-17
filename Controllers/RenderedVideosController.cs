@@ -244,7 +244,8 @@ public class RenderedVideosController : ControllerBase
             var diskPath = Path.Combine(webRoot, "media", "videos", fileName);
             if (System.IO.File.Exists(diskPath))
             {
-                try { System.IO.File.Delete(diskPath); } catch { /* ignore */ }
+                try { System.IO.File.Delete(diskPath); }
+                catch (Exception ex) { Console.Error.WriteLine($"[DropshipOpsVN] RenderedVideosController.Delete file cleanup skipped: {ex.Message}"); }
             }
         }
 
