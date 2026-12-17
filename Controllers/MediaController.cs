@@ -18,7 +18,6 @@ public sealed class MediaUploadRequest
 /// <summary>Kho ảnh lưu bền vững trong DB. Cổng Public: GET/POST đều không yêu cầu đăng nhập.</summary>
 [ApiController]
 [Route("api/v1/media")]
-[AllowAnonymous]
 public class MediaController : ControllerBase
 {
     private const int MaxBase64Chars = 3_000_000; // ~2.2MB nhị phân sau khi client đã nén
@@ -29,6 +28,7 @@ public class MediaController : ControllerBase
     private readonly AppDbContext _db;
     public MediaController(AppDbContext db) => _db = db;
 
+    [AllowAnonymous]
     [HttpGet("{id}")]
     public async Task<IActionResult> Get(string id, CancellationToken ct)
     {
@@ -46,6 +46,7 @@ public class MediaController : ControllerBase
         return File(bytes, asset.ContentType);
     }
 
+    [Authorize]
     [HttpPost("upload")]
     public async Task<IActionResult> Upload([FromBody] MediaUploadRequest req, CancellationToken ct)
     {
@@ -72,6 +73,7 @@ public class MediaController : ControllerBase
     }
 
     /// <summary>Xóa thật ảnh trong DB và đặt ImageUrl='' cho SKU đang trỏ tới ảnh này (idempotent).</summary>
+    [Authorize]
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(string id, CancellationToken ct)
     {

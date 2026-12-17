@@ -1,6 +1,7 @@
 using System.Text;
 using DropshipOpsVN.Data;
 using DropshipOpsVN.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -31,6 +32,7 @@ public class FinanceOpsController : ControllerBase
         return Ok(await _svc.GetListingsAndMarginGuardAsync(_db, zone, channel, q, ct));
     }
 
+    [Authorize]
     [HttpPost("listings")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> UpsertListing([FromBody] UpsertChannelListingRequest req, CancellationToken ct)
@@ -39,6 +41,7 @@ public class FinanceOpsController : ControllerBase
         return Ok(await _svc.UpsertChannelListingAsync(_db, req, ct));
     }
 
+    [Authorize]
     [HttpPost("margin-guard/recalculate")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> RecalculateMarginGuard([FromBody] RecalcMarginGuardRequest req, CancellationToken ct)
@@ -47,6 +50,7 @@ public class FinanceOpsController : ControllerBase
         return Ok(await _svc.RecalculateMarginGuardAsync(_db, req, ct));
     }
 
+    [Authorize]
     [HttpPost("margin-guard/{id:int}/action")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> ApplyMarginAction(int id, [FromBody] ApplyMarginActionRequest req, CancellationToken ct)
@@ -63,6 +67,7 @@ public class FinanceOpsController : ControllerBase
         return Ok(await _svc.GetReconciliationWorkspaceAsync(_db, status, ct));
     }
 
+    [Authorize]
     [HttpPost("reconciliation/run")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> RunReconciliation(CancellationToken ct)
@@ -71,6 +76,7 @@ public class FinanceOpsController : ControllerBase
         return Ok(await _svc.Run3WayReconciliationAsync(_db, ct));
     }
 
+    [Authorize]
     [HttpPost("reconciliation/{id:int}/dispute")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> OpenDispute(int id, CancellationToken ct)
@@ -80,6 +86,7 @@ public class FinanceOpsController : ControllerBase
         return ok ? StatusCode(201, res) : BadRequest(new { message = err });
     }
 
+    [Authorize]
     [HttpPost("disputes/{id:int}/status")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> UpdateDisputeStatus(int id, [FromBody] UpdateDisputeStatusRequest req, CancellationToken ct)
@@ -103,6 +110,7 @@ public class FinanceOpsController : ControllerBase
         return Ok(await _svc.GetTt78QueueAsync(_db, ct));
     }
 
+    [Authorize]
     [HttpPost("tt78-auto-queue")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> RunTt78AutoQueue(CancellationToken ct)
@@ -111,6 +119,7 @@ public class FinanceOpsController : ControllerBase
         return Ok(await _svc.RunTt78AutoQueueAsync(_db, ct));
     }
 
+    [Authorize]
     [HttpPost("tt78/{id:int}/issue")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> IssueTt78(int id, CancellationToken ct)

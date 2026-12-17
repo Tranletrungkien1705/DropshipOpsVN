@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DropshipOpsVN.Data;
 using DropshipOpsVN.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -64,6 +65,7 @@ public class MastersController : ControllerBase
         return Ok(result);
     }
 
+    [Authorize]
     [HttpPost("{key}")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> Create(string key, [FromBody] JsonElement body, CancellationToken ct = default)
@@ -82,6 +84,7 @@ public class MastersController : ControllerBase
         }
     }
 
+    [Authorize]
     [HttpPut("{key}/{id:int}")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> Update(string key, int id, [FromBody] JsonElement body, CancellationToken ct = default)
@@ -99,6 +102,7 @@ public class MastersController : ControllerBase
         }
     }
 
+    [Authorize]
     [HttpDelete("{key}/{id:int}")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> Delete(string key, int id, CancellationToken ct = default)

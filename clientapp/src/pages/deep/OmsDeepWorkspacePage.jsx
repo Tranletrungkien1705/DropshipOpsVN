@@ -789,6 +789,7 @@ export default function OmsDeepWorkspacePage({ notify }) {
                       value={o.orderState}
                       onChange={(e) => handleTransition(o.orderCode, e.target.value)}
                     >
+                      {states15.length === 0 && <option value={o.orderState || ''}>{o.orderState || '— Đang tải trạng thái —'}</option>}
                       {states15.map((st) => <option key={st} value={st}>{st}</option>)}
                     </select>
                   </td>

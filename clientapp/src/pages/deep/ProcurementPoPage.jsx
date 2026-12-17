@@ -413,6 +413,7 @@ export default function ProcurementPoPage({ notify }) {
               <label className="field">
                 <span>Mã PO liên kết *</span>
                 <select className="input" value={parcelForm.poCode} onChange={(e) => setParcelForm({ ...parcelForm, poCode: e.target.value })}>
+                  {pos.length === 0 && <option value="">— Chưa có PO khả dụng —</option>}
                   {pos.map((p) => <option key={p.poCode} value={p.poCode}>{p.poCode} — {p.skuCode} ({p.quantityOrdered} sp)</option>)}
                 </select>
               </label>

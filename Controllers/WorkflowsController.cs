@@ -2,6 +2,7 @@ using DropshipOpsVN.Data;
 using DropshipOpsVN.Interfaces;
 using DropshipOpsVN.Models;
 using DropshipOpsVN.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -60,6 +61,7 @@ public class WorkflowsController : ControllerBase
         });
     }
 
+    [Authorize]
     [HttpPost]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> Create(
@@ -94,6 +96,7 @@ public class WorkflowsController : ControllerBase
         }
     }
 
+    [Authorize]
     [HttpPut("{id:int}")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> Update(
@@ -134,6 +137,7 @@ public class WorkflowsController : ControllerBase
         }
     }
 
+    [Authorize]
     [HttpPost("{id:int}/toggle")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> Toggle(int id, CancellationToken ct = default)
@@ -153,6 +157,7 @@ public class WorkflowsController : ControllerBase
         return Ok(toggled);
     }
 
+    [Authorize]
     [HttpDelete("{id:int}")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> Delete(int id, CancellationToken ct = default)
@@ -172,6 +177,7 @@ public class WorkflowsController : ControllerBase
         return NoContent();
     }
 
+    [Authorize]
     [HttpPost("{id:int}/run")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> Run(

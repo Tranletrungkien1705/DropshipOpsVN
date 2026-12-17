@@ -1,6 +1,7 @@
 using System.Text;
 using DropshipOpsVN.Data;
 using DropshipOpsVN.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace DropshipOpsVN.Controllers;
@@ -341,6 +342,7 @@ public class ExportController : ControllerBase
         return File(bytes, PdfMimeType, $"DropshipOpsVN-OpsDeep-{section}-{DateTime.UtcNow:yyyyMMdd}.pdf");
     }
 
+    [Authorize]
     [HttpPost("table.xlsx")]
     public IActionResult ExportTableXlsx([FromBody] DropshipExportTableRequest request)
     {
@@ -350,6 +352,7 @@ public class ExportController : ControllerBase
         return File(bytes, XlsxMimeType, $"{baseName}-{DateTime.UtcNow:yyyyMMdd}.xlsx");
     }
 
+    [Authorize]
     [HttpPost("table.pdf")]
     public IActionResult ExportTablePdf([FromBody] DropshipExportTableRequest request)
     {

@@ -610,6 +610,7 @@ export default function RmaDebitNotesPage({ notify, onNavigate }) {
                   <td><div>{r.customerName} ({r.maskedPhone})</div><div className="muted" style={{ fontSize: 12 }}>{r.reason}</div></td>
                   <td>
                     <select className="input" style={{ padding: '4px 8px', fontSize: 12 }} value={r.state} onChange={(e) => handleTransitionRma(r, e.target.value)}>
+                      {rmaStates.length === 0 && <option value={r.state || ''}>{r.state || '— Đang tải trạng thái —'}</option>}
                       {rmaStates.map((st) => <option key={st} value={st}>{st}</option>)}
                     </select>
                   </td>

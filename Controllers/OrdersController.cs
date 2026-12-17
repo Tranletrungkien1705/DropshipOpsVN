@@ -1,6 +1,7 @@
 using DropshipOpsVN.Data;
 using DropshipOpsVN.Models;
 using DropshipOpsVN.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -118,6 +119,7 @@ public class OrdersController : ControllerBase
         });
     }
 
+    [Authorize]
     [HttpPost]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> CreateOrder(
@@ -207,6 +209,7 @@ public class OrdersController : ControllerBase
         });
     }
 
+    [Authorize]
     [HttpPatch("{id:int}/status")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> UpdateOrderStatus(

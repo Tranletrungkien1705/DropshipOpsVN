@@ -115,7 +115,10 @@ public class RenderedVideosController : ControllerBase
                 System.Globalization.CultureInfo.InvariantCulture, out durationSec);
             mimeType = NormalizeVideoMime(form["mimeType"].ToString(), file.ContentType);
             scriptSummary = Clip(form["scriptSummary"].ToString(), 1000, string.Empty);
-            createdBy = Clip(form["createdBy"].ToString(), 100, "Video Studio 9:16");
+            var authActor = User.Identity?.IsAuthenticated == true
+                ? (User.Identity.Name ?? User.FindFirst("email")?.Value ?? "Video Studio 9:16")
+                : "Video Studio 9:16";
+            createdBy = Clip(form["createdBy"].ToString(), 100, authActor);
         }
         else
         {
@@ -171,7 +174,10 @@ public class RenderedVideosController : ControllerBase
             durationSec = req?.DurationSec ?? 0;
             mimeType = NormalizeVideoMime(detectedMime, "video/webm");
             scriptSummary = Clip(req?.ScriptSummary, 1000, string.Empty);
-            createdBy = Clip(req?.CreatedBy, 100, "Video Studio 9:16");
+            var authActor = User.Identity?.IsAuthenticated == true
+                ? (User.Identity.Name ?? User.FindFirst("email")?.Value ?? "Video Studio 9:16")
+                : "Video Studio 9:16";
+            createdBy = Clip(req?.CreatedBy, 100, authActor);
         }
 
         // Xác thực sơ bộ phần đầu tệp EBML/WebM (0x1A 0x45 0xDF 0xA3) hoặc video/webm hợp lệ

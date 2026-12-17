@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using DropshipOpsVN.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -40,6 +41,7 @@ public sealed class Nd117TaxController : ControllerBase
         return Ok(result);
     }
 
+    [Authorize]
     [HttpPost("simulate")]
     [EnableRateLimiting("public-write")]
     public IActionResult Simulate([FromBody] Nd117SimulateRequest? req)
@@ -58,6 +60,7 @@ public sealed class Nd117TaxController : ControllerBase
         return Ok(res);
     }
 
+    [Authorize]
     [HttpPost("ledgers/{id:int}/reconcile")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> ReconcileLedger(
@@ -82,6 +85,7 @@ public sealed class Nd117TaxController : ControllerBase
         return Ok(result);
     }
 
+    [Authorize]
     [HttpPost("ledgers/batch-reconcile")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> BatchReconcileLedgers(

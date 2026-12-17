@@ -30,6 +30,7 @@ public class OperationsDeepController : ControllerBase
         return Ok(await _svc.GetOmsDeepWorkspaceAsync(_db, state, q, ct));
     }
 
+    [Authorize]
     [HttpPost("api/v1/ops-deep/orders")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> CreateMultiLineOrder([FromBody] CreateMultiLineOrderRequest req, CancellationToken ct)
@@ -39,6 +40,7 @@ public class OperationsDeepController : ControllerBase
         return ok ? StatusCode(201, res) : BadRequest(new { message = err });
     }
 
+    [Authorize]
     [HttpPut("api/v1/ops-deep/orders/{orderCode}/lines")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> UpdateOrderLines(string orderCode, [FromBody] List<OrderLineInputDto> lines, CancellationToken ct)
@@ -48,6 +50,7 @@ public class OperationsDeepController : ControllerBase
         return ok ? Ok(res) : BadRequest(new { message = err });
     }
 
+    [Authorize]
     [HttpPost("api/v1/ops-deep/orders/{orderCode}/transition")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> TransitionOrder(string orderCode, [FromBody] TransitionOrderStateRequest req, CancellationToken ct)
@@ -57,6 +60,7 @@ public class OperationsDeepController : ControllerBase
         return ok ? Ok(res) : BadRequest(new { message = err });
     }
 
+    [Authorize]
     [HttpPost("api/v1/ops-deep/orders/{orderCode}/split")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> SplitOrder(string orderCode, CancellationToken ct)
@@ -66,6 +70,7 @@ public class OperationsDeepController : ControllerBase
         return ok ? Ok(res) : BadRequest(new { message = err });
     }
 
+    [Authorize]
     [HttpPost("api/v1/ops-deep/orders/merge")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> MergeOrders([FromBody] MergeOrdersRequest req, CancellationToken ct)
@@ -75,6 +80,7 @@ public class OperationsDeepController : ControllerBase
         return ok ? Ok(res) : BadRequest(new { message = err });
     }
 
+    [Authorize]
     [HttpPost("api/v1/ops-deep/orders/{orderCode}/vietqr-deposit")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> VietQrDeposit(string orderCode, [FromBody] VietQrDepositRequest req, CancellationToken ct)
@@ -84,6 +90,7 @@ public class OperationsDeepController : ControllerBase
         return ok ? Ok(res) : BadRequest(new { message = err });
     }
 
+    [Authorize]
     [HttpPost("api/v1/ops-deep/orders/{orderCode}/rescue")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> RescueDelivery(string orderCode, [FromBody] DeliveryRescueRequest req, CancellationToken ct)
@@ -100,6 +107,7 @@ public class OperationsDeepController : ControllerBase
         return Ok(await _svc.GetProcurementDeepAsync(_db, ct));
     }
 
+    [Authorize]
     [HttpPost("api/v1/ops-deep/procurement/po")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> CreatePo([FromBody] CreatePurchaseOrderRequest req, CancellationToken ct)
@@ -109,6 +117,7 @@ public class OperationsDeepController : ControllerBase
         return ok ? StatusCode(201, res) : BadRequest(new { message = err });
     }
 
+    [Authorize]
     [HttpPost("api/v1/ops-deep/procurement/po/{id:int}/advance")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> AdvancePo(int id, [FromBody] AdvancePoRequest req, CancellationToken ct)
@@ -118,6 +127,7 @@ public class OperationsDeepController : ControllerBase
         return ok ? Ok(res) : BadRequest(new { message = err });
     }
 
+    [Authorize]
     [HttpPost("api/v1/ops-deep/procurement/po/{id:int}/rmb-payment")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> RecordRmbPayment(int id, [FromBody] CreateRmbPaymentRequest req, CancellationToken ct)
@@ -127,6 +137,7 @@ public class OperationsDeepController : ControllerBase
         return ok ? StatusCode(201, res) : BadRequest(new { message = err });
     }
 
+    [Authorize]
     [HttpPost("api/v1/ops-deep/procurement/parcels")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> CreateParcel([FromBody] CreateConsolidationParcelRequest req, CancellationToken ct)
@@ -143,6 +154,7 @@ public class OperationsDeepController : ControllerBase
         return Ok(await _svc.GetWmsDeepAsync(_db, ct));
     }
 
+    [Authorize]
     [HttpPost("api/v1/ops-deep/wms/waves")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> CreateWave([FromBody] CreatePickingWaveRequest req, CancellationToken ct)
@@ -151,6 +163,7 @@ public class OperationsDeepController : ControllerBase
         return StatusCode(201, await _svc.CreatePickingWaveAsync(_db, req, ct));
     }
 
+    [Authorize]
     [HttpPost("api/v1/ops-deep/wms/waves/{id:int}/scan-to-pack")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> VerifyScanToPack(int id, [FromBody] ScanToPackVerifyRequest req, CancellationToken ct)
@@ -160,6 +173,7 @@ public class OperationsDeepController : ControllerBase
         return ok ? Ok(res) : BadRequest(new { message = err });
     }
 
+    [Authorize]
     [HttpPost("api/v1/ops-deep/wms/return-qc")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> RecordReturnQc([FromBody] CreateReturnQcRequest req, CancellationToken ct)
@@ -176,6 +190,7 @@ public class OperationsDeepController : ControllerBase
         return Ok(await _svc.GetRmaAndDebitNotesAsync(_db, ct));
     }
 
+    [Authorize]
     [HttpPost("api/v1/ops-deep/rma")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> CreateRma([FromBody] CreateRmaCaseRequest req, CancellationToken ct)
@@ -184,6 +199,7 @@ public class OperationsDeepController : ControllerBase
         return StatusCode(201, await _svc.CreateRmaCaseAsync(_db, req, ct));
     }
 
+    [Authorize]
     [HttpPost("api/v1/ops-deep/rma/{id:int}/transition")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> TransitionRma(int id, [FromBody] TransitionRmaRequest req, CancellationToken ct)
@@ -193,6 +209,7 @@ public class OperationsDeepController : ControllerBase
         return ok ? Ok(res) : BadRequest(new { message = err });
     }
 
+    [Authorize]
     [HttpPost("api/v1/ops-deep/rma/debit-notes/{id:int}/status")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> UpdateDebitNoteStatus(int id, [FromBody] UpdateDebitNoteStatusRequest req, CancellationToken ct)

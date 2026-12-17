@@ -5,6 +5,7 @@ using DropshipOpsVN.Data;
 using DropshipOpsVN.Interfaces;
 using DropshipOpsVN.Models;
 using DropshipOpsVN.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -213,6 +214,7 @@ public class SourcingController : ControllerBase
         return Ok(result);
     }
 
+    [Authorize]
     [HttpPost("scanner/run")]
     [EnableRateLimiting("public-scan")]
     public async Task<IActionResult> RunPublicMarketScan(CancellationToken ct = default)
@@ -238,6 +240,7 @@ public class SourcingController : ControllerBase
         });
     }
 
+    [Authorize]
     [HttpPost("workflows/simulate")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> SimulateSourcingWorkflow(
@@ -275,6 +278,7 @@ public class SourcingController : ControllerBase
         return Ok(result);
     }
 
+    [Authorize]
     [HttpPost("video/script")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> GenerateVideoScript(
@@ -312,6 +316,7 @@ public class SourcingController : ControllerBase
         return Ok(script);
     }
 
+    [Authorize]
     [HttpPost("suppliers")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> CreateSupplier(
@@ -357,6 +362,7 @@ public class SourcingController : ControllerBase
         return CreatedAtAction(nameof(GetSuppliers), new { id = entity.Id }, evaluated);
     }
 
+    [Authorize]
     [HttpPut("suppliers/{id:int}")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> UpdateSupplier(
@@ -407,6 +413,7 @@ public class SourcingController : ControllerBase
         return Ok(evaluated);
     }
 
+    [Authorize]
     [HttpDelete("suppliers/{id:int}")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> DeleteSupplier(int id, CancellationToken ct = default)
@@ -425,6 +432,7 @@ public class SourcingController : ControllerBase
         return NoContent();
     }
 
+    [Authorize]
     [HttpPost("suppliers/bulk-import")]
     [EnableRateLimiting("public-bulk")]
     public async Task<IActionResult> BulkImportSuppliers(

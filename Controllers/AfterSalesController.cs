@@ -1,5 +1,6 @@
 using DropshipOpsVN.Data;
 using DropshipOpsVN.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -112,6 +113,7 @@ public class AfterSalesController : ControllerBase
         });
     }
 
+    [Authorize]
     [HttpPost("tickets")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> CreateTicket(
@@ -167,6 +169,7 @@ public class AfterSalesController : ControllerBase
         return CreatedAtAction(nameof(GetTickets), new { id = ticket.Id }, ticket);
     }
 
+    [Authorize]
     [HttpPatch("tickets/{id:int}/status")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> UpdateTicketStatus(
@@ -227,6 +230,7 @@ public class AfterSalesController : ControllerBase
         return Ok(ticket);
     }
 
+    [Authorize]
     [HttpPost("sub-label")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> GenerateNd43SubLabel(

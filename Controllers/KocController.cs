@@ -1,5 +1,6 @@
 using DropshipOpsVN.Data;
 using DropshipOpsVN.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -96,6 +97,7 @@ public class KocController : ControllerBase
         });
     }
 
+    [Authorize]
     [HttpPost]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> Create(
@@ -159,6 +161,7 @@ public class KocController : ControllerBase
         return CreatedAtAction(nameof(GetAll), new { id = entity.Id }, entity);
     }
 
+    [Authorize]
     [HttpPatch("{id:int}/status")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> UpdateStatus(
@@ -232,6 +235,7 @@ public class KocController : ControllerBase
         return Ok(entity);
     }
 
+    [Authorize]
     [HttpDelete("{id:int}")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> Delete(int id, CancellationToken ct = default)

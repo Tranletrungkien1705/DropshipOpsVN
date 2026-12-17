@@ -1,6 +1,7 @@
 using DropshipOpsVN.Data;
 using DropshipOpsVN.Models;
 using DropshipOpsVN.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -73,6 +74,7 @@ public class ShipmentLedgerController : ControllerBase
         return Ok(batch);
     }
 
+    [Authorize]
     [HttpPost("simulate-tax-pnl")]
     [EnableRateLimiting("public-write")]
     public IActionResult SimulateTaxPnl([FromBody] SimulateTaxPnlRequest req)
@@ -82,6 +84,7 @@ public class ShipmentLedgerController : ControllerBase
         return Ok(result);
     }
 
+    [Authorize]
     [HttpPost("compare-regimes")]
     [EnableRateLimiting("public-write")]
     public IActionResult CompareRegimes([FromBody] SimulateTaxPnlRequest req)
@@ -105,6 +108,7 @@ public class ShipmentLedgerController : ControllerBase
         return Ok(result);
     }
 
+    [Authorize]
     [HttpPost("batches")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> CreateBatch(
@@ -136,6 +140,7 @@ public class ShipmentLedgerController : ControllerBase
         }
     }
 
+    [Authorize]
     [HttpPost("batches/{id:int}/expenses")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> AddExpense(
@@ -160,6 +165,7 @@ public class ShipmentLedgerController : ControllerBase
         return Ok(batch);
     }
 
+    [Authorize]
     [HttpDelete("expenses/{expenseId:int}")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> DeleteExpense(int expenseId, CancellationToken ct = default)
@@ -179,6 +185,7 @@ public class ShipmentLedgerController : ControllerBase
         return NoContent();
     }
 
+    [Authorize]
     [HttpPost("batches/{id:int}/movements")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> AddMovement(
@@ -208,6 +215,7 @@ public class ShipmentLedgerController : ControllerBase
         return Ok(batch);
     }
 
+    [Authorize]
     [HttpPost("batches/{id:int}/advance-stage")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> AdvanceStage(

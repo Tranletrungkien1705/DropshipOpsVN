@@ -306,6 +306,9 @@ export default function WorkspaceGovernancePage({ notify }) {
                     });
                   }}
                 >
+                  {(!rolesData.standardRoles || rolesData.standardRoles.length === 0) && (
+                    <option value={memberForm.roleCode || 'OWNER'}>Chủ Shop (OWNER)</option>
+                  )}
                   {(rolesData.standardRoles || []).map((r) => <option key={r.roleCode} value={r.roleCode}>{r.roleName} ({r.roleCode})</option>)}
                 </select>
               </label>

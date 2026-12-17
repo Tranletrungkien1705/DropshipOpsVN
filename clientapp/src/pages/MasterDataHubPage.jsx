@@ -537,6 +537,7 @@ export default function MasterDataHubPage({ initialMasterKey = 'products', notif
                             disabled={isReadOnly}
                             onChange={(e) => handleFieldChange(col.key, e.target.value, 'text')}
                           >
+                            {opts.length === 0 && <option value="">— Không có lựa chọn —</option>}
                             {opts.map((o) => (
                               <option key={o} value={o}>{o}</option>
                             ))}

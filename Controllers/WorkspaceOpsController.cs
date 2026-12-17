@@ -1,6 +1,7 @@
 using DropshipOpsVN.Data;
 using DropshipOpsVN.Models;
 using DropshipOpsVN.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -34,6 +35,7 @@ public class WorkspaceOpsController : ControllerBase
         return Ok(item);
     }
 
+    [Authorize]
     [HttpPost("onboarding")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> SaveOnboarding([FromBody] SaveOnboardingRequest req, CancellationToken ct)
@@ -128,6 +130,7 @@ public class WorkspaceOpsController : ControllerBase
         });
     }
 
+    [Authorize]
     [HttpPost("members")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> UpsertMember([FromBody] UpsertShopMemberRequest req, CancellationToken ct)
@@ -191,6 +194,7 @@ public class WorkspaceOpsController : ControllerBase
         });
     }
 
+    [Authorize]
     [HttpPost("rules")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> CreateRule([FromBody] CreateAutomationRuleRequest req, CancellationToken ct)
@@ -214,6 +218,7 @@ public class WorkspaceOpsController : ControllerBase
         return StatusCode(201, rule);
     }
 
+    [Authorize]
     [HttpPost("rules/{id:int}/toggle")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> ToggleRule(int id, CancellationToken ct)
@@ -226,6 +231,7 @@ public class WorkspaceOpsController : ControllerBase
         return Ok(rule);
     }
 
+    [Authorize]
     [HttpPost("rules/{id:int}/run")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> RunRule(int id, CancellationToken ct)
@@ -350,6 +356,7 @@ public class WorkspaceOpsController : ControllerBase
         return Ok(new { rule, alertsGenerated = generated.Count, newAlerts = generated });
     }
 
+    [Authorize]
     [HttpPost("inbox/{id:int}/resolve")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> ResolveInboxItem(int id, [FromBody] ResolveInboxRequest req, CancellationToken ct)
