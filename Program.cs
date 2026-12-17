@@ -411,8 +411,14 @@ internal sealed class MiniSsoJwtHandler : AuthenticationHandler<AuthenticationSc
                 return AuthenticateResult.Fail("Token hết hạn.");
             if (root.TryGetProperty("nbf", out var nbf) && nbf.TryGetInt64(out var nbfV) && nbfV - 60 > now)
                 return AuthenticateResult.Fail("Token chưa có hiệu lực.");
-            if (!root.TryGetProperty("iss", out var iss) ||
-                !string.Equals(iss.GetString()?.TrimEnd('/'), Issuer, StringComparison.OrdinalIgnoreCase))
+            var hasIss = root.TryGetProperty("iss", out var iss);
+            var issVal = hasIss ? (iss.GetString()?.TrimEnd('/') ?? "") : "";
+            var validIss = hasIss && (
+                string.Equals(issVal, Issuer, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(issVal, Authority, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(issVal, "https://vinacore-minisso.vercel.app", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(issVal, "https://minisso-pw2f.onrender.com", StringComparison.OrdinalIgnoreCase));
+            if (!validIss)
                 return AuthenticateResult.Fail("Issuer không hợp lệ.");
 
             var claims = new List<Claim>();
@@ -455,7 +461,7 @@ internal sealed class MiniSsoJwtHandler : AuthenticationHandler<AuthenticationSc
             // Chống spam: tối đa 1 lần làm mới JWKS mỗi 60 giây khi kid lạ
             if (DateTimeOffset.UtcNow - _keysFetchedAt < TimeSpan.FromSeconds(60)) return null;
 
-            var client = _http.CreateClient("ExternalOps");
+            var client = _http.CreateClient();
             string jwksUrl = $"{Authority}/.well-known/jwks.json";
             try
             {
