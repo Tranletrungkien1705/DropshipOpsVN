@@ -18,6 +18,8 @@ using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.Options;
 using VinaCore.Core;
 using VinaCore.Core.Copilot;
+using VinaCore.Core.Media;
+using VinaCore.Core.Security;
 
 PdfLayoutWriter.EnsureFontResolver();
 
@@ -298,6 +300,8 @@ app.UseAuthorization();
 
 app.MapControllers();
 app.MapVinaCopilotEndpoints("/api/v1/copilot", DropshipCopilotHelper.ResolveActor);
+app.MapVinaScreenRbacEndpoints();
+app.MapVinaMediaVault("/api/v1/vina-media");
 
 app.MapGet("/healthz", () => Results.Ok(new { status = "ok", service = "DropshipOpsVN" })).AllowAnonymous();
 app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "DropshipOpsVN" })).AllowAnonymous();
