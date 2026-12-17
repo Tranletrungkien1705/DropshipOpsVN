@@ -229,7 +229,8 @@ export default function SourcingHubPage({
   onNavigate,
   notify,
   onOpenVideoStudio,
-  onOffersLoaded
+  onOffersLoaded,
+  isAuthenticated = false
 }) {
   const [categoryFilter, setCategoryFilter] = useState('Tất cả');
   const [platformFilter, setPlatformFilter] = useState('Tất cả');
@@ -969,6 +970,10 @@ export default function SourcingHubPage({
 
   async function handleRunScanner() {
     if (runningScan) return;
+    if (!isAuthenticated) {
+      notifyRef.current?.('Vui lòng đăng nhập MiniSSO để thực thi quét giá thị trường Live.', 'err');
+      return;
+    }
     setRunningScan(true);
     try {
       const res = await api.runSourcingScanner();

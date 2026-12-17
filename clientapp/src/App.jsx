@@ -143,6 +143,7 @@ function AppShell() {
   const [sharedOffers, setSharedOffers] = useState([]);
   const [liveCnyRate, setLiveCnyRate] = useState(3550);
   const [videoSkuCode, setVideoSkuCode] = useState('');
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
 
   const notify = useCallback((message, type = 'ok') => {
     const id = `${Date.now()}-${Math.random()}`;
@@ -217,6 +218,10 @@ function AppShell() {
       }
     }
 
+    fetch('/api/auth/session', { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((s) => { if (!cancelled) setIsAuthenticated(Boolean(s?.authenticated)); })
+      .catch(() => {});
     pollHealth(0);
     fetchCatalog(0);
 
@@ -676,6 +681,7 @@ function AppShell() {
                 onSelectSubView={handleSourcingSubView}
                 onNavigate={handleNavigate}
                 onOpenVideoStudio={handleOpenVideoStudio}
+                isAuthenticated={isAuthenticated}
                 notify={notify}
               />
             )}
@@ -694,6 +700,7 @@ function AppShell() {
                 onSelectSubView={handleSourcingSubView}
                 onNavigate={handleNavigate}
                 onOpenVideoStudio={handleOpenVideoStudio}
+                isAuthenticated={isAuthenticated}
                 notify={notify}
               />
             )}
@@ -752,6 +759,7 @@ function AppShell() {
                 offers={sharedOffers}
                 initialSkuCode={videoSkuCode}
                 cnyRate={liveCnyRate}
+                isAuthenticated={isAuthenticated}
                 notify={notify}
               />
             )}
