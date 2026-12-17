@@ -997,6 +997,7 @@ export default function OrdersCodPage({ offers = [], notify }) {
                           title={o.productName}
                           style={{
                             fontSize: 11.5,
+                            maxWidth: 220,
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
                             whiteSpace: 'nowrap'
@@ -1078,6 +1079,7 @@ export default function OrdersCodPage({ offers = [], notify }) {
                                 className="muted"
                                 style={{
                                   fontSize: 10.5,
+                                  maxWidth: 160,
                                   overflow: 'hidden',
                                   textOverflow: 'ellipsis',
                                   whiteSpace: 'nowrap'
@@ -1456,6 +1458,7 @@ export default function OrdersCodPage({ offers = [], notify }) {
                       id="ord-province"
                       type="text"
                       list="vn-provinces"
+                      data-allow-datalist="true"
                       value={form.province}
                       onChange={(e) => setForm((p) => ({ ...p, province: e.target.value }))}
                     />

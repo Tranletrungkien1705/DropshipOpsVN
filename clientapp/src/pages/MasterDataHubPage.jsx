@@ -382,13 +382,12 @@ export default function MasterDataHubPage({ initialMasterKey = 'products', notif
                   {visibleColumns.map((col) => (
                     <th
                       key={col.key}
-                      style={{ minWidth: colMinWidth(col) }}
                       className={col.type === 'money' || col.type === 'pct' || col.type === 'number' ? 'right' : ''}
                     >
                       {col.label}
                     </th>
                   ))}
-                  <th className="center" style={{ width: 130, minWidth: 130 }}>Thao tác</th>
+                  <th className="center" style={{ width: 96 }}>Thao tác</th>
                 </tr>
               </thead>
               <tbody>
@@ -414,7 +413,7 @@ export default function MasterDataHubPage({ initialMasterKey = 'products', notif
                         <td
                           key={col.key}
                           className={col.type === 'money' || col.type === 'pct' || col.type === 'number' ? 'right' : ''}
-                          style={{ minWidth: colMinWidth(col), maxWidth: 320 }}
+                          style={{ maxWidth: 260 }}
                         >
                           {formatCellValue(row[col.key], col, row)}
                         </td>

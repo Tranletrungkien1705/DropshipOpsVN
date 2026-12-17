@@ -1382,7 +1382,7 @@ export default function SourcingHubPage({
                       className={`row-clickable ${o.isRedOceanTrap ? 'trap-row' : ''}`}
                       onClick={() => setSelectedOffer(o)}
                     >
-                      <td style={{ minWidth: 150, maxWidth: 195 }}>
+                      <td style={{ maxWidth: 195 }}>
                         <div className="row" style={{ gap: 5, marginBottom: 2 }}>
                           <span className="mono" style={{ fontSize: 11, fontWeight: 700, color: 'var(--brand)' }}>
                             {o.skuCode}
@@ -1399,7 +1399,7 @@ export default function SourcingHubPage({
                           </div>
                         )}
                       </td>
-                      <td style={{ minWidth: 96, maxWidth: 126 }}>
+                      <td style={{ maxWidth: 126 }}>
                         <div style={{ fontWeight: 600, fontSize: 11.5, lineHeight: 1.3 }}>{o.category}</div>
                         <span
                           className={`badge ${o.sourcePlatform === '1688' ? 'primary' : o.sourcePlatform === 'Tổng kho VN' ? 'info' : 'secondary'}`}
@@ -1408,7 +1408,7 @@ export default function SourcingHubPage({
                           {o.sourcePlatform}
                         </span>
                       </td>
-                      <td style={{ minWidth: 132, maxWidth: 168 }}>
+                      <td style={{ maxWidth: 168 }}>
                         <div style={{ fontWeight: 600, fontSize: 11.8, lineHeight: 1.3 }}>{o.supplierName}</div>
                         <div className="muted" style={{ fontSize: 10.5 }}>{o.supplierRegion}</div>
                         <div className="row" style={{ gap: 4, marginTop: 3 }}>
@@ -1419,7 +1419,7 @@ export default function SourcingHubPage({
                           </span>
                         </div>
                       </td>
-                      <td className="right mono" style={{ whiteSpace: 'nowrap' }}>
+                      <td className="right mono">
                         <div style={{ fontWeight: 800, color: 'var(--text)' }}>{fmtMoney(o.activeLandedCostVnd)}</div>
                         <div className="muted" style={{ fontSize: 10.5 }}>
                           {o.factoryPriceCny > 0
@@ -1427,13 +1427,13 @@ export default function SourcingHubPage({
                             : `Kho VN · MOQ ${o.moq} · ${o.weightKg}kg`}
                         </div>
                       </td>
-                      <td className="right mono" style={{ whiteSpace: 'nowrap' }}>
+                      <td className="right mono">
                         <div style={{ fontWeight: 700 }}>{fmtMoney(o.marketPriceTikTokVn)}</div>
                         <div className="muted" style={{ fontSize: 10.5 }}>
                           Mục tiêu: {fmtMoney(o.targetSalePriceVnd)} ({Number(o.priceMultiple).toFixed(2)}x)
                         </div>
                       </td>
-                      <td className="right mono" style={{ whiteSpace: 'nowrap' }}>
+                      <td className="right mono">
                         <div style={{ fontWeight: 800, color: o.netProfitVnd > 0 ? 'var(--ok)' : 'var(--err)' }}>
                           {o.netProfitVnd > 0 ? '+' : ''}{fmtMoney(o.netProfitVnd)}
                         </div>
@@ -1441,7 +1441,7 @@ export default function SourcingHubPage({
                           {Number(o.netMarginPct).toFixed(1)}% ròng
                         </div>
                       </td>
-                      <td style={{ whiteSpace: 'nowrap' }}>
+                      <td>
                         <span className={`badge ${getVerdictBadgeClass(o.verdict)}`} style={{ fontSize: 10.8, padding: '2px 7px' }}>{o.verdict}</span>
                       </td>
                       <td className="right" style={{ whiteSpace: 'nowrap' }}>
@@ -2230,19 +2230,19 @@ export default function SourcingHubPage({
                         statusText.toLowerCase().includes('success');
                       return (
                         <tr key={log.id ?? `${log.scannedAtUtc}-${idx}`}>
-                          <td className="tnum" style={{ whiteSpace: 'nowrap' }}>
+                          <td className="tnum">
                             {fmtDate(log.scannedAtUtc)}
                           </td>
                           <td>
                             <span className="badge secondary">{log.triggerSource || 'Quét công khai'}</span>
                           </td>
-                          <td className="right mono" style={{ whiteSpace: 'nowrap' }}>
+                          <td className="right mono">
                             {formatRate(log.cnyRateUsed)}
                           </td>
-                          <td className="right mono" style={{ whiteSpace: 'nowrap' }}>
+                          <td className="right mono">
                             {Number(log.trendSignalsFound ?? 0)}
                           </td>
-                          <td className="tnum" style={{ whiteSpace: 'nowrap' }}>
+                          <td className="tnum">
                             <strong>{log.totalSkusScanned ?? 0}</strong>
                             {' / '}
                             <span style={{ color: 'var(--ok)', fontWeight: 700 }}>{log.winnerCount ?? 0}</span>
@@ -2261,10 +2261,10 @@ export default function SourcingHubPage({
                               </span>
                             </div>
                           </td>
-                          <td className="right mono" style={{ whiteSpace: 'nowrap' }}>
+                          <td className="right mono">
                             {Number(log.durationMs ?? 0).toLocaleString('vi-VN')} ms
                           </td>
-                          <td style={{ whiteSpace: 'nowrap' }}>
+                          <td>
                             <span className={`badge ${isOk ? 'success' : 'warning'}`}>{statusText}</span>
                           </td>
                         </tr>
