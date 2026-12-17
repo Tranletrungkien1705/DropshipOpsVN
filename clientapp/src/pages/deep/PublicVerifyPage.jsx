@@ -12,6 +12,21 @@ const SAMPLE_CODES = [
   'OFF-LIGHTBAR-PRO'
 ];
 
+const MEDIA_SPLIT_RX = /(?:\r?\n|;\s*(?=https?:|data:|\/)|,\s*(?=https?:|data:|\/))/i;
+
+function splitMediaUrls(raw) {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw.map((x) => String(x || '').trim()).filter(Boolean);
+  return String(raw).split(MEDIA_SPLIT_RX).map((x) => x.trim()).filter(Boolean);
+}
+
+function buildProductFallbackSvg(record) {
+  const title = (record?.productName || 'Sản phẩm DropshipOpsVN').replace(/[<>&"']/g, '').slice(0, 34);
+  const sku = (record?.skuCode || record?.qrCode || 'SKU').replace(/[<>&"']/g, '').slice(0, 22);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ecfdf5"/><stop offset="100%" stop-color="#e0f2fe"/></linearGradient></defs><rect width="320" height="200" rx="14" fill="url(#g)" stroke="#a7f3d0" stroke-width="2"/><rect x="20" y="20" width="52" height="52" rx="12" fill="#00703c"/><text x="46" y="52" text-anchor="middle" font-family="sans-serif" font-size="18" font-weight="700" fill="#ffffff">QR</text><text x="86" y="42" font-family="sans-serif" font-size="12" font-weight="700" fill="#065f46">CHỨNG NHẬN CHÍNH HÃNG</text><text x="86" y="62" font-family="monospace" font-size="13" font-weight="700" fill="#0f172a">${sku}</text><text x="20" y="114" font-family="sans-serif" font-size="14" font-weight="700" fill="#0f172a">${title}</text><text x="20" y="142" font-family="sans-serif" font-size="11" fill="#475569">Nhãn phụ NĐ 43/2017 · Bảo hành điện tử 12 tháng</text><rect x="20" y="158" width="132" height="22" rx="11" fill="#00703c" fill-opacity="0.12"/><text x="86" y="173" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="700" fill="#00703c">DropshipOpsVN Verified</text></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
 /**
  * Tạo ma trận QR SVG 25×25 độ tương phản cao, xác định theo mã tem để hiển thị tức thì và hỗ trợ click phóng to (data-zoomable="1").
  */
@@ -147,6 +162,10 @@ export default function PublicVerifyPage({ notify, initialCode = '' }) {
   const [loading, setLoading] = useState(false);
   const [activating, setActivating] = useState(false);
   const [notFoundMsg, setNotFoundMsg] = useState('');
+  const [customImageUrls, setCustomImageUrls] = useState('');
+  const [customVideoUrl, setCustomVideoUrl] = useState('');
+  const [customPdfUrl, setCustomPdfUrl] = useState('');
+  const [showInlinePdf, setShowInlinePdf] = useState(false);
 
   const lookup = useCallback(async (targetCode) => {
     const qCode = (targetCode || code || '').trim();
@@ -221,6 +240,34 @@ export default function PublicVerifyPage({ notify, initialCode = '' }) {
   const fullVerifyUrl = typeof window !== 'undefined' && record?.qrCode
     ? `${window.location.origin}/verify?code=${encodeURIComponent(record.qrCode)}`
     : `/verify?code=${encodeURIComponent(record?.qrCode || code)}`;
+
+  const fallbackSvg = useMemo(() => buildProductFallbackSvg(record), [record]);
+  const galleryImages = useMemo(() => {
+    const base = splitMediaUrls(record?.imageUrl);
+    const extra = splitMediaUrls(customImageUrls);
+    const combined = [...base, ...extra];
+    return combined.length > 0 ? combined : [fallbackSvg];
+  }, [record?.imageUrl, customImageUrls, fallbackSvg]);
+  const activeVideoUrl = customVideoUrl.trim() || record?.videoUrl || '';
+  const activePdfUrl = customPdfUrl.trim() || record?.pdfUrl || '';
+
+  function handleLocalMediaFile(kind, file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!dataUrl) return;
+      if (kind === 'image') {
+        setCustomImageUrls((prev) => (prev ? `${prev}\n${dataUrl}` : dataUrl));
+      } else if (kind === 'video') {
+        setCustomVideoUrl(dataUrl);
+      } else if (kind === 'pdf') {
+        setCustomPdfUrl(dataUrl);
+        setShowInlinePdf(true);
+      }
+    };
+    reader.readAsDataURL(file);
+  }
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
@@ -384,6 +431,212 @@ export default function PublicVerifyPage({ notify, initialCode = '' }) {
               {record.nd43SubLabel?.safetyWarning && (
                 <div className="muted" style={{ fontSize: 11.8, marginTop: 6 }}>{record.nd43SubLabel.safetyWarning}</div>
               )}
+            </div>
+          </div>
+
+          <div
+            style={{
+              marginTop: 16,
+              padding: 14,
+              borderRadius: 12,
+              background: '#f8fafc',
+              border: '1px solid #e2e8f0',
+              display: 'grid',
+              gap: 14
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <div>
+                <div style={{ fontSize: 13.5, fontWeight: 700, color: '#0f172a' }}>
+                  Ảnh Sản phẩm, Video Mở hộp &amp; Chứng từ PDF Bảo hành
+                </div>
+                <div className="muted" style={{ fontSize: 12 }}>
+                  Hỗ trợ ảnh SVG/PNG/JPG phóng to, phát video MP4/WebM trực tiếp và xem/tải phiếu bảo hành PDF.
+                </div>
+              </div>
+              {activePdfUrl && (
+                <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn ghost xs"
+                    onClick={() => {
+                      if (typeof window.__VINACORE_OPEN_PDF_PREVIEW__ === 'function') {
+                        window.__VINACORE_OPEN_PDF_PREVIEW__({
+                          url: activePdfUrl,
+                          title: `Chứng nhận Bảo hành & C/O — ${record.qrCode}`,
+                          fileName: `${record.qrCode}-warranty.pdf`,
+                          revokeOnClose: false
+                        });
+                      } else {
+                        setShowInlinePdf((v) => !v);
+                      }
+                    }}
+                  >
+                    <Icon name="fileText" size={13} /> Xem PDF Bảo hành
+                  </button>
+                  <button
+                    type="button"
+                    className="btn ghost xs"
+                    onClick={() => setShowInlinePdf((v) => !v)}
+                  >
+                    {showInlinePdf ? 'Ẩn khung PDF' : 'Nhúng PDF tại đây'}
+                  </button>
+                  <a
+                    className="btn xs primary"
+                    href={activePdfUrl}
+                    download={`${record.qrCode || 'warranty'}.pdf`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Tải PDF
+                  </a>
+                </div>
+              )}
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14, alignItems: 'start' }}>
+              <div style={{ background: '#ffffff', padding: 12, borderRadius: 10, border: '1px solid #e2e8f0' }}>
+                <div className="muted" style={{ fontSize: 11.5, fontWeight: 700, marginBottom: 8 }}>
+                  ẢNH SẢN PHẨM &amp; TEM ĐỐI CHIẾU ({galleryImages.length})
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {galleryImages.map((imgUrl, idx) => (
+                    <img
+                      key={`${idx}-${imgUrl.slice(0, 32)}`}
+                      src={imgUrl}
+                      alt={`${record.productName} (${idx + 1})`}
+                      data-zoomable="1"
+                      data-zoom-title={`${record.productName} — ${record.qrCode}`}
+                      onError={(e) => {
+                        if (e.currentTarget.src !== fallbackSvg) e.currentTarget.src = fallbackSvg;
+                      }}
+                      style={{
+                        width: idx === 0 ? 156 : 76,
+                        height: idx === 0 ? 104 : 76,
+                        objectFit: 'cover',
+                        borderRadius: 8,
+                        border: '1px solid #cbd5e1',
+                        cursor: 'zoom-in',
+                        background: '#f8fafc'
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div style={{ background: '#ffffff', padding: 12, borderRadius: 10, border: '1px solid #e2e8f0' }}>
+                <div className="muted" style={{ fontSize: 11.5, fontWeight: 700, marginBottom: 8 }}>
+                  VIDEO HƯỚNG DẪN &amp; KIỂM ĐỊNH (MP4 / WEBM)
+                </div>
+                {activeVideoUrl ? (
+                  <video
+                    controls
+                    preload="metadata"
+                    src={activeVideoUrl}
+                    style={{ width: '100%', maxHeight: 200, borderRadius: 8, background: '#0f172a' }}
+                  >
+                    Trình duyệt không hỗ trợ phát video trực tiếp.
+                  </video>
+                ) : (
+                  <div className="muted" style={{ fontSize: 12 }}>Chưa có video gắn kèm SKU này.</div>
+                )}
+                {record.videoTitle && !customVideoUrl && (
+                  <div className="muted" style={{ fontSize: 11.5, marginTop: 6 }}>{record.videoTitle}</div>
+                )}
+              </div>
+            </div>
+
+            {showInlinePdf && activePdfUrl && (
+              <div style={{ background: '#ffffff', padding: 10, borderRadius: 10, border: '1px solid #cbd5e1' }}>
+                <iframe
+                  title={`Phiếu bảo hành PDF ${record.qrCode}`}
+                  src={activePdfUrl}
+                  style={{ width: '100%', height: 340, border: 'none', borderRadius: 6 }}
+                />
+              </div>
+            )}
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10, paddingTop: 10, borderTop: '1px dashed #cbd5e1' }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 600, marginBottom: 4 }}>
+                  Bổ sung URL / Chọn ảnh kiểm tra (PNG/JPG/SVG)
+                </label>
+                <div className="row" style={{ gap: 6 }}>
+                  <input
+                    className="input"
+                    style={{ flex: 1, fontSize: 12 }}
+                    value={customImageUrls}
+                    onChange={(e) => setCustomImageUrls(e.target.value)}
+                    placeholder="Dán URL ảnh hoặc data:image/..."
+                  />
+                  <label className="btn ghost xs" style={{ cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                    Chọn ảnh
+                    <input
+                      type="file"
+                      accept="image/*"
+                      style={{ display: 'none' }}
+                      onChange={(e) => {
+                        handleLocalMediaFile('image', e.target.files?.[0]);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 600, marginBottom: 4 }}>
+                  Video MP4 / WebM đối chiếu thực tế
+                </label>
+                <div className="row" style={{ gap: 6 }}>
+                  <input
+                    className="input"
+                    style={{ flex: 1, fontSize: 12 }}
+                    value={customVideoUrl}
+                    onChange={(e) => setCustomVideoUrl(e.target.value)}
+                    placeholder="Dán URL video MP4/WebM..."
+                  />
+                  <label className="btn ghost xs" style={{ cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                    Chọn MP4
+                    <input
+                      type="file"
+                      accept="video/mp4,video/webm,video/*"
+                      style={{ display: 'none' }}
+                      onChange={(e) => {
+                        handleLocalMediaFile('video', e.target.files?.[0]);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 600, marginBottom: 4 }}>
+                  Tài liệu PDF (C/O Form E / Hướng dẫn / Bảo hành)
+                </label>
+                <div className="row" style={{ gap: 6 }}>
+                  <input
+                    className="input"
+                    style={{ flex: 1, fontSize: 12 }}
+                    value={customPdfUrl}
+                    onChange={(e) => setCustomPdfUrl(e.target.value)}
+                    placeholder="Dán URL PDF hoặc chọn tệp..."
+                  />
+                  <label className="btn ghost xs" style={{ cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                    Chọn PDF
+                    <input
+                      type="file"
+                      accept="application/pdf,.pdf"
+                      style={{ display: 'none' }}
+                      onChange={(e) => {
+                        handleLocalMediaFile('pdf', e.target.files?.[0]);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
             </div>
           </div>
 

@@ -1033,6 +1033,15 @@ public sealed class OperationsDeepService
         }
         matchedOffer ??= await db.SupplierOffers.AsNoTracking()
             .FirstOrDefaultAsync(o => o.SkuCode.ToUpper() == record.SkuCode.ToUpper(), ct);
+        var matchedProduct = await db.MasterProducts.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.SkuCode.ToUpper() == record.SkuCode.ToUpper(), ct);
+        var matchedVideo = await db.RenderedVideoAssets.AsNoTracking()
+            .OrderByDescending(v => v.SkuCode.ToUpper() == record.SkuCode.ToUpper())
+            .ThenByDescending(v => v.CreatedAtUtc)
+            .FirstOrDefaultAsync(ct);
+        var pdfUrl = matchedTicket != null
+            ? $"/api/v1/export/after-sales/{matchedTicket.Id}/warranty.pdf"
+            : (matchedOffer != null ? $"/api/v1/export/sku/{matchedOffer.Id}/report.pdf" : string.Empty);
 
         var customerNameMasked = matchedTicket != null
             ? DropshipOpsSeeder.MaskCustomerName(matchedTicket.CustomerName)
@@ -1086,6 +1095,10 @@ public sealed class OperationsDeepService
             ticketDescription = matchedTicket?.Description ?? string.Empty,
             orderChannel = matchedOrder?.Channel ?? string.Empty,
             orderProvince = matchedOrder?.Province ?? string.Empty,
+            imageUrl = matchedProduct?.ImageUrl ?? string.Empty,
+            videoUrl = matchedVideo?.VideoUrl ?? "/media/videos/christmas-gloves-2026-9x16.webm",
+            videoTitle = matchedVideo?.Title ?? $"Video hướng dẫn & mở hộp {record.ProductName}",
+            pdfUrl,
             nd43SubLabel
         };
     }
