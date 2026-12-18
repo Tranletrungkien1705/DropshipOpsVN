@@ -392,6 +392,32 @@ export const api = {
       request(`/api/v1/nd117-tax/ledgers/${id}/reconcile`, { method: 'POST', body: JSON.stringify(body) }),
     batchReconcile: (body) =>
       request('/api/v1/nd117-tax/ledgers/batch-reconcile', { method: 'POST', body: JSON.stringify(body) })
+  },
+
+  // BI Scheduled Pulses, Threshold Alerts, Saved Views, Cross-Drilldown & HMAC Signed Snapshots
+  bi: {
+    listPulses: (options = {}) => request('/api/v1/bi/pulses', options),
+    createPulse: (body) => request('/api/v1/bi/pulses', { method: 'POST', body: JSON.stringify(body) }),
+    updatePulse: (id, body) => request(`/api/v1/bi/pulses/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+    deletePulse: (id) => request(`/api/v1/bi/pulses/${id}`, { method: 'DELETE' }),
+    sendTestPulse: (id) => request(`/api/v1/bi/pulses/${id}/send-test`, { method: 'POST' }),
+
+    listAlertRules: (options = {}) => request('/api/v1/bi/alert-rules', options),
+    createAlertRule: (body) => request('/api/v1/bi/alert-rules', { method: 'POST', body: JSON.stringify(body) }),
+    updateAlertRule: (id, body) => request(`/api/v1/bi/alert-rules/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+    evaluateAlertRules: () => request('/api/v1/bi/alert-rules/evaluate', { method: 'POST' }),
+    listAlertEvents: (params = {}, options = {}) => request(`/api/v1/bi/alert-rules/events${toQs(params)}`, options),
+    ackAlertEvent: (id, body = { status: 'RESOLVED' }) =>
+      request(`/api/v1/bi/alert-rules/events/${id}/ack`, { method: 'POST', body: JSON.stringify(body) }),
+
+    listViews: (params = {}, options = {}) => request(`/api/v1/views${toQs(params)}`, options),
+    saveView: (body) => request('/api/v1/views', { method: 'POST', body: JSON.stringify(body) }),
+    deleteView: (id) => request(`/api/v1/views/${id}`, { method: 'DELETE' }),
+
+    drilldown: (params = {}, options = {}) => request(`/api/v1/bi/drilldown${toQs(params)}`, options),
+    createSnapshot: (body) => request('/api/v1/bi/snapshots', { method: 'POST', body: JSON.stringify(body) }),
+    getSnapshot: (token, options = {}) =>
+      request(`/api/v1/bi/snapshots/${encodeURIComponent(token)}`, options)
   }
 };
 

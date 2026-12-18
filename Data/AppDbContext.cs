@@ -67,6 +67,13 @@ public class AppDbContext : DbContext
     public DbSet<OrgPaymentSetting> OrgPaymentSettings => Set<OrgPaymentSetting>();
     public DbSet<RenderedVideoAsset> RenderedVideoAssets => Set<RenderedVideoAsset>();
 
+    // Wave 6 - BI Scheduled Pulse, Threshold Alerts, Saved BI Views & Signed Snapshots
+    public DbSet<ReportPulseSubscription> ReportPulseSubscriptions => Set<ReportPulseSubscription>();
+    public DbSet<ThresholdAlertRule> ThresholdAlertRules => Set<ThresholdAlertRule>();
+    public DbSet<ThresholdAlertEvent> ThresholdAlertEvents => Set<ThresholdAlertEvent>();
+    public DbSet<SavedBiView> SavedBiViews => Set<SavedBiView>();
+    public DbSet<SharedSnapshot> SharedSnapshots => Set<SharedSnapshot>();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
@@ -524,6 +531,50 @@ public class AppDbContext : DbContext
             e.HasIndex(x => x.VideoCode).IsUnique();
             e.HasIndex(x => x.SkuCode);
             e.HasIndex(x => x.CreatedAtUtc);
+        });
+
+        modelBuilder.Entity<ReportPulseSubscription>(e =>
+        {
+            e.ToTable("ReportPulseSubscriptions");
+            e.HasIndex(x => x.Code).IsUnique();
+            e.HasIndex(x => x.IsEnabled);
+            e.HasIndex(x => x.NextRunAtUtc);
+        });
+
+        modelBuilder.Entity<ThresholdAlertRule>(e =>
+        {
+            e.ToTable("ThresholdAlertRules");
+            e.HasIndex(x => x.Code).IsUnique();
+            e.HasIndex(x => x.MetricType);
+            e.HasIndex(x => x.IsEnabled);
+            e.Property(x => x.ThresholdValue).HasPrecision(18, 2);
+        });
+
+        modelBuilder.Entity<ThresholdAlertEvent>(e =>
+        {
+            e.ToTable("ThresholdAlertEvents");
+            e.HasIndex(x => x.EventCode).IsUnique();
+            e.HasIndex(x => x.RuleId);
+            e.HasIndex(x => x.MetricType);
+            e.HasIndex(x => x.Status);
+            e.HasIndex(x => x.TriggeredAtUtc);
+            e.Property(x => x.ActualValue).HasPrecision(18, 2);
+            e.Property(x => x.ThresholdValue).HasPrecision(18, 2);
+        });
+
+        modelBuilder.Entity<SavedBiView>(e =>
+        {
+            e.ToTable("SavedBiViews");
+            e.HasIndex(x => x.ViewCode).IsUnique();
+            e.HasIndex(x => x.ScreenKey);
+            e.HasIndex(x => x.IsPinned);
+        });
+
+        modelBuilder.Entity<SharedSnapshot>(e =>
+        {
+            e.ToTable("SharedSnapshots");
+            e.HasIndex(x => x.SnapshotCode).IsUnique();
+            e.HasIndex(x => x.ExpiresAtUtc);
         });
     }
 }

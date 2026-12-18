@@ -1,8 +1,25 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icons';
 import PaginationBar from '../components/PaginationBar';
+import DrilldownDrawer from '../components/bi/DrilldownDrawer';
+import ShareSnapshotModal from '../components/bi/ShareSnapshotModal';
+import SnapshotViewerModal from '../components/bi/SnapshotViewerModal';
+import CrossFilterBreadcrumb from '../components/bi/CrossFilterBreadcrumb';
+import SaveViewPopover from '../components/bi/SaveViewPopover';
+import SubscribePulseModal from '../components/bi/SubscribePulseModal';
 import { api, downloadBinaryFile, fmtMoney } from '../api/client';
 import { useVinaPageExport } from '../vinacore-ui';
+
+const REPORT_DRILL_MAP = {
+  'revenue-pnl': { metric: 'revenue', dimension: 'channel' },
+  'sku-profitability': { metric: 'margin', dimension: 'sku' },
+  'inventory-aging': { metric: 'stock', dimension: 'warehouse' },
+  'cod-fulfillment': { metric: 'cod_return', dimension: 'carrier' },
+  'cashflow-reconciliation': { metric: 'revenue', dimension: 'channel' },
+  'marketing-koc-roas': { metric: 'koc_gmv', dimension: 'koc' },
+  'tax-tt78-register': { metric: 'revenue', dimension: 'channel' },
+  'after-sales-quality': { metric: 'margin', dimension: 'sku' }
+};
 
 const PAGE_SIZE_OPTIONS = [15, 25, 50];
 
@@ -50,7 +67,7 @@ function formatCell(val, format) {
   return String(val);
 }
 
-function GroupedBarSvg({ title, series = [] }) {
+function GroupedBarSvg({ title, series = [], onBarClick }) {
   if (!series || series.length === 0) {
     return (
       <div className="card" style={{ marginBottom: 0 }}>
@@ -82,6 +99,7 @@ function GroupedBarSvg({ title, series = [] }) {
         <h3 className="card-title" style={{ fontSize: 13.5 }}>
           <Icon name="barChart" size={15} />
           <span>{title}</span>
+          {onBarClick && <span className="muted" style={{ fontSize: 11, fontWeight: 500 }}>(Bấm cột để Drill-down)</span>}
         </h3>
         <div className="row" style={{ gap: 10, fontSize: 11 }}>
           <span className="row" style={{ gap: 4 }}>
@@ -117,7 +135,11 @@ function GroupedBarSvg({ title, series = [] }) {
           const labelShort = String(item.label || '').length > 12 ? `${String(item.label).slice(0, 11)}…` : String(item.label || '');
 
           return (
-            <g key={item.label || idx}>
+            <g
+              key={item.label || idx}
+              onClick={() => onBarClick?.(item)}
+              style={{ cursor: onBarClick ? 'pointer' : 'default' }}
+            >
               <rect
                 x={cx - barW - 2}
                 y={padTop + plotH - h1}
@@ -126,7 +148,7 @@ function GroupedBarSvg({ title, series = [] }) {
                 rx="3"
                 fill="#0f766e"
               >
-                <title>{`${item.label}: ${Number(item.primaryValue || 0).toLocaleString('vi-VN')}`}</title>
+                <title>{`${item.label}: ${Number(item.primaryValue || 0).toLocaleString('vi-VN')} (Bấm để Drill-down)`}</title>
               </rect>
               <rect
                 x={cx + 2}
@@ -168,7 +190,7 @@ function GroupedBarSvg({ title, series = [] }) {
   );
 }
 
-function HorizontalBreakdownCard({ title, series = [] }) {
+function HorizontalBreakdownCard({ title, series = [], onBarClick }) {
   const slice = (series || []).slice(0, 7);
   const maxVal = Math.max(1, ...slice.map((s) => Math.abs(Number(s.primaryValue || 0))));
 
@@ -178,6 +200,7 @@ function HorizontalBreakdownCard({ title, series = [] }) {
         <h3 className="card-title" style={{ fontSize: 13.5 }}>
           <Icon name="trendingUp" size={15} />
           <span>{title}</span>
+          {onBarClick && <span className="muted" style={{ fontSize: 11, fontWeight: 500 }}>(Bấm dòng để soi)</span>}
         </h3>
       </div>
 
@@ -189,18 +212,34 @@ function HorizontalBreakdownCard({ title, series = [] }) {
             const val = Math.abs(Number(pt.primaryValue || 0));
             const widthPct = Math.max(4, Math.min(100, (val / maxVal) * 100));
             return (
-              <div key={pt.label || i} style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <div className="row" style={{ justifyContent: 'space-between', fontSize: 12 }}>
+              <button
+                key={pt.label || i}
+                type="button"
+                onClick={() => onBarClick?.(pt)}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 3,
+                  border: 'none',
+                  background: 'transparent',
+                  padding: '2px 0',
+                  textAlign: 'left',
+                  cursor: onBarClick ? 'pointer' : 'default',
+                  fontFamily: 'inherit',
+                  width: '100%'
+                }}
+              >
+                <div className="row" style={{ justifyContent: 'space-between', fontSize: 12, width: '100%' }}>
                   <span style={{ fontWeight: 600, color: 'var(--text)' }}>{pt.label}</span>
                   <span className="mono tnum" style={{ fontWeight: 700, color: 'var(--brand)' }}>
                     {Number(pt.primaryValue || 0).toLocaleString('vi-VN')}
                     {pt.pct ? ` (${Number(pt.pct).toFixed(1)}%)` : ''}
                   </span>
                 </div>
-                <div className="match-bar-track" style={{ height: 8 }}>
+                <div className="match-bar-track" style={{ height: 8, width: '100%' }}>
                   <div className="match-bar-fill" style={{ width: `${widthPct}%` }} />
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>
@@ -209,7 +248,7 @@ function HorizontalBreakdownCard({ title, series = [] }) {
   );
 }
 
-export default function ReportsAnalyticsHubPage({ initialReportKey = 'revenue-pnl', notify }) {
+export default function ReportsAnalyticsHubPage({ initialReportKey = 'revenue-pnl', onNavigate, notify }) {
   const [catalog, setCatalog] = useState([]);
   const [selectedKey, setSelectedKey] = useState(initialReportKey || 'revenue-pnl');
   const [channel, setChannel] = useState('Tất cả');
@@ -222,6 +261,13 @@ export default function ReportsAnalyticsHubPage({ initialReportKey = 'revenue-pn
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  const [crossFilters, setCrossFilters] = useState([]);
+  const [drillQuery, setDrillQuery] = useState(null);
+  const [drillOpen, setDrillOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [pulseModalOpen, setPulseModalOpen] = useState(false);
+  const [previewSnapToken, setPreviewSnapToken] = useState('');
 
   const notifyRef = useRef(notify);
   useEffect(() => {
@@ -317,6 +363,79 @@ export default function ReportsAnalyticsHubPage({ initialReportKey = 'revenue-pn
       )
   }), [report?.title, selectedKey, exportFilterParams]);
 
+  const openChartDrilldown = useCallback((item) => {
+    if (!item?.label) return;
+    const cfg = REPORT_DRILL_MAP[selectedKey] || { metric: 'revenue', dimension: 'channel' };
+    setDrillQuery({
+      metric: cfg.metric,
+      dimension: cfg.dimension,
+      value: item.label,
+      channel: channel !== 'Tất cả' ? channel : '',
+      category: category !== 'Tất cả' ? category : '',
+      q: debouncedQuery
+    });
+    setDrillOpen(true);
+  }, [selectedKey, channel, category, debouncedQuery]);
+
+  const handleApplyCrossFilter = useCallback((cf) => {
+    if (!cf?.value) return;
+    if (cf.dimension === 'channel') {
+      setChannel(cf.value);
+      setPage(1);
+    } else if (cf.dimension === 'category') {
+      setCategory(cf.value);
+      setPage(1);
+    } else {
+      setSearchInput(cf.value);
+    }
+    setCrossFilters((prev) => {
+      const filtered = prev.filter((x) => !(x.dimension === cf.dimension && x.value === cf.value));
+      return [...filtered, cf];
+    });
+  }, []);
+
+  const activeBreadcrumbs = useMemo(() => {
+    const list = [...crossFilters];
+    if (channel && channel !== 'Tất cả' && !list.some((x) => x.dimension === 'channel' && x.value === channel)) {
+      list.unshift({ dimension: 'channel', value: channel, label: `Kênh: ${channel}` });
+    }
+    if (category && category !== 'Tất cả' && !list.some((x) => x.dimension === 'category' && x.value === category)) {
+      list.push({ dimension: 'category', value: category, label: `Ngành: ${category}` });
+    }
+    if (debouncedQuery && !list.some((x) => x.dimension === 'q' && x.value === debouncedQuery)) {
+      list.push({ dimension: 'q', value: debouncedQuery, label: `Từ khóa: ${debouncedQuery}` });
+    }
+    return list;
+  }, [crossFilters, channel, category, debouncedQuery]);
+
+  const handleRemoveBreadcrumb = useCallback((cf) => {
+    if (cf.dimension === 'channel') setChannel('Tất cả');
+    if (cf.dimension === 'category') setCategory('Tất cả');
+    if (cf.dimension === 'q') setSearchInput('');
+    setCrossFilters((prev) => prev.filter((x) => !(x.dimension === cf.dimension && x.value === cf.value)));
+    setPage(1);
+  }, []);
+
+  const handleClearBreadcrumbs = useCallback(() => {
+    setChannel('Tất cả');
+    setCategory('Tất cả');
+    setSearchInput('');
+    setCrossFilters([]);
+    setPage(1);
+  }, []);
+
+  const handleApplySavedView = useCallback((view) => {
+    if (view?.reportKey && view.reportKey !== selectedKey) {
+      setSelectedKey(view.reportKey);
+    }
+    const f = view?.filters || {};
+    setChannel(f.channel || 'Tất cả');
+    setCategory(f.category || 'Tất cả');
+    setSearchInput(f.q || '');
+    setCrossFilters(Array.isArray(view?.crossFilters) ? view.crossFilters : []);
+    setPage(1);
+  }, [selectedKey]);
+
   return (
     <div className="hub-workspace">
       {/* Main BI Report Workspace (8 Reports are unified directly in left Sidebar) */}
@@ -333,6 +452,30 @@ export default function ReportsAnalyticsHubPage({ initialReportKey = 'revenue-pn
           </div>
 
           <div className="row" style={{ gap: 7, flexWrap: 'wrap' }}>
+            <SaveViewPopover
+              screenKey="reports"
+              reportKey={selectedKey}
+              currentFilters={{ channel, category, q: debouncedQuery }}
+              crossFilters={activeBreadcrumbs}
+              onApplyView={handleApplySavedView}
+              notify={notify}
+            />
+            <button
+              type="button"
+              className="btn ghost sm"
+              onClick={() => setShareOpen(true)}
+            >
+              <Icon name="lock" size={14} />
+              <span>Chia sẻ Snapshot</span>
+            </button>
+            <button
+              type="button"
+              className="btn ghost sm"
+              onClick={() => setPulseModalOpen(true)}
+            >
+              <Icon name="mail" size={14} />
+              <span>Nhận Pulse</span>
+            </button>
             <button
               type="button"
               className="btn gray sm"
@@ -413,6 +556,12 @@ export default function ReportsAnalyticsHubPage({ initialReportKey = 'revenue-pn
           </div>
         </div>
 
+        <CrossFilterBreadcrumb
+          filters={activeBreadcrumbs}
+          onRemove={handleRemoveBreadcrumb}
+          onClearAll={handleClearBreadcrumbs}
+        />
+
         {error && (
           <div className="login-error-alert" role="alert">
             <Icon name="alertTriangle" size={16} />
@@ -454,10 +603,12 @@ export default function ReportsAnalyticsHubPage({ initialReportKey = 'revenue-pn
           <GroupedBarSvg
             title={report?.primaryChartTitle || 'Biểu đồ Doanh thu vs Lãi ròng'}
             series={report?.chartSeries || []}
+            onBarClick={openChartDrilldown}
           />
           <HorizontalBreakdownCard
             title={report?.secondaryChartTitle || 'Phân bổ tỷ trọng'}
             series={report?.secondarySeries || []}
+            onBarClick={openChartDrilldown}
           />
         </div>
 
@@ -533,6 +684,41 @@ export default function ReportsAnalyticsHubPage({ initialReportKey = 'revenue-pn
           />
         </div>
       </div>
+
+      <DrilldownDrawer
+        open={drillOpen}
+        onClose={() => setDrillOpen(false)}
+        query={drillQuery}
+        onApplyCrossFilter={handleApplyCrossFilter}
+        notify={notify}
+      />
+
+      <ShareSnapshotModal
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        reportKey={selectedKey}
+        defaultTitle={report?.title || `Báo cáo BI ${selectedKey}`}
+        channel={channel}
+        category={category}
+        query={debouncedQuery}
+        onPreviewSnapshot={(tok) => setPreviewSnapToken(tok)}
+        notify={notify}
+      />
+
+      <SnapshotViewerModal
+        open={Boolean(previewSnapToken)}
+        token={previewSnapToken}
+        onClose={() => setPreviewSnapToken('')}
+      />
+
+      <SubscribePulseModal
+        open={pulseModalOpen}
+        onClose={() => setPulseModalOpen(false)}
+        defaultReportKey={selectedKey}
+        defaultChannel={channel}
+        onOpenFullHub={onNavigate ? () => onNavigate('reports', 'pulse-alerts') : undefined}
+        notify={notify}
+      />
     </div>
   );
 }

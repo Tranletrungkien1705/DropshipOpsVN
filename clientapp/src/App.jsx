@@ -5,10 +5,13 @@ import PublicAccessModal from './components/PublicAccessModal';
 import Tt78XmlPreviewModal from './components/Tt78XmlPreviewModal';
 import Toast from './components/Toast';
 import Icon from './components/Icons';
-import { Globe, Search, ShieldCheck } from 'lucide-react';
+import { Bell, Globe, Search, ShieldCheck } from 'lucide-react';
 import OverviewPage from './pages/OverviewPage';
 import MasterDataHubPage from './pages/MasterDataHubPage';
 import ReportsAnalyticsHubPage from './pages/ReportsAnalyticsHubPage';
+import PulseSubscriptionsPage from './pages/PulseSubscriptionsPage';
+import SubscribePulseModal from './components/bi/SubscribePulseModal';
+import SnapshotViewerModal from './components/bi/SnapshotViewerModal';
 import SourcingHubPage from './pages/SourcingHubPage';
 import WorkflowBuilderPage from './pages/WorkflowBuilderPage';
 import OrdersCodPage from './pages/OrdersCodPage';
@@ -116,6 +119,7 @@ function AppShell() {
   const isVerifyPath = typeof window !== 'undefined' && window.location.pathname.toLowerCase().startsWith('/verify');
   const isNd117Path = typeof window !== 'undefined' && window.location.pathname.toLowerCase().startsWith('/nd117-tax');
   const initialVerifyCode = typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('code') || '') : '';
+  const initialSnapshotToken = typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('snapshot') || '') : '';
   const [activeTab, setActiveTab] = useState(isVerifyPath ? 'finance-law' : isNd117Path ? 'nd117-tax' : 'overview');
   const [subView, setSubView] = useState(isVerifyPath ? 'verify-qr' : isNd117Path ? 'nd117-tax' : 'command-center');
   const [navContext, setNavContext] = useState({
@@ -131,6 +135,8 @@ function AppShell() {
   const [accessModalOpen, setAccessModalOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [tt78ModalOpen, setTt78ModalOpen] = useState(false);
+  const [pulseHeaderModalOpen, setPulseHeaderModalOpen] = useState(false);
+  const [sharedSnapshotToken, setSharedSnapshotToken] = useState(initialSnapshotToken);
   const [tt78Batch, setTt78Batch] = useState({ id: 1, batchCode: 'LOT-202611-001', skuCode: 'OFF-LIGHTBAR-PRO', productName: 'Đèn treo màn hình chống chói' });
   const [toasts, setToasts] = useState([]);
   const [health, setHealth] = useState({
@@ -281,7 +287,7 @@ function AppShell() {
       ]
     },
     reports: {
-      title: 'Báo cáo & Doanh thu (8)',
+      title: 'Báo cáo & BI Pulse',
       items: [
         { id: 'revenue-pnl', label: '01. Doanh thu & Net P&L', iconName: 'barChart' },
         { id: 'sku-profitability', label: '02. Hiệu quả SKU 5 Kênh', iconName: 'trendingUp' },
@@ -290,7 +296,8 @@ function AppShell() {
         { id: 'cashflow-reconciliation', label: '05. Dòng tiền & Đối soát', iconName: 'wallet' },
         { id: 'marketing-koc-roas', label: '06. Ads, Video & KOC ROAS', iconName: 'play' },
         { id: 'tax-tt78-register', label: '07. Thuế 2026 & HĐĐT TT78', iconName: 'shieldCheck' },
-        { id: 'after-sales-quality', label: '08. Bảo hành & Lỗi Xưởng', iconName: 'award' }
+        { id: 'after-sales-quality', label: '08. Bảo hành & Lỗi Xưởng', iconName: 'award' },
+        { id: 'pulse-alerts', label: '09. Lịch Pulse & Cảnh báo BI', iconName: 'zap' }
       ]
     },
     sourcing: {
@@ -486,6 +493,13 @@ function AppShell() {
       action: () => handleNavigate('reports', 'revenue-pnl')
     },
     {
+      id: 'cmd-pulse-alerts',
+      label: 'Lịch gửi Pulse BI & Cảnh báo Ngưỡng (COD/Margin/Tồn kho)',
+      hint: 'Báo cáo & BI Pulse',
+      iconName: 'zap',
+      action: () => handleNavigate('reports', 'pulse-alerts')
+    },
+    {
       id: 'cmd-suppliers',
       label: 'NCC 1688 & Mạnh/Yếu (120 SKU)',
       hint: 'Nguồn hàng & Quét Live',
@@ -598,6 +612,15 @@ function AppShell() {
             <>
               <VinaNotifBell />
               <VinaLanguageSwitcher />
+              <button
+                type="button"
+                className="vsky-ops-btn"
+                onClick={() => setPulseHeaderModalOpen(true)}
+                title="Đăng ký nhận Báo cáo Pulse định kỳ & Cảnh báo Ngưỡng BI"
+              >
+                <Bell size={14} strokeWidth={1.85} aria-hidden="true" />
+                <span className="ops-hide-xs">Pulse BI</span>
+              </button>
               <span className="vsky-ops-pill" title="Cổng mở công khai — không cần đăng nhập">
                 <Globe size={14} strokeWidth={1.85} aria-hidden="true" />
                 <span className="ops-hide-xs">100% Public</span>
@@ -664,9 +687,14 @@ function AppShell() {
               />
             )}
 
-            {activeTab === 'reports' && (
+            {activeTab === 'reports' && subView === 'pulse-alerts' && (
+              <PulseSubscriptionsPage notify={notify} />
+            )}
+
+            {activeTab === 'reports' && subView !== 'pulse-alerts' && (
               <ReportsAnalyticsHubPage
                 initialReportKey={navContext.reportKey || subView || 'revenue-pnl'}
+                onNavigate={handleNavigate}
                 notify={notify}
               />
             )}
@@ -837,6 +865,25 @@ function AppShell() {
         open={accessModalOpen}
         onClose={() => setAccessModalOpen(false)}
         notify={notify}
+      />
+
+      <SubscribePulseModal
+        open={pulseHeaderModalOpen}
+        onClose={() => setPulseHeaderModalOpen(false)}
+        defaultReportKey={activeTab === 'reports' && subView !== 'pulse-alerts' ? subView : 'revenue-pnl'}
+        onOpenFullHub={() => handleNavigate('reports', 'pulse-alerts')}
+        notify={notify}
+      />
+
+      <SnapshotViewerModal
+        open={Boolean(sharedSnapshotToken)}
+        token={sharedSnapshotToken}
+        onClose={() => {
+          setSharedSnapshotToken('');
+          if (typeof window !== 'undefined' && window.history?.replaceState && window.location.search.includes('snapshot=')) {
+            window.history.replaceState({}, '', window.location.pathname || '/');
+          }
+        }}
       />
 
       <Tt78XmlPreviewModal

@@ -1,6 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icons';
 import Tt78XmlPreviewModal from '../components/Tt78XmlPreviewModal';
+import DrilldownDrawer from '../components/bi/DrilldownDrawer';
+import ShareSnapshotModal from '../components/bi/ShareSnapshotModal';
+import SnapshotViewerModal from '../components/bi/SnapshotViewerModal';
+import CrossFilterBreadcrumb from '../components/bi/CrossFilterBreadcrumb';
+import SaveViewPopover from '../components/bi/SaveViewPopover';
 import { api, fmtDate, fmtMoney } from '../api/client';
 import { safeHttpUrl } from '../utils/safety';
 import { useVinaPageExport } from '../vinacore-ui';
@@ -70,6 +75,11 @@ export default function OverviewPage({ onNavigate, notify }) {
   const [warmupAttempt, setWarmupAttempt] = useState(0);
   const [error, setError] = useState('');
   const [tt78ModalOpen, setTt78ModalOpen] = useState(false);
+  const [crossFilters, setCrossFilters] = useState([]);
+  const [drillQuery, setDrillQuery] = useState(null);
+  const [drillOpen, setDrillOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [previewSnapToken, setPreviewSnapToken] = useState('');
 
   const notifyRef = useRef(notify);
   useEffect(() => {
@@ -418,6 +428,24 @@ export default function OverviewPage({ onNavigate, notify }) {
             <span>XML TT78 / Hilo</span>
           </button>
 
+          <SaveViewPopover
+            screenKey="overview"
+            reportKey="revenue-pnl"
+            currentFilters={{ channel: crossFilters.find((x) => x.dimension === 'channel')?.value || 'Tất cả' }}
+            crossFilters={crossFilters}
+            onApplyView={(v) => setCrossFilters(Array.isArray(v?.crossFilters) ? v.crossFilters : [])}
+            notify={notify}
+          />
+
+          <button
+            type="button"
+            className="btn ghost sm"
+            onClick={() => setShareOpen(true)}
+          >
+            <Icon name="lock" size={14} />
+            <span>Chia sẻ Snapshot</span>
+          </button>
+
           <button
             type="button"
             className="btn ghost sm"
@@ -428,6 +456,83 @@ export default function OverviewPage({ onNavigate, notify }) {
             <span>{loading ? 'Đang tải...' : 'Làm mới'}</span>
           </button>
         </div>
+      </div>
+
+      <CrossFilterBreadcrumb
+        filters={crossFilters}
+        onRemove={(cf) => setCrossFilters((prev) => prev.filter((x) => !(x.dimension === cf.dimension && x.value === cf.value)))}
+        onClearAll={() => setCrossFilters([])}
+      />
+
+      {/* Interactive Executive BI KPI Strip (Bấm thẻ để Drill-down) */}
+      <div className="kpi-grid" style={{ marginBottom: 0 }}>
+        <button
+          type="button"
+          className="kpi"
+          style={{ textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit' }}
+          onClick={() => {
+            setDrillQuery({ metric: 'margin', dimension: 'sku', value: '', channel: crossFilters.find((x) => x.dimension === 'channel')?.value || '' });
+            setDrillOpen(true);
+          }}
+        >
+          <div className="kpi-top">
+            <span className="kpi-label">Biên lãi SKU 1688</span>
+            <span className="kpi-icon tone-ok"><Icon name="trendingUp" size={16} /></span>
+          </div>
+          <div className="kpi-val">{avgWinnerMarginPct}%</div>
+          <div className="kpi-sub"><span>{winnersCount}/{totalSkus} SKU Nên làm · Bấm soi chi tiết</span></div>
+        </button>
+
+        <button
+          type="button"
+          className="kpi"
+          style={{ textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit' }}
+          onClick={() => {
+            setDrillQuery({ metric: 'cod_return', dimension: 'channel', value: crossFilters.find((x) => x.dimension === 'channel')?.value || '' });
+            setDrillOpen(true);
+          }}
+        >
+          <div className="kpi-top">
+            <span className="kpi-label">Đơn hàng &amp; Rủi ro COD</span>
+            <span className={`kpi-icon ${codHighRiskOrders > 0 ? 'tone-warn' : 'tone-ok'}`}><Icon name="shoppingBag" size={16} /></span>
+          </div>
+          <div className="kpi-val">{totalOrders} đơn</div>
+          <div className="kpi-sub"><span>{codHighRiskOrders} đơn rủi ro COD cao · Bấm soi đơn</span></div>
+        </button>
+
+        <button
+          type="button"
+          className="kpi"
+          style={{ textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit' }}
+          onClick={() => {
+            setDrillQuery({ metric: 'stock', dimension: 'warehouse', value: '' });
+            setDrillOpen(true);
+          }}
+        >
+          <div className="kpi-top">
+            <span className="kpi-label">Tồn kho Khả dụng</span>
+            <span className="kpi-icon tone-info"><Icon name="package" size={16} /></span>
+          </div>
+          <div className="kpi-val">{Number(totalStockAvailable).toLocaleString('vi-VN')}</div>
+          <div className="kpi-sub"><span>{lowStockAlertsCount} lô sắp cạn tồn · Bấm xem kho</span></div>
+        </button>
+
+        <button
+          type="button"
+          className="kpi"
+          style={{ textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit' }}
+          onClick={() => {
+            setDrillQuery({ metric: 'koc_gmv', dimension: 'koc', value: '' });
+            setDrillOpen(true);
+          }}
+        >
+          <div className="kpi-top">
+            <span className="kpi-label">Doanh số KOC / Affiliate</span>
+            <span className="kpi-icon tone-ok"><Icon name="star" size={16} /></span>
+          </div>
+          <div className="kpi-val">{fmtMoney(totalGmvVnd)}</div>
+          <div className="kpi-sub"><span>{totalCampaigns} chiến dịch KOC · Bấm soi ROI</span></div>
+        </button>
       </div>
 
       {/* Warmup Banner */}
@@ -787,6 +892,31 @@ export default function OverviewPage({ onNavigate, notify }) {
         downloadUrl={() => api.export.batchTt78XmlUrl(primaryBatch.id)}
         fallbackFilename={`DropshipOpsVN-TT78-Hilo-${primaryBatch.batchCode || primaryBatch.id}.xml`}
         notify={notify}
+      />
+
+      <DrilldownDrawer
+        open={drillOpen}
+        onClose={() => setDrillOpen(false)}
+        query={drillQuery}
+        onApplyCrossFilter={(cf) => setCrossFilters((prev) => [...prev.filter((x) => !(x.dimension === cf.dimension && x.value === cf.value)), cf])}
+        notify={notify}
+      />
+
+      <ShareSnapshotModal
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        reportKey="revenue-pnl"
+        defaultTitle="Báo cáo Điều hành Tổng quan DropshipOpsVN"
+        channel={crossFilters.find((x) => x.dimension === 'channel')?.value || 'Tất cả'}
+        category={crossFilters.find((x) => x.dimension === 'category')?.value || 'Tất cả'}
+        onPreviewSnapshot={(tok) => setPreviewSnapToken(tok)}
+        notify={notify}
+      />
+
+      <SnapshotViewerModal
+        open={Boolean(previewSnapToken)}
+        token={previewSnapToken}
+        onClose={() => setPreviewSnapToken('')}
       />
     </div>
   );

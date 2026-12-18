@@ -51,12 +51,14 @@ builder.Services.AddSingleton<DropshipWorkflowService>();
 builder.Services.AddSingleton<OrderCodService>();
 builder.Services.AddSingleton<MasterDataService>();
 builder.Services.AddSingleton<BiReportsService>();
+builder.Services.AddSingleton<BiGovernanceService>();
 builder.Services.AddSingleton<DropshipExportService>();
 builder.Services.AddSingleton<Tt78HiloXmlService>();
 builder.Services.AddSingleton<OperationsDeepService>();
 builder.Services.AddSingleton<FinanceOpsService>();
 builder.Services.AddSingleton<Nd117TaxService>();
 builder.Services.AddHostedService<MediaGarbageCollectorService>();
+builder.Services.AddHostedService<AlertEvaluationWorker>();
 
 builder.Services.AddSingleton<IVinaCopilotTool, SearchHighMargin1688SkusTool>();
 builder.Services.AddSingleton<IVinaCopilotTool, CalculateOrderProfitAndTax2026Tool>();
@@ -338,6 +340,7 @@ internal static class AnonymousPaths
             (p.Length == 21 || p[21] == '/')) return true;
         if (p.StartsWith("/api/v1/videos/rendered", StringComparison.OrdinalIgnoreCase) &&
             (p.Length == 23 || p[23] == '/')) return true;
+        if (p.StartsWith("/api/v1/bi/snapshots/", StringComparison.OrdinalIgnoreCase)) return true;
         if (p.Equals("/verify", StringComparison.OrdinalIgnoreCase)) return true;
         if (p.Equals("/auth/callback", StringComparison.OrdinalIgnoreCase)) return true;
         return false;

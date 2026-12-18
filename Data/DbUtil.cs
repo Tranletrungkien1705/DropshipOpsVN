@@ -935,7 +935,109 @@ CREATE TABLE IF NOT EXISTS ""OrgPaymentSettings"" (
     ""IsActive"" INTEGER NOT NULL DEFAULT 1,
     ""UpdatedAtUtc"" TEXT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS ""IX_OrgPaymentSettings_IsActive"" ON ""OrgPaymentSettings"" (""IsActive"");");
+CREATE INDEX IF NOT EXISTS ""IX_OrgPaymentSettings_IsActive"" ON ""OrgPaymentSettings"" (""IsActive"");
+
+CREATE TABLE IF NOT EXISTS ""ReportPulseSubscriptions"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_ReportPulseSubscriptions"" PRIMARY KEY AUTOINCREMENT,
+    ""Code"" TEXT NOT NULL,
+    ""Name"" TEXT NOT NULL,
+    ""ReportKey"" TEXT NOT NULL DEFAULT 'revenue-pnl',
+    ""ChannelFilter"" TEXT NOT NULL DEFAULT 'Tất cả',
+    ""CategoryFilter"" TEXT NOT NULL DEFAULT 'Tất cả',
+    ""Cadence"" TEXT NOT NULL DEFAULT 'DAILY',
+    ""ScheduleTimeUtc"" TEXT NOT NULL DEFAULT '01:00',
+    ""DayOfWeek"" TEXT NOT NULL DEFAULT 'MON',
+    ""DeliveryChannel"" TEXT NOT NULL DEFAULT 'ZALO_ZNS',
+    ""RecipientTarget"" TEXT NOT NULL DEFAULT '',
+    ""IsEnabled"" INTEGER NOT NULL DEFAULT 1,
+    ""SendCount"" INTEGER NOT NULL DEFAULT 0,
+    ""LastDigestSummary"" TEXT NOT NULL DEFAULT '',
+    ""LastSentAtUtc"" TEXT NULL,
+    ""NextRunAtUtc"" TEXT NOT NULL,
+    ""CreatedAtUtc"" TEXT NOT NULL,
+    ""UpdatedAtUtc"" TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_ReportPulseSubscriptions_Code"" ON ""ReportPulseSubscriptions"" (""Code"");
+CREATE INDEX IF NOT EXISTS ""IX_ReportPulseSubscriptions_IsEnabled"" ON ""ReportPulseSubscriptions"" (""IsEnabled"");
+CREATE INDEX IF NOT EXISTS ""IX_ReportPulseSubscriptions_NextRunAtUtc"" ON ""ReportPulseSubscriptions"" (""NextRunAtUtc"");
+
+CREATE TABLE IF NOT EXISTS ""ThresholdAlertRules"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_ThresholdAlertRules"" PRIMARY KEY AUTOINCREMENT,
+    ""Code"" TEXT NOT NULL,
+    ""RuleName"" TEXT NOT NULL,
+    ""MetricType"" TEXT NOT NULL DEFAULT 'COD_RETURN_RATE',
+    ""ComparisonOp"" TEXT NOT NULL DEFAULT 'GT',
+    ""ThresholdValue"" NUMERIC NOT NULL DEFAULT 0,
+    ""ChannelFilter"" TEXT NOT NULL DEFAULT 'Tất cả',
+    ""Severity"" TEXT NOT NULL DEFAULT 'HIGH',
+    ""CooldownMinutes"" INTEGER NOT NULL DEFAULT 60,
+    ""IsEnabled"" INTEGER NOT NULL DEFAULT 1,
+    ""TriggerCount"" INTEGER NOT NULL DEFAULT 0,
+    ""LastEvaluatedAtUtc"" TEXT NULL,
+    ""LastTriggeredAtUtc"" TEXT NULL,
+    ""CreatedAtUtc"" TEXT NOT NULL,
+    ""UpdatedAtUtc"" TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_ThresholdAlertRules_Code"" ON ""ThresholdAlertRules"" (""Code"");
+CREATE INDEX IF NOT EXISTS ""IX_ThresholdAlertRules_MetricType"" ON ""ThresholdAlertRules"" (""MetricType"");
+CREATE INDEX IF NOT EXISTS ""IX_ThresholdAlertRules_IsEnabled"" ON ""ThresholdAlertRules"" (""IsEnabled"");
+
+CREATE TABLE IF NOT EXISTS ""ThresholdAlertEvents"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_ThresholdAlertEvents"" PRIMARY KEY AUTOINCREMENT,
+    ""EventCode"" TEXT NOT NULL,
+    ""RuleId"" INTEGER NOT NULL DEFAULT 0,
+    ""RuleCode"" TEXT NOT NULL,
+    ""RuleName"" TEXT NOT NULL,
+    ""MetricType"" TEXT NOT NULL,
+    ""ActualValue"" NUMERIC NOT NULL DEFAULT 0,
+    ""ThresholdValue"" NUMERIC NOT NULL DEFAULT 0,
+    ""Severity"" TEXT NOT NULL DEFAULT 'HIGH',
+    ""EntityRef"" TEXT NOT NULL DEFAULT '',
+    ""Summary"" TEXT NOT NULL,
+    ""Recommendation"" TEXT NOT NULL DEFAULT '',
+    ""Status"" TEXT NOT NULL DEFAULT 'OPEN',
+    ""TriggeredAtUtc"" TEXT NOT NULL,
+    ""ResolvedAtUtc"" TEXT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_ThresholdAlertEvents_EventCode"" ON ""ThresholdAlertEvents"" (""EventCode"");
+CREATE INDEX IF NOT EXISTS ""IX_ThresholdAlertEvents_RuleId"" ON ""ThresholdAlertEvents"" (""RuleId"");
+CREATE INDEX IF NOT EXISTS ""IX_ThresholdAlertEvents_MetricType"" ON ""ThresholdAlertEvents"" (""MetricType"");
+CREATE INDEX IF NOT EXISTS ""IX_ThresholdAlertEvents_Status"" ON ""ThresholdAlertEvents"" (""Status"");
+CREATE INDEX IF NOT EXISTS ""IX_ThresholdAlertEvents_TriggeredAtUtc"" ON ""ThresholdAlertEvents"" (""TriggeredAtUtc"");
+
+CREATE TABLE IF NOT EXISTS ""SavedBiViews"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_SavedBiViews"" PRIMARY KEY AUTOINCREMENT,
+    ""ViewCode"" TEXT NOT NULL,
+    ""Name"" TEXT NOT NULL,
+    ""ScreenKey"" TEXT NOT NULL DEFAULT 'reports',
+    ""ReportKey"" TEXT NOT NULL DEFAULT 'revenue-pnl',
+    ""FiltersJson"" TEXT NOT NULL DEFAULT '{{}}',
+    ""CrossFiltersJson"" TEXT NOT NULL DEFAULT '[]',
+    ""IsPinned"" INTEGER NOT NULL DEFAULT 0,
+    ""OwnerKey"" TEXT NOT NULL DEFAULT 'public-workspace',
+    ""CreatedAtUtc"" TEXT NOT NULL,
+    ""UpdatedAtUtc"" TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_SavedBiViews_ViewCode"" ON ""SavedBiViews"" (""ViewCode"");
+CREATE INDEX IF NOT EXISTS ""IX_SavedBiViews_ScreenKey"" ON ""SavedBiViews"" (""ScreenKey"");
+CREATE INDEX IF NOT EXISTS ""IX_SavedBiViews_IsPinned"" ON ""SavedBiViews"" (""IsPinned"");
+
+CREATE TABLE IF NOT EXISTS ""SharedSnapshots"" (
+    ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_SharedSnapshots"" PRIMARY KEY AUTOINCREMENT,
+    ""SnapshotCode"" TEXT NOT NULL,
+    ""Title"" TEXT NOT NULL,
+    ""ReportKey"" TEXT NOT NULL DEFAULT 'revenue-pnl',
+    ""FiltersJson"" TEXT NOT NULL DEFAULT '{{}}',
+    ""SummaryJson"" TEXT NOT NULL DEFAULT '{{}}',
+    ""PayloadJson"" TEXT NOT NULL DEFAULT '{{}}',
+    ""CreatedBy"" TEXT NOT NULL DEFAULT 'Chủ Shop Public',
+    ""ExpiresAtUtc"" TEXT NOT NULL,
+    ""CreatedAtUtc"" TEXT NOT NULL,
+    ""ViewCount"" INTEGER NOT NULL DEFAULT 0,
+    ""IsRevoked"" INTEGER NOT NULL DEFAULT 0
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_SharedSnapshots_SnapshotCode"" ON ""SharedSnapshots"" (""SnapshotCode"");
+CREATE INDEX IF NOT EXISTS ""IX_SharedSnapshots_ExpiresAtUtc"" ON ""SharedSnapshots"" (""ExpiresAtUtc"");");
         }
         else if (db.Database.IsNpgsql())
         {
@@ -1786,7 +1888,109 @@ CREATE TABLE IF NOT EXISTS ""dropshipops"".""OrgPaymentSettings"" (
     ""IsActive"" boolean NOT NULL DEFAULT true,
     ""UpdatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
 );",
-                "CREATE INDEX IF NOT EXISTS \"IX_OrgPaymentSettings_IsActive\" ON \"dropshipops\".\"OrgPaymentSettings\" (\"IsActive\");"
+                "CREATE INDEX IF NOT EXISTS \"IX_OrgPaymentSettings_IsActive\" ON \"dropshipops\".\"OrgPaymentSettings\" (\"IsActive\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""ReportPulseSubscriptions"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""Code"" character varying(40) NOT NULL,
+    ""Name"" character varying(180) NOT NULL,
+    ""ReportKey"" character varying(60) NOT NULL DEFAULT 'revenue-pnl',
+    ""ChannelFilter"" character varying(80) NOT NULL DEFAULT 'Tất cả',
+    ""CategoryFilter"" character varying(100) NOT NULL DEFAULT 'Tất cả',
+    ""Cadence"" character varying(24) NOT NULL DEFAULT 'DAILY',
+    ""ScheduleTimeUtc"" character varying(16) NOT NULL DEFAULT '01:00',
+    ""DayOfWeek"" character varying(16) NOT NULL DEFAULT 'MON',
+    ""DeliveryChannel"" character varying(24) NOT NULL DEFAULT 'ZALO_ZNS',
+    ""RecipientTarget"" character varying(200) NOT NULL DEFAULT '',
+    ""IsEnabled"" boolean NOT NULL DEFAULT true,
+    ""SendCount"" integer NOT NULL DEFAULT 0,
+    ""LastDigestSummary"" character varying(600) NOT NULL DEFAULT '',
+    ""LastSentAtUtc"" timestamp with time zone NULL,
+    ""NextRunAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ""CreatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ""UpdatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_ReportPulseSubscriptions_Code\" ON \"dropshipops\".\"ReportPulseSubscriptions\" (\"Code\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_ReportPulseSubscriptions_IsEnabled\" ON \"dropshipops\".\"ReportPulseSubscriptions\" (\"IsEnabled\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_ReportPulseSubscriptions_NextRunAtUtc\" ON \"dropshipops\".\"ReportPulseSubscriptions\" (\"NextRunAtUtc\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""ThresholdAlertRules"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""Code"" character varying(40) NOT NULL,
+    ""RuleName"" character varying(180) NOT NULL,
+    ""MetricType"" character varying(40) NOT NULL DEFAULT 'COD_RETURN_RATE',
+    ""ComparisonOp"" character varying(12) NOT NULL DEFAULT 'GT',
+    ""ThresholdValue"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""ChannelFilter"" character varying(80) NOT NULL DEFAULT 'Tất cả',
+    ""Severity"" character varying(20) NOT NULL DEFAULT 'HIGH',
+    ""CooldownMinutes"" integer NOT NULL DEFAULT 60,
+    ""IsEnabled"" boolean NOT NULL DEFAULT true,
+    ""TriggerCount"" integer NOT NULL DEFAULT 0,
+    ""LastEvaluatedAtUtc"" timestamp with time zone NULL,
+    ""LastTriggeredAtUtc"" timestamp with time zone NULL,
+    ""CreatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ""UpdatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_ThresholdAlertRules_Code\" ON \"dropshipops\".\"ThresholdAlertRules\" (\"Code\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_ThresholdAlertRules_MetricType\" ON \"dropshipops\".\"ThresholdAlertRules\" (\"MetricType\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_ThresholdAlertRules_IsEnabled\" ON \"dropshipops\".\"ThresholdAlertRules\" (\"IsEnabled\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""ThresholdAlertEvents"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""EventCode"" character varying(48) NOT NULL,
+    ""RuleId"" integer NOT NULL DEFAULT 0,
+    ""RuleCode"" character varying(40) NOT NULL,
+    ""RuleName"" character varying(180) NOT NULL,
+    ""MetricType"" character varying(40) NOT NULL,
+    ""ActualValue"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""ThresholdValue"" numeric(18,2) NOT NULL DEFAULT 0,
+    ""Severity"" character varying(20) NOT NULL DEFAULT 'HIGH',
+    ""EntityRef"" character varying(80) NOT NULL DEFAULT '',
+    ""Summary"" character varying(500) NOT NULL,
+    ""Recommendation"" character varying(300) NOT NULL DEFAULT '',
+    ""Status"" character varying(24) NOT NULL DEFAULT 'OPEN',
+    ""TriggeredAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ""ResolvedAtUtc"" timestamp with time zone NULL
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_ThresholdAlertEvents_EventCode\" ON \"dropshipops\".\"ThresholdAlertEvents\" (\"EventCode\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_ThresholdAlertEvents_RuleId\" ON \"dropshipops\".\"ThresholdAlertEvents\" (\"RuleId\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_ThresholdAlertEvents_MetricType\" ON \"dropshipops\".\"ThresholdAlertEvents\" (\"MetricType\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_ThresholdAlertEvents_Status\" ON \"dropshipops\".\"ThresholdAlertEvents\" (\"Status\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_ThresholdAlertEvents_TriggeredAtUtc\" ON \"dropshipops\".\"ThresholdAlertEvents\" (\"TriggeredAtUtc\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""SavedBiViews"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""ViewCode"" character varying(48) NOT NULL,
+    ""Name"" character varying(140) NOT NULL,
+    ""ScreenKey"" character varying(60) NOT NULL DEFAULT 'reports',
+    ""ReportKey"" character varying(60) NOT NULL DEFAULT 'revenue-pnl',
+    ""FiltersJson"" text NOT NULL DEFAULT '{{}}',
+    ""CrossFiltersJson"" text NOT NULL DEFAULT '[]',
+    ""IsPinned"" boolean NOT NULL DEFAULT false,
+    ""OwnerKey"" character varying(120) NOT NULL DEFAULT 'public-workspace',
+    ""CreatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ""UpdatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_SavedBiViews_ViewCode\" ON \"dropshipops\".\"SavedBiViews\" (\"ViewCode\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_SavedBiViews_ScreenKey\" ON \"dropshipops\".\"SavedBiViews\" (\"ScreenKey\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_SavedBiViews_IsPinned\" ON \"dropshipops\".\"SavedBiViews\" (\"IsPinned\");",
+                @"
+CREATE TABLE IF NOT EXISTS ""dropshipops"".""SharedSnapshots"" (
+    ""Id"" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    ""SnapshotCode"" character varying(48) NOT NULL,
+    ""Title"" character varying(200) NOT NULL,
+    ""ReportKey"" character varying(60) NOT NULL DEFAULT 'revenue-pnl',
+    ""FiltersJson"" text NOT NULL DEFAULT '{{}}',
+    ""SummaryJson"" text NOT NULL DEFAULT '{{}}',
+    ""PayloadJson"" text NOT NULL DEFAULT '{{}}',
+    ""CreatedBy"" character varying(120) NOT NULL DEFAULT 'Chủ Shop Public',
+    ""ExpiresAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ""CreatedAtUtc"" timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ""ViewCount"" integer NOT NULL DEFAULT 0,
+    ""IsRevoked"" boolean NOT NULL DEFAULT false
+);",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_SharedSnapshots_SnapshotCode\" ON \"dropshipops\".\"SharedSnapshots\" (\"SnapshotCode\");",
+                "CREATE INDEX IF NOT EXISTS \"IX_SharedSnapshots_ExpiresAtUtc\" ON \"dropshipops\".\"SharedSnapshots\" (\"ExpiresAtUtc\");"
             };
 
             try

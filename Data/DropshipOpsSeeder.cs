@@ -26,6 +26,7 @@ public static class DropshipOpsSeeder
         await DeepOpsSeeder.SeedAsync(db, ct);
         await EnsureTicketStampWarrantyRecordsAsync(db, ct);
         await EnsureSeededRenderedVideosAsync(db, ct);
+        await SeedBiGovernanceAsync(db, now, ct);
     }
 
     private static async Task SeedWorkflowsAsync(AppDbContext db, DateTime now, CancellationToken ct)
@@ -675,5 +676,252 @@ public static class DropshipOpsSeeder
         if (category.Contains("Chăm sóc", StringComparison.OrdinalIgnoreCase)) return "9019.10.10";
         if (category.Contains("Decor", StringComparison.OrdinalIgnoreCase)) return "9405.42.90";
         return "3926.90.99";
+    }
+
+    private static async Task SeedBiGovernanceAsync(AppDbContext db, DateTime now, CancellationToken ct)
+    {
+        if (!await db.ReportPulseSubscriptions.AnyAsync(ct))
+        {
+            db.ReportPulseSubscriptions.AddRange(
+                new ReportPulseSubscription
+                {
+                    Code = "PULSE-PNL-DAILY",
+                    Name = "Báo cáo nhanh Doanh thu & Lãi ròng P&L 08:00 sáng",
+                    ReportKey = "revenue-pnl",
+                    ChannelFilter = "Tất cả",
+                    CategoryFilter = "Tất cả",
+                    Cadence = "DAILY",
+                    ScheduleTimeUtc = "01:00",
+                    DayOfWeek = "MON",
+                    DeliveryChannel = "ZALO_ZNS",
+                    RecipientTarget = "Chủ Shop · Zalo OA 0903***881",
+                    IsEnabled = true,
+                    SendCount = 14,
+                    LastSentAtUtc = now.AddHours(-6),
+                    NextRunAtUtc = now.AddHours(18),
+                    LastDigestSummary = "Doanh thu đã xác nhận 25 đơn · Lãi ròng sau phí sàn & ship đạt 24.6% · 2 đơn rủi ro COD cần gọi xác nhận.",
+                    CreatedAtUtc = now.AddDays(-14),
+                    UpdatedAtUtc = now.AddHours(-6)
+                },
+                new ReportPulseSubscription
+                {
+                    Code = "PULSE-COD-WEEKLY",
+                    Name = "Tổng hợp Hoàn COD & Chuyển đổi VietQR đầu tuần",
+                    ReportKey = "cod-fulfillment",
+                    ChannelFilter = "Facebook Ads",
+                    CategoryFilter = "Tất cả",
+                    Cadence = "WEEKLY",
+                    ScheduleTimeUtc = "01:30",
+                    DayOfWeek = "MON",
+                    DeliveryChannel = "EMAIL",
+                    RecipientTarget = "ops-lead@dropshipopsvn.vn",
+                    IsEnabled = true,
+                    SendCount = 4,
+                    LastSentAtUtc = now.AddDays(-2),
+                    NextRunAtUtc = now.AddDays(5),
+                    LastDigestSummary = "Tỷ lệ hoàn COD toàn shop 11.8% (Facebook Ads cao nhất) · 6 đơn đã chuyển đổi VietQR thành công.",
+                    CreatedAtUtc = now.AddDays(-28),
+                    UpdatedAtUtc = now.AddDays(-2)
+                },
+                new ReportPulseSubscription
+                {
+                    Code = "PULSE-STOCK-HOURLY",
+                    Name = "Cảnh báo Tồn kho Sắp Cạn & Biên SKU 5 Kênh",
+                    ReportKey = "inventory-aging",
+                    ChannelFilter = "Tất cả",
+                    CategoryFilter = "Công nghệ & Desk Setup",
+                    Cadence = "HOURLY",
+                    ScheduleTimeUtc = "00:00",
+                    DayOfWeek = "MON",
+                    DeliveryChannel = "IN_APP",
+                    RecipientTarget = "Kho Thủ Đức + Supply Chain",
+                    IsEnabled = true,
+                    SendCount = 32,
+                    LastSentAtUtc = now.AddMinutes(-45),
+                    NextRunAtUtc = now.AddMinutes(15),
+                    LastDigestSummary = "2 lô hàng dưới ngưỡng an toàn <= 50 sản phẩm · Tỷ giá CNY/VND 3.550đ.",
+                    CreatedAtUtc = now.AddDays(-7),
+                    UpdatedAtUtc = now.AddMinutes(-45)
+                });
+            await db.SaveChangesAsync(ct);
+        }
+
+        if (!await db.ThresholdAlertRules.AnyAsync(ct))
+        {
+            var rules = new List<ThresholdAlertRule>
+            {
+                new()
+                {
+                    Code = "RULE-COD-RETURN",
+                    RuleName = "Cảnh báo Tỷ lệ Hoàn COD vượt ngưỡng 10%",
+                    MetricType = "COD_RETURN_RATE",
+                    ComparisonOp = "GT",
+                    ThresholdValue = 10.0m,
+                    ChannelFilter = "Tất cả",
+                    Severity = "CRITICAL",
+                    CooldownMinutes = 60,
+                    IsEnabled = true,
+                    TriggerCount = 3,
+                    LastEvaluatedAtUtc = now.AddMinutes(-20),
+                    LastTriggeredAtUtc = now.AddHours(-2),
+                    CreatedAtUtc = now.AddDays(-14),
+                    UpdatedAtUtc = now.AddHours(-2)
+                },
+                new()
+                {
+                    Code = "RULE-MARGIN-DROP",
+                    RuleName = "Cảnh báo Biên Lãi Ròng SKU tụt dưới 15%",
+                    MetricType = "MARGIN_DROP",
+                    ComparisonOp = "LT",
+                    ThresholdValue = 15.0m,
+                    ChannelFilter = "TikTok Shop",
+                    Severity = "HIGH",
+                    CooldownMinutes = 120,
+                    IsEnabled = true,
+                    TriggerCount = 2,
+                    LastEvaluatedAtUtc = now.AddMinutes(-20),
+                    LastTriggeredAtUtc = now.AddHours(-5),
+                    CreatedAtUtc = now.AddDays(-12),
+                    UpdatedAtUtc = now.AddHours(-5)
+                },
+                new()
+                {
+                    Code = "RULE-SKU-STOCKOUT",
+                    RuleName = "Cảnh báo Cạn tồn kho Lô hàng (<= 55 sản phẩm)",
+                    MetricType = "SKU_STOCKOUT",
+                    ComparisonOp = "LTE",
+                    ThresholdValue = 55m,
+                    ChannelFilter = "Tất cả",
+                    Severity = "HIGH",
+                    CooldownMinutes = 90,
+                    IsEnabled = true,
+                    TriggerCount = 4,
+                    LastEvaluatedAtUtc = now.AddMinutes(-20),
+                    LastTriggeredAtUtc = now.AddHours(-1),
+                    CreatedAtUtc = now.AddDays(-10),
+                    UpdatedAtUtc = now.AddHours(-1)
+                }
+            };
+            db.ThresholdAlertRules.AddRange(rules);
+            await db.SaveChangesAsync(ct);
+
+            if (!await db.ThresholdAlertEvents.AnyAsync(ct))
+            {
+                db.ThresholdAlertEvents.AddRange(
+                    new ThresholdAlertEvent
+                    {
+                        EventCode = "EVT-COD-2612-01",
+                        RuleId = rules[0].Id,
+                        RuleCode = rules[0].Code,
+                        RuleName = rules[0].RuleName,
+                        MetricType = "COD_RETURN_RATE",
+                        ActualValue = 11.8m,
+                        ThresholdValue = 10.0m,
+                        Severity = "CRITICAL",
+                        EntityRef = "Facebook Ads / COD",
+                        Summary = "Tỷ lệ hoàn COD hiện tại đạt 11.8% (vượt ngưỡng 10.0%). Kênh Facebook Ads & đơn tỉnh xa có điểm rủi ro cao.",
+                        Recommendation = "Bật lọc ZNS xác nhận đơn RiskScore > 60 và tặng voucher 15.000đ chuyển VietQR trước khi xuất kho.",
+                        Status = "OPEN",
+                        TriggeredAtUtc = now.AddHours(-2)
+                    },
+                    new ThresholdAlertEvent
+                    {
+                        EventCode = "EVT-MRG-2612-02",
+                        RuleId = rules[1].Id,
+                        RuleCode = rules[1].Code,
+                        RuleName = rules[1].RuleName,
+                        MetricType = "MARGIN_DROP",
+                        ActualValue = 11.4m,
+                        ThresholdValue = 15.0m,
+                        Severity = "HIGH",
+                        EntityRef = "AUTO-VAC-12KPA",
+                        Summary = "SKU AUTO-VAC-12KPA có biên ròng dự kiến giảm còn 11.4% (< 15.0%) do phí sàn TikTok Shop + phí hoàn COD.",
+                        Recommendation = "Tăng giá bán lên 449.000đ hoặc đóng gói combo phụ kiện để nâng AOV & giữ biên >= 18%.",
+                        Status = "OPEN",
+                        TriggeredAtUtc = now.AddHours(-5)
+                    },
+                    new ThresholdAlertEvent
+                    {
+                        EventCode = "EVT-STK-2612-03",
+                        RuleId = rules[2].Id,
+                        RuleCode = rules[2].Code,
+                        RuleName = rules[2].RuleName,
+                        MetricType = "SKU_STOCKOUT",
+                        ActualValue = 38m,
+                        ThresholdValue = 55m,
+                        Severity = "HIGH",
+                        EntityRef = "PET-STEAM-BRUSH",
+                        Summary = "Lô PET-STEAM-BRUSH tại Kho Thủ Đức còn 38 sản phẩm (<= 55 sp), dự kiến hết hàng trong 4 ngày.",
+                        Recommendation = "Lập PO tái đặt hàng 300 chiếc với xưởng 1688 ngay hôm nay theo đường chính ngạch C/O Form E.",
+                        Status = "ACKNOWLEDGED",
+                        TriggeredAtUtc = now.AddHours(-1)
+                    });
+                await db.SaveChangesAsync(ct);
+            }
+        }
+
+        if (!await db.SavedBiViews.AnyAsync(ct))
+        {
+            db.SavedBiViews.AddRange(
+                new SavedBiView
+                {
+                    ViewCode = "VIEW-TIKTOK-PNL",
+                    Name = "Lãi ròng TikTok Shop (Chuẩn 2026)",
+                    ScreenKey = "reports",
+                    ReportKey = "revenue-pnl",
+                    FiltersJson = "{\"channel\":\"TikTok Shop\",\"category\":\"Tất cả\",\"q\":\"\"}",
+                    CrossFiltersJson = "[{\"dimension\":\"channel\",\"value\":\"TikTok Shop\",\"label\":\"Kênh: TikTok Shop\"}]",
+                    IsPinned = true,
+                    OwnerKey = "public-workspace",
+                    CreatedAtUtc = now.AddDays(-5),
+                    UpdatedAtUtc = now.AddDays(-1)
+                },
+                new SavedBiView
+                {
+                    ViewCode = "VIEW-COD-FBADS",
+                    Name = "Soi đơn Hoàn COD · Facebook Ads",
+                    ScreenKey = "reports",
+                    ReportKey = "cod-fulfillment",
+                    FiltersJson = "{\"channel\":\"Facebook Ads\",\"category\":\"Tất cả\",\"q\":\"\"}",
+                    CrossFiltersJson = "[{\"dimension\":\"channel\",\"value\":\"Facebook Ads\",\"label\":\"Kênh: Facebook Ads\"}]",
+                    IsPinned = true,
+                    OwnerKey = "public-workspace",
+                    CreatedAtUtc = now.AddDays(-4),
+                    UpdatedAtUtc = now.AddHours(-10)
+                },
+                new SavedBiView
+                {
+                    ViewCode = "VIEW-DASH-EXEC",
+                    Name = "Tổng quan Điều hành · Tồn kho & Đơn rủi ro",
+                    ScreenKey = "overview",
+                    ReportKey = "revenue-pnl",
+                    FiltersJson = "{\"channel\":\"Tất cả\",\"category\":\"Công nghệ & Desk Setup\"}",
+                    CrossFiltersJson = "[{\"dimension\":\"category\",\"value\":\"Công nghệ & Desk Setup\",\"label\":\"Ngành: Công nghệ & Desk Setup\"}]",
+                    IsPinned = false,
+                    OwnerKey = "public-workspace",
+                    CreatedAtUtc = now.AddDays(-3),
+                    UpdatedAtUtc = now.AddHours(-6)
+                });
+            await db.SaveChangesAsync(ct);
+        }
+
+        if (!await db.SharedSnapshots.AnyAsync(ct))
+        {
+            db.SharedSnapshots.Add(new SharedSnapshot
+            {
+                SnapshotCode = "SNAP-2612-DEMO",
+                Title = "Báo cáo Điều hành Tuần — Doanh thu & Biên Ròng DropshipOpsVN",
+                ReportKey = "revenue-pnl",
+                FiltersJson = "{\"channel\":\"Tất cả\",\"category\":\"Tất cả\"}",
+                SummaryJson = "{\"totalOrders\":25,\"revenueVnd\":19450000,\"netProfitVnd\":4820000,\"codReturnRatePct\":11.8}",
+                PayloadJson = "{\"note\":\"Ảnh chụp dữ liệu đối soát nội bộ tuần 50/2026.\"}",
+                CreatedBy = "Chủ Shop Public",
+                ExpiresAtUtc = now.AddDays(30),
+                CreatedAtUtc = now.AddHours(-3),
+                ViewCount = 2,
+                IsRevoked = false
+            });
+            await db.SaveChangesAsync(ct);
+        }
     }
 }
