@@ -31,7 +31,7 @@ public static class DropshipOpsSeeder
     private static async Task SeedWorkflowsAsync(AppDbContext db, DateTime now, CancellationToken ct)
     {
         var existingCodes = new HashSet<string>(
-            await db.DropshipWorkflows.Select(x => x.Code).ToListAsync(ct),
+            await db.DropshipWorkflows.AsNoTracking().Select(x => x.Code).ToListAsync(ct),
             StringComparer.OrdinalIgnoreCase);
 
         var definitions = new List<DropshipWorkflow>
@@ -238,7 +238,7 @@ public static class DropshipOpsSeeder
     private static async Task SeedOrdersAsync(AppDbContext db, OrderCodService codService, DateTime now, CancellationToken ct)
     {
         var existingCodes = new HashSet<string>(
-            await db.DropshipOrders.Select(x => x.OrderCode).ToListAsync(ct),
+            await db.DropshipOrders.AsNoTracking().Select(x => x.OrderCode).ToListAsync(ct),
             StringComparer.OrdinalIgnoreCase);
 
         var offers = await db.SupplierOffers.AsNoTracking().ToDictionaryAsync(x => x.SkuCode, StringComparer.OrdinalIgnoreCase, ct);
@@ -336,7 +336,7 @@ public static class DropshipOpsSeeder
     private static async Task SeedKocCampaignsAsync(AppDbContext db, DateTime now, CancellationToken ct)
     {
         var existingCodes = new HashSet<string>(
-            await db.KocCampaigns.Select(x => x.CampaignCode).ToListAsync(ct),
+            await db.KocCampaigns.AsNoTracking().Select(x => x.CampaignCode).ToListAsync(ct),
             StringComparer.OrdinalIgnoreCase);
 
         var offers = await db.SupplierOffers.AsNoTracking().ToDictionaryAsync(x => x.SkuCode, StringComparer.OrdinalIgnoreCase, ct);
@@ -439,7 +439,7 @@ public static class DropshipOpsSeeder
     private static async Task SeedAfterSalesTicketsAsync(AppDbContext db, DateTime now, CancellationToken ct)
     {
         var existingCodes = new HashSet<string>(
-            await db.AfterSalesTickets.Select(x => x.TicketCode).ToListAsync(ct),
+            await db.AfterSalesTickets.AsNoTracking().Select(x => x.TicketCode).ToListAsync(ct),
             StringComparer.OrdinalIgnoreCase);
 
         var offers = await db.SupplierOffers.AsNoTracking().ToDictionaryAsync(x => x.SkuCode, StringComparer.OrdinalIgnoreCase, ct);

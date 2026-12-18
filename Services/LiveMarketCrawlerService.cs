@@ -169,7 +169,7 @@ public sealed class LiveMarketCrawlerService
             if (fetchedAlerts.Count > 0)
             {
                 var existingTitles = new HashSet<string>(
-                    await db.MarketTrendAlerts.Select(x => x.Title).ToListAsync(ct),
+                    await db.MarketTrendAlerts.AsNoTracking().Select(x => x.Title).ToListAsync(ct),
                     StringComparer.OrdinalIgnoreCase);
 
                 var toInsert = fetchedAlerts

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using VinaCore.Core.Consent;
 
 namespace DropshipOpsVN.Controllers;
 
@@ -17,9 +18,9 @@ public class WorkspaceOpsController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly DatabaseReadyState _readyState;
-    private readonly ConsentStoreService _consentStore;
+    private readonly VinaConsentStore _consentStore;
 
-    public WorkspaceOpsController(AppDbContext db, DatabaseReadyState readyState, ConsentStoreService consentStore)
+    public WorkspaceOpsController(AppDbContext db, DatabaseReadyState readyState, VinaConsentStore consentStore)
     {
         _db = db;
         _readyState = readyState;
@@ -46,7 +47,7 @@ public class WorkspaceOpsController : ControllerBase
             return BadRequest(new
             {
                 error = "CONSENT_TIER1_REQUIRED",
-                message = ConsentStoreService.RequiredErrorMessage
+                message = VinaConsentValidator.RequiredErrorMessage
             });
         }
 
@@ -88,7 +89,7 @@ public class WorkspaceOpsController : ControllerBase
                 SystemCode: "DropshipOpsVN",
                 ConsentProfileAndLogin: req.ConsentProfileAndLogin,
                 ConsentPreferencesAndAiHistory: req.ConsentPreferencesAndAiHistory,
-                PolicyVersion: ConsentPolicyDto.Default.PolicyVersion),
+                PolicyVersion: VinaConsentPolicy.Default.PolicyVersion),
             ip,
             ua,
             ct);

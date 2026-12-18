@@ -55,7 +55,6 @@ builder.Services.AddSingleton<DropshipExportService>();
 builder.Services.AddSingleton<Tt78HiloXmlService>();
 builder.Services.AddSingleton<OperationsDeepService>();
 builder.Services.AddSingleton<FinanceOpsService>();
-builder.Services.AddSingleton<ConsentStoreService>();
 builder.Services.AddSingleton<Nd117TaxService>();
 builder.Services.AddHostedService<MediaGarbageCollectorService>();
 

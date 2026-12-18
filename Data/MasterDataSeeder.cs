@@ -28,7 +28,7 @@ public static class MasterDataSeeder
     private static async Task SeedCategoriesAsync(AppDbContext db, DateTime now, CancellationToken ct)
     {
         var existing = new HashSet<string>(
-            await db.MasterCategories.Select(x => x.CategoryCode).ToListAsync(ct),
+            await db.MasterCategories.AsNoTracking().Select(x => x.CategoryCode).ToListAsync(ct),
             StringComparer.OrdinalIgnoreCase);
 
         var items = new List<MasterCategory>
@@ -61,7 +61,7 @@ public static class MasterDataSeeder
     private static async Task SeedSuppliersAsync(AppDbContext db, DateTime now, CancellationToken ct)
     {
         var existing = new HashSet<string>(
-            await db.MasterSuppliers.Select(x => x.SupplierCode).ToListAsync(ct),
+            await db.MasterSuppliers.AsNoTracking().Select(x => x.SupplierCode).ToListAsync(ct),
             StringComparer.OrdinalIgnoreCase);
 
         var items = new List<MasterSupplier>
@@ -95,7 +95,7 @@ public static class MasterDataSeeder
     private static async Task SeedProductsAsync(AppDbContext db, DateTime now, CancellationToken ct)
     {
         var existing = new HashSet<string>(
-            await db.MasterProducts.Select(x => x.SkuCode).ToListAsync(ct),
+            await db.MasterProducts.AsNoTracking().Select(x => x.SkuCode).ToListAsync(ct),
             StringComparer.OrdinalIgnoreCase);
 
         var items = new List<MasterProduct>
@@ -185,7 +185,7 @@ public static class MasterDataSeeder
     private static async Task SeedWarehousesAsync(AppDbContext db, DateTime now, CancellationToken ct)
     {
         var existing = new HashSet<string>(
-            await db.MasterWarehouses.Select(x => x.Code).ToListAsync(ct),
+            await db.MasterWarehouses.AsNoTracking().Select(x => x.Code).ToListAsync(ct),
             StringComparer.OrdinalIgnoreCase);
 
         var items = new List<MasterWarehouse>
@@ -215,7 +215,7 @@ public static class MasterDataSeeder
     private static async Task SeedSalesChannelsAsync(AppDbContext db, DateTime now, CancellationToken ct)
     {
         var existing = new HashSet<string>(
-            await db.MasterSalesChannels.Select(x => x.ChannelCode).ToListAsync(ct),
+            await db.MasterSalesChannels.AsNoTracking().Select(x => x.ChannelCode).ToListAsync(ct),
             StringComparer.OrdinalIgnoreCase);
 
         var items = new List<MasterSalesChannel>
@@ -241,7 +241,7 @@ public static class MasterDataSeeder
     private static async Task SeedCustomersAsync(AppDbContext db, DateTime now, CancellationToken ct)
     {
         var existing = new HashSet<string>(
-            await db.MasterCustomers.Select(x => x.CustomerCode).ToListAsync(ct),
+            await db.MasterCustomers.AsNoTracking().Select(x => x.CustomerCode).ToListAsync(ct),
             StringComparer.OrdinalIgnoreCase);
 
         var items = new List<MasterCustomer>
@@ -277,7 +277,7 @@ public static class MasterDataSeeder
     private static async Task SeedKocCreatorsAsync(AppDbContext db, DateTime now, CancellationToken ct)
     {
         var existing = new HashSet<string>(
-            await db.MasterKocCreators.Select(x => x.CreatorCode).ToListAsync(ct),
+            await db.MasterKocCreators.AsNoTracking().Select(x => x.CreatorCode).ToListAsync(ct),
             StringComparer.OrdinalIgnoreCase);
 
         var items = new List<MasterKocCreator>
@@ -309,7 +309,7 @@ public static class MasterDataSeeder
     private static async Task SeedPriceCombosAsync(AppDbContext db, DateTime now, CancellationToken ct)
     {
         var existing = new HashSet<string>(
-            await db.MasterPriceCombos.Select(x => x.PriceCode).ToListAsync(ct),
+            await db.MasterPriceCombos.AsNoTracking().Select(x => x.PriceCode).ToListAsync(ct),
             StringComparer.OrdinalIgnoreCase);
 
         var items = new List<MasterPriceCombo>
@@ -339,7 +339,7 @@ public static class MasterDataSeeder
     private static async Task SeedTaxFxRulesAsync(AppDbContext db, DateTime now, CancellationToken ct)
     {
         var existing = new HashSet<string>(
-            await db.MasterTaxFxRules.Select(x => x.RuleCode).ToListAsync(ct),
+            await db.MasterTaxFxRules.AsNoTracking().Select(x => x.RuleCode).ToListAsync(ct),
             StringComparer.OrdinalIgnoreCase);
 
         var items = new List<MasterTaxFxRule>
@@ -367,7 +367,7 @@ public static class MasterDataSeeder
     private static async Task SeedReturnSlaTemplatesAsync(AppDbContext db, DateTime now, CancellationToken ct)
     {
         var existing = new HashSet<string>(
-            await db.MasterReturnSlaTemplates.Select(x => x.TemplateCode).ToListAsync(ct),
+            await db.MasterReturnSlaTemplates.AsNoTracking().Select(x => x.TemplateCode).ToListAsync(ct),
             StringComparer.OrdinalIgnoreCase);
 
         var items = new List<MasterReturnSlaTemplate>

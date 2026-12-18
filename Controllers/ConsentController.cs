@@ -1,8 +1,8 @@
 using System.Security.Claims;
 using System.Text.Json;
-using DropshipOpsVN.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using VinaCore.Core.Consent;
 
 namespace DropshipOpsVN.Controllers;
 
@@ -13,15 +13,35 @@ namespace DropshipOpsVN.Controllers;
 [Route("api/v1/consent")]
 public sealed class ConsentController : ControllerBase
 {
-    private readonly ConsentStoreService _store;
+    private static readonly VinaConsentPolicy AppPolicy = new(
+        Title: "Chính sách Bảo vệ & Lưu trữ Dữ liệu Cá nhân DropshipOpsVN",
+        Tier1Description: "Tôi đồng ý cho hệ thống DropshipOpsVN lưu trữ và sử dụng thông tin cá nhân (Họ tên, Email, Số điện thoại, Vai trò Shop và thông tin phiên) để khởi tạo Workspace Public và phục vụ vận hành nghiệp vụ theo Nghị định 13/2023/NĐ-CP.",
+        Tier2Description: "Cho phép ghi nhớ tùy chỉnh giao diện (ngôn ngữ, bộ lọc SKU, chế độ xem) và lịch sử thiết lập trợ lý vận hành theo tài khoản Shop của tôi.",
+        DataCollected:
+        [
+            "Họ và tên, Email, Số điện thoại liên hệ vận hành Shop",
+            "Vai trò công việc (Chủ Shop, Mua hàng, Kho, CSKH, Kế toán, Marketing/KOC)",
+            "Nhật ký đồng thuận & xác thực phiên (Thời điểm UTC, Địa chỉ IP, User-Agent)",
+            "Tùy chọn giao diện & bộ lọc phân tích (chỉ lưu khi bật Mức 2)"
+        ],
+        RetentionPeriod: "Trong suốt thời gian Workspace hoạt động và tối đa 12 tháng sau khi yêu cầu xóa/hủy theo quy định kế toán - thuế Việt Nam.",
+        UserRights:
+        [
+            "Quyền được biết và xem lại lịch sử đồng thuận",
+            "Quyền tải xuống bản sao dữ liệu cá nhân (JSON)",
+            "Quyền rút lại đồng thuận Mức 2 (tùy chọn) hoặc toàn bộ bất cứ lúc nào",
+            "Quyền khiếu nại và yêu cầu chỉnh sửa/xóa dữ liệu theo NĐ 13/2023/NĐ-CP"
+        ]);
 
-    public ConsentController(ConsentStoreService store)
+    private readonly VinaConsentStore _store;
+
+    public ConsentController(VinaConsentStore store)
     {
         _store = store;
     }
 
     [HttpGet("policy")]
-    public IActionResult GetPolicy() => Ok(ConsentPolicyDto.Default);
+    public IActionResult GetPolicy() => Ok(AppPolicy);
 
     [HttpGet("me")]
     public async Task<IActionResult> GetMyConsent(
@@ -38,7 +58,7 @@ public sealed class ConsentController : ControllerBase
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> AcceptConsent([FromBody] AcceptConsentRequest request, CancellationToken ct)
     {
-        var check = ConsentStoreService.ValidateAcceptRequest(request);
+        var check = VinaConsentValidator.ValidateRequest(request);
         if (!check.IsValid)
         {
             return BadRequest(new
