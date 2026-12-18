@@ -56,6 +56,7 @@ public sealed class AlertEvaluationWorker(
 
             var now = DateTime.UtcNow;
             var duePulses = await db.ReportPulseSubscriptions
+                .AsTracking() // vinacore:tracked-write
                 .Where(p => p.IsEnabled && p.NextRunAtUtc <= now)
                 .OrderBy(p => p.NextRunAtUtc)
                 .Take(10)
