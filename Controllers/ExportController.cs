@@ -343,12 +343,17 @@ public class ExportController : ControllerBase
         return File(bytes, PdfMimeType, $"DropshipOpsVN-OpsDeep-{section}-{DateTime.UtcNow:yyyyMMdd}.pdf");
     }
 
+    private const int MaxTableExportColumns = 50;
+    private const int MaxTableExportRows = 5000;
+
     [Authorize]
     [HttpPost("table.xlsx")]
     [EnableRateLimiting("public-write")]
     public IActionResult ExportTableXlsx([FromBody] DropshipExportTableRequest request)
     {
         if (request == null) return BadRequest(new { message = "Thiếu dữ liệu xuất Excel." });
+        var boundsError = ValidateTableExportBounds(request);
+        if (boundsError != null) return BadRequest(new { message = boundsError });
         var bytes = _export.ExportTableWorkbook(request);
         var baseName = SanitizeDownloadBase(request.FileName, "DropshipOpsVN-BaoCao");
         return File(bytes, XlsxMimeType, $"{baseName}-{DateTime.UtcNow:yyyyMMdd}.xlsx");
@@ -360,9 +365,20 @@ public class ExportController : ControllerBase
     public IActionResult ExportTablePdf([FromBody] DropshipExportTableRequest request)
     {
         if (request == null) return BadRequest(new { message = "Thiếu dữ liệu xuất PDF." });
+        var boundsError = ValidateTableExportBounds(request);
+        if (boundsError != null) return BadRequest(new { message = boundsError });
         var bytes = _export.ExportTablePdf(request);
         var baseName = SanitizeDownloadBase(request.FileName, "DropshipOpsVN-BaoCao");
         return File(bytes, PdfMimeType, $"{baseName}-{DateTime.UtcNow:yyyyMMdd}.pdf");
+    }
+
+    private static string? ValidateTableExportBounds(DropshipExportTableRequest request)
+    {
+        if (request.Columns != null && request.Columns.Count > MaxTableExportColumns)
+            return $"Số cột xuất vượt quá giới hạn cho phép ({MaxTableExportColumns}).";
+        if (request.Rows != null && request.Rows.Count > MaxTableExportRows)
+            return $"Số dòng xuất vượt quá giới hạn cho phép ({MaxTableExportRows}).";
+        return null;
     }
 
     private static string SanitizeDownloadBase(string? raw, string fallback)

@@ -317,6 +317,20 @@ public sealed class BiPulseController : ControllerBase
     }
 
     [Authorize]
+    [HttpDelete("alert-rules/{id:int}")]
+    [EnableRateLimiting("public-write")]
+    public async Task<IActionResult> DeleteAlertRule(int id, CancellationToken ct = default)
+    {
+        if (!_readyState.IsReady) return StatusCode(503, new { message = "DB đang khởi tạo." });
+        var entity = await _db.ThresholdAlertRules.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (entity == null) return NotFound(new { message = $"Không tìm thấy quy tắc #{id}." });
+
+        _db.ThresholdAlertRules.Remove(entity);
+        await _db.SaveChangesAsync(ct);
+        return Ok(new { deleted = true, id });
+    }
+
+    [Authorize]
     [HttpPost("alert-rules/evaluate")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> EvaluateRulesNow(CancellationToken ct = default)

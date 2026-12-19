@@ -508,20 +508,30 @@ public sealed class FinanceOpsService
 
     public async Task<Tt78HiloPreviewResponse?> Build04SsXmlAsync(AppDbContext db, int id, string? reason, CancellationToken ct)
     {
-        var doc = await db.EInvoiceDocuments.FirstOrDefaultAsync(x => x.Id == id, ct);
+        var doc = await db.EInvoiceDocuments.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
         if (doc == null) return null;
 
-        if (!string.IsNullOrWhiteSpace(reason))
-        {
-            doc.AdjustmentReason = reason.Trim();
-            doc.XmlType = "TT78_04SS_ADJUST";
-            doc.Status = "ADJUSTED_04SS";
-            doc.OriginalInvoiceNo = string.IsNullOrWhiteSpace(doc.OriginalInvoiceNo) ? doc.InvoiceNo : doc.OriginalInvoiceNo;
-            doc.UpdatedAtUtc = DateTime.UtcNow;
-            await db.SaveChangesAsync(ct);
-        }
-
         return _tt78Xml.Build04SsAdjustmentForEInvoice(doc, reason);
+    }
+
+    public async Task<(bool Ok, string? Error, object? Result)> Adjust04SsAsync(AppDbContext db, int id, string? reason, CancellationToken ct)
+    {
+        var doc = await db.EInvoiceDocuments.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (doc == null) return (false, $"Không tìm thấy HĐĐT #{id}.", null);
+
+        var trimmedReason = string.IsNullOrWhiteSpace(reason)
+            ? (!string.IsNullOrWhiteSpace(doc.AdjustmentReason) ? doc.AdjustmentReason : $"Điều chỉnh giảm do hoàn trễ đơn hàng {doc.OrderCode}")
+            : reason.Trim();
+
+        doc.AdjustmentReason = trimmedReason;
+        doc.XmlType = "TT78_04SS_ADJUST";
+        doc.Status = "ADJUSTED_04SS";
+        doc.OriginalInvoiceNo = string.IsNullOrWhiteSpace(doc.OriginalInvoiceNo) ? doc.InvoiceNo : doc.OriginalInvoiceNo;
+        doc.UpdatedAtUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+
+        var preview = _tt78Xml.Build04SsAdjustmentForEInvoice(doc, trimmedReason);
+        return (true, null, new { document = doc, preview });
     }
 }
 
@@ -557,4 +567,9 @@ public sealed class ApplyMarginActionRequest
 public sealed class UpdateDisputeStatusRequest
 {
     public string Status { get; set; } = "SUBMITTED";
+}
+
+public sealed class Adjust04SsRequest
+{
+    public string? Reason { get; set; }
 }

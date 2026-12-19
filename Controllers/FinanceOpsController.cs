@@ -146,4 +146,14 @@ public class FinanceOpsController : ControllerBase
         if (preview == null) return NotFound(new { message = $"Không tìm thấy HĐĐT #{id}." });
         return Ok(preview);
     }
+
+    [Authorize]
+    [HttpPost("tt78/{id:int}/04ss-adjust")]
+    [EnableRateLimiting("public-write")]
+    public async Task<IActionResult> Adjust04Ss(int id, [FromBody] Adjust04SsRequest? req, CancellationToken ct)
+    {
+        if (!_readyState.IsReady) return StatusCode(503, new { message = "DB đang khởi tạo." });
+        var (ok, err, res) = await _svc.Adjust04SsAsync(_db, id, req?.Reason, ct);
+        return ok ? Ok(res) : NotFound(new { message = err });
+    }
 }
