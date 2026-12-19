@@ -343,7 +343,7 @@ public class ExportController : ControllerBase
         return File(bytes, PdfMimeType, $"DropshipOpsVN-OpsDeep-{section}-{DateTime.UtcNow:yyyyMMdd}.pdf");
     }
 
-    [AllowAnonymous]
+    [Authorize]
     [HttpPost("table.xlsx")]
     [EnableRateLimiting("public-write")]
     public IActionResult ExportTableXlsx([FromBody] DropshipExportTableRequest request)
@@ -354,7 +354,7 @@ public class ExportController : ControllerBase
         return File(bytes, XlsxMimeType, $"{baseName}-{DateTime.UtcNow:yyyyMMdd}.xlsx");
     }
 
-    [AllowAnonymous]
+    [Authorize]
     [HttpPost("table.pdf")]
     [EnableRateLimiting("public-write")]
     public IActionResult ExportTablePdf([FromBody] DropshipExportTableRequest request)
