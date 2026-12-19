@@ -230,7 +230,7 @@ public class AfterSalesController : ControllerBase
         return Ok(ticket);
     }
 
-    [Authorize]
+    [AllowAnonymous]
     [HttpPost("sub-label")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> GenerateNd43SubLabel(

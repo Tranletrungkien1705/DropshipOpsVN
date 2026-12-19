@@ -3,6 +3,7 @@ using DropshipOpsVN.Data;
 using DropshipOpsVN.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace DropshipOpsVN.Controllers;
 
@@ -342,8 +343,9 @@ public class ExportController : ControllerBase
         return File(bytes, PdfMimeType, $"DropshipOpsVN-OpsDeep-{section}-{DateTime.UtcNow:yyyyMMdd}.pdf");
     }
 
-    [Authorize]
+    [AllowAnonymous]
     [HttpPost("table.xlsx")]
+    [EnableRateLimiting("public-write")]
     public IActionResult ExportTableXlsx([FromBody] DropshipExportTableRequest request)
     {
         if (request == null) return BadRequest(new { message = "Thiếu dữ liệu xuất Excel." });
@@ -352,8 +354,9 @@ public class ExportController : ControllerBase
         return File(bytes, XlsxMimeType, $"{baseName}-{DateTime.UtcNow:yyyyMMdd}.xlsx");
     }
 
-    [Authorize]
+    [AllowAnonymous]
     [HttpPost("table.pdf")]
+    [EnableRateLimiting("public-write")]
     public IActionResult ExportTablePdf([FromBody] DropshipExportTableRequest request)
     {
         if (request == null) return BadRequest(new { message = "Thiếu dữ liệu xuất PDF." });

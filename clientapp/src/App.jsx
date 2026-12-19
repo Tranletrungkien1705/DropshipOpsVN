@@ -246,7 +246,7 @@ function AppShell() {
         setCmdOpen((v) => !v);
       }
     }
-    function onPopState() {
+    function onPopState(e) {
       const p = window.location.pathname.toLowerCase();
       if (p.startsWith('/nd117-tax')) {
         setActiveTab('nd117-tax');
@@ -254,6 +254,12 @@ function AppShell() {
       } else if (p.startsWith('/verify')) {
         setActiveTab('finance-law');
         setSubView('verify-qr');
+      } else if (e?.state?.tab && e?.state?.sub) {
+        setActiveTab(e.state.tab);
+        setSubView(e.state.sub);
+      } else {
+        setActiveTab('overview');
+        setSubView('command-center');
       }
     }
     window.addEventListener('keydown', onKeyDown);
@@ -415,9 +421,9 @@ function AppShell() {
       const isNd117Target = resolvedTab === 'nd117-tax' || resolvedSub === 'nd117-tax';
       const curPath = window.location.pathname.toLowerCase();
       if (isNd117Target && !curPath.startsWith('/nd117-tax')) {
-        window.history.pushState({}, '', '/nd117-tax');
+        window.history.pushState({ tab: resolvedTab, sub: resolvedSub }, '', '/nd117-tax');
       } else if (!isNd117Target && curPath.startsWith('/nd117-tax')) {
-        window.history.pushState({}, '', '/');
+        window.history.pushState({ tab: resolvedTab, sub: resolvedSub }, '', '/');
       }
     }
 

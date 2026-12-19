@@ -72,17 +72,23 @@ export default function OmsDeepWorkspacePage({ notify }) {
   }, [orders, page, pageSize]);
 
   const activeOrder = useMemo(
-    () => orders.find((o) => o.orderCode === selectedOrderCode) || null,
-    [orders, selectedOrderCode]
+    () => orders.find((o) => o.orderCode === selectedOrderCode)
+      || (data.rescueQueue || []).find((o) => o.orderCode === selectedOrderCode)
+      || null,
+    [orders, data.rescueQueue, selectedOrderCode]
   );
 
   const openOrderDetail = useCallback((order, tab = 'lines') => {
     if (!order?.orderCode) return;
+    if (!orders.some((o) => o.orderCode === order.orderCode)) {
+      setStateFilter('Tất cả');
+      setQ('');
+    }
     setSelectedOrderCode(order.orderCode);
     setDetailTab(tab);
     setMergeTarget((prev) => ({ ...prev, primary: order.orderCode }));
     setViewMode('detail-order');
-  }, []);
+  }, [orders]);
 
   async function handleCreateOrder(e) {
     e.preventDefault();
