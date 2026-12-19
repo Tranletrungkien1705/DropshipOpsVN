@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using VinaCore.Core.Consent;
@@ -44,12 +45,15 @@ public sealed class ConsentController : ControllerBase
     public IActionResult GetPolicy() => Ok(AppPolicy);
 
     [HttpGet("me")]
-    public async Task<IActionResult> GetMyConsent(
-        [FromQuery] string? userId,
-        [FromQuery] string? email,
-        CancellationToken ct)
+    [Authorize]
+    public async Task<IActionResult> GetMyConsent(CancellationToken ct)
     {
-        var (resolvedUid, resolvedEmail) = ResolveIdentity(HttpContext, userId, email);
+        var (resolvedUid, resolvedEmail) = ResolveAuthenticatedIdentity(HttpContext);
+        if (string.IsNullOrWhiteSpace(resolvedUid) && string.IsNullOrWhiteSpace(resolvedEmail))
+        {
+            return Unauthorized(new { error = "IDENTITY_REQUIRED", message = "Token xác thực không chứa thông tin định danh người dùng." });
+        }
+
         var status = await _store.GetStatusAsync(resolvedUid, resolvedEmail, ct);
         return Ok(status);
     }
@@ -68,11 +72,11 @@ public sealed class ConsentController : ControllerBase
             });
         }
 
-        var (claimUid, claimEmail) = ResolveIdentity(HttpContext, request.UserId, request.Email);
+        var (claimUid, claimEmail) = ResolveAuthenticatedIdentity(HttpContext);
         var normalizedReq = request with
         {
-            UserId = claimUid ?? request.UserId,
-            Email = string.IsNullOrWhiteSpace(request.Email) ? (claimEmail ?? string.Empty) : request.Email
+            UserId = claimUid ?? (string.IsNullOrWhiteSpace(request.UserId) ? null : request.UserId.Trim()),
+            Email = claimEmail ?? (string.IsNullOrWhiteSpace(request.Email) ? string.Empty : request.Email.Trim())
         };
 
         var ip = ExtractClientIp(HttpContext);
@@ -82,13 +86,14 @@ public sealed class ConsentController : ControllerBase
     }
 
     [HttpPost("revoke")]
+    [Authorize]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> RevokeConsent([FromBody] RevokeConsentRequest request, CancellationToken ct)
     {
-        var (resolvedUid, resolvedEmail) = ResolveIdentity(HttpContext, request.UserId, request.Email);
+        var (resolvedUid, resolvedEmail) = ResolveAuthenticatedIdentity(HttpContext);
         if (string.IsNullOrWhiteSpace(resolvedUid) && string.IsNullOrWhiteSpace(resolvedEmail))
         {
-            return BadRequest(new { error = "IDENTITY_REQUIRED", message = "Cần userId hoặc email để thu hồi đồng thuận." });
+            return Unauthorized(new { error = "IDENTITY_REQUIRED", message = "Token xác thực không chứa thông tin định danh người dùng." });
         }
 
         var effectiveReq = request with { UserId = resolvedUid, Email = resolvedEmail };
@@ -103,13 +108,17 @@ public sealed class ConsentController : ControllerBase
     }
 
     [HttpGet("export")]
+    [Authorize]
     public async Task<IActionResult> ExportConsent(
-        [FromQuery] string? userId,
-        [FromQuery] string? email,
         [FromQuery] int? download,
         CancellationToken ct)
     {
-        var (resolvedUid, resolvedEmail) = ResolveIdentity(HttpContext, userId, email);
+        var (resolvedUid, resolvedEmail) = ResolveAuthenticatedIdentity(HttpContext);
+        if (string.IsNullOrWhiteSpace(resolvedUid) && string.IsNullOrWhiteSpace(resolvedEmail))
+        {
+            return Unauthorized(new { error = "IDENTITY_REQUIRED", message = "Token xác thực không chứa thông tin định danh người dùng." });
+        }
+
         var package = await _store.ExportAsync(resolvedUid, resolvedEmail, ct);
         if (download == 1)
         {
@@ -119,14 +128,14 @@ public sealed class ConsentController : ControllerBase
         return Ok(package);
     }
 
-    private static (string? userId, string? email) ResolveIdentity(HttpContext http, string? explicitUserId, string? explicitEmail)
+    private static (string? userId, string? email) ResolveAuthenticatedIdentity(HttpContext http)
     {
         var claimUid = http.User.FindFirstValue("sub") ?? http.User.FindFirstValue(ClaimTypes.NameIdentifier);
         var claimEmail = http.User.FindFirstValue("email") ?? http.User.FindFirstValue(ClaimTypes.Email);
 
         return (
-            string.IsNullOrWhiteSpace(explicitUserId) ? claimUid : explicitUserId.Trim(),
-            string.IsNullOrWhiteSpace(explicitEmail) ? claimEmail : explicitEmail.Trim()
+            string.IsNullOrWhiteSpace(claimUid) ? null : claimUid.Trim(),
+            string.IsNullOrWhiteSpace(claimEmail) ? null : claimEmail.Trim()
         );
     }
 
