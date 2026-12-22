@@ -548,11 +548,14 @@ export default function PublicVerifyPage({ notify, initialCode = '' }) {
 
             {showInlinePdf && activePdfUrl && (
               <div style={{ background: '#ffffff', padding: 10, borderRadius: 10, border: '1px solid #cbd5e1' }}>
-                <iframe
-                  title={`Phiếu bảo hành PDF ${record.qrCode}`}
-                  src={activePdfUrl}
+                <object
+                  data={activePdfUrl}
+                  type="application/pdf"
+                  aria-label={`Phiếu bảo hành PDF ${record.qrCode}`}
                   style={{ width: '100%', height: 340, border: 'none', borderRadius: 6 }}
-                />
+                >
+                  <a href={activePdfUrl} target="_blank" rel="noopener noreferrer">Mở phiếu bảo hành PDF</a>
+                </object>
               </div>
             )}
 

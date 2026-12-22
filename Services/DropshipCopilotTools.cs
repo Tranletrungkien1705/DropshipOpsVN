@@ -42,19 +42,7 @@ public static partial class DropshipCopilotHelper
                 IpAddress: http.Connection.RemoteIpAddress?.ToString());
         }
 
-        if (http.Request.Headers.TryGetValue("X-Copilot-Role", out var roleHdr) && !string.IsNullOrWhiteSpace(roleHdr))
-        {
-            var requestedRoles = roleHdr.ToString()
-                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .ToList();
-            return new CopilotActorContext(
-                UserId: http.Request.Headers["X-Copilot-User"].FirstOrDefault() ?? "public-role-actor",
-                Email: null,
-                FullName: "Người vận hành Public",
-                Roles: requestedRoles.Count > 0 ? requestedRoles : ["Guest"],
-                IpAddress: http.Connection.RemoteIpAddress?.ToString());
-        }
-
+        // Không nhận vai trò từ header: người gọi có thể tự khai Admin.
         // DropshipOpsVN là cổng 100% Public tự trị (không gắn SSO nội bộ)
         return new CopilotActorContext(
             UserId: "public_shop_owner",

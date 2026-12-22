@@ -648,7 +648,7 @@ public sealed class DropshipExportService
         pdf.AddTwoColumnInfoBoxes(
             "THÔNG TIN NGƯỜI NHẬN",
             [
-                $"• Khách hàng: {order.CustomerName}",
+                $"• Khách hàng: {DropshipOpsSeeder.MaskCustomerName(order.CustomerName)}",
                 $"• Số điện thoại: {order.MaskedPhone}",
                 $"• Tỉnh / TP giao: {order.Province}",
                 $"• Lịch sử hoàn trước đó: {order.PriorReturnCount} lần · ZNS: {(order.ZnsConfirmed ? "Đã xác nhận" : "Chưa xác nhận")}"
@@ -894,7 +894,7 @@ public sealed class DropshipExportService
         using var pdf = new PdfLayoutWriter(
             "DROPSHIPOPS VN · PHIẾU TIẾP NHẬN BẢO HÀNH / ĐỔI TRẢ 1-1 & THÔNG TIN NHÃN PHỤ NĐ 43/2017",
             $"Phiếu {ticket.TicketCode} — {ticket.ProductName}",
-            $"Mã đơn: {ticket.OrderCode} · Khách hàng: {ticket.CustomerName} · Phân loại: {ticket.IssueType} · Ưu tiên: {ticket.Priority} · SLA: {ticket.SlaTargetHours}h",
+            $"Mã đơn: {ticket.OrderCode} · Khách hàng: {DropshipOpsSeeder.MaskCustomerName(ticket.CustomerName)} · Phân loại: {ticket.IssueType} · Ưu tiên: {ticket.Priority} · SLA: {ticket.SlaTargetHours}h",
             [$"Xuất lúc {DateTime.UtcNow.AddHours(7):dd/MM/yyyy HH:mm}"],
             $"DropshipOpsVN · Phiếu bảo hành {ticket.TicketCode}",
             landscape: false,

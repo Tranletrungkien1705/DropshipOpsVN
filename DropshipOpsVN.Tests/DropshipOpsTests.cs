@@ -131,6 +131,14 @@ public class DropshipOpsTests
                 Assert.Equal(HttpStatusCode.OK, healthzResp.StatusCode);
                 var anonOvResp = await anonClient.GetAsync("/api/v1/overview");
                 Assert.Equal(HttpStatusCode.OK, anonOvResp.StatusCode);
+
+                // Role header must not let an anonymous caller claim Admin
+                using var spoof = new HttpRequestMessage(HttpMethod.Get, "/api/v1/copilot/meta");
+                spoof.Headers.Add("X-Copilot-Role", "Admin");
+                using var spoofDoc = JsonDocument.Parse(await (await anonClient.SendAsync(spoof)).Content.ReadAsStringAsync());
+                var spoofRoles = spoofDoc.RootElement.GetProperty("actorRoles").EnumerateArray().Select(r => r.GetString()).ToList();
+                Assert.Contains("Owner", spoofRoles);
+                Assert.DoesNotContain("Admin", spoofRoles);
             }
 
             await using var factory = CreateTestFactory(testDbPath);
@@ -1212,6 +1220,7 @@ public class DropshipOpsTests
             // 2. GET /api/v1/export/sku/{id}/report.pdf
             var skuPdfResp = await client.GetAsync($"/api/v1/export/sku/{firstSkuId}/report.pdf?cnyRate=3550&mode=retail&channel=tiktok_affiliate&returnRatePct=15");
             Assert.Equal(HttpStatusCode.OK, skuPdfResp.StatusCode);
+            Assert.Equal("inline", skuPdfResp.Content.Headers.ContentDisposition?.DispositionType);
             Assert.Equal(pdfMime, skuPdfResp.Content.Headers.ContentType?.MediaType);
             AssertPdfHeader(await skuPdfResp.Content.ReadAsByteArrayAsync());
             Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/v1/export/sku/999999/report.pdf")).StatusCode);
@@ -1304,6 +1313,7 @@ public class DropshipOpsTests
             // 10. GET /api/v1/export/after-sales/{id}/warranty.pdf
             var warrantyPdfResp = await client.GetAsync($"/api/v1/export/after-sales/{firstTicketId}/warranty.pdf");
             Assert.Equal(HttpStatusCode.OK, warrantyPdfResp.StatusCode);
+            Assert.Equal("inline", warrantyPdfResp.Content.Headers.ContentDisposition?.DispositionType);
             Assert.Equal(pdfMime, warrantyPdfResp.Content.Headers.ContentType?.MediaType);
             AssertPdfHeader(await warrantyPdfResp.Content.ReadAsByteArrayAsync());
             Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/v1/export/after-sales/999999/warranty.pdf")).StatusCode);

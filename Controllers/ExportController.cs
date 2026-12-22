@@ -18,6 +18,15 @@ public class ExportController : ControllerBase
     private const string PdfMimeType = "application/pdf";
     private const string XmlMimeType = "application/xml";
 
+    // Trang /verify nhúng PDF này; "attachment" làm khung trống và tự tải file.
+    private FileContentResult InlinePdf(byte[] bytes, string fileName)
+    {
+        var disposition = new Microsoft.Net.Http.Headers.ContentDispositionHeaderValue("inline");
+        disposition.SetHttpFileName(fileName);
+        Response.Headers.ContentDisposition = disposition.ToString();
+        return File(bytes, PdfMimeType);
+    }
+
     private readonly AppDbContext _db;
     private readonly DropshipExportService _export;
     private readonly Tt78HiloXmlService _tt78Xml;
@@ -79,7 +88,7 @@ public class ExportController : ControllerBase
             return NotFound(new { message = $"Không tìm thấy nguồn hàng SKU #{id}." });
         }
 
-        return File(bytes, PdfMimeType, $"DropshipOpsVN-BaoCao-SKU-{id}.pdf");
+        return InlinePdf(bytes, $"DropshipOpsVN-BaoCao-SKU-{id}.pdf");
     }
 
     [HttpGet("ledger.xlsx")]
@@ -222,7 +231,7 @@ public class ExportController : ControllerBase
             return NotFound(new { message = $"Không tìm thấy phiếu CSKH #{id}." });
         }
 
-        return File(bytes, PdfMimeType, $"DropshipOpsVN-PhieuBaoHanh-{id}.pdf");
+        return InlinePdf(bytes, $"DropshipOpsVN-PhieuBaoHanh-{id}.pdf");
     }
 
     [HttpGet("masters/{key}.xlsx")]
