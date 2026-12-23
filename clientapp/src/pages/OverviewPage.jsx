@@ -8,8 +8,9 @@ import CrossFilterBreadcrumb from '../components/bi/CrossFilterBreadcrumb';
 import SaveViewPopover from '../components/bi/SaveViewPopover';
 import { api, fmtDate, fmtMoney } from '../api/client';
 import { safeHttpUrl } from '../utils/safety';
-import { useVinaPageExport } from '../vinacore-ui';
+import { useVinaPageExport, VinaCompass, VinaCursor, VinaFlowBackground, VinaMarquee } from '../vinacore-ui';
 
+const HEADLINE = 'Bán hàng Trung Quốc về Việt Nam, gọn trong 6 bước';
 const MAX_WARMUP_ATTEMPTS = 24;
 const MAX_TRANSIENT_RETRIES = 6;
 const WARMUP_RETRY_DELAY_MS = 2500;
@@ -28,13 +29,6 @@ function isTransientError(err) {
     msg.includes('network') ||
     msg.includes('load failed')
   );
-}
-
-function impactBadgeClass(level = '') {
-  const s = String(level).toLowerCase();
-  if (s.includes('cao') || s.includes('high') || s.includes('khẩn')) return 'danger';
-  if (s.includes('trung') || s.includes('medium')) return 'warning';
-  return 'info';
 }
 
 function resolveBatchStationLabel(batch) {
@@ -58,13 +52,6 @@ function resolveBatchStationLabel(batch) {
     default:
       return 'Đang xử lý';
   }
-}
-
-function batchPillTone(batch) {
-  if (batch?.slaStatus === 'Quá hạn') return 'danger';
-  if (batch?.slaStatus === 'Sắp đến hạn') return 'warning';
-  if (Number(batch?.currentStage || 0) >= 7) return 'success';
-  return 'primary';
 }
 
 export default function OverviewPage({ onNavigate, notify }) {
@@ -110,9 +97,14 @@ export default function OverviewPage({ onNavigate, notify }) {
     }
 
     try {
+      // each part shows as soon as its own data arrives
+      const show = (set) => (res) => {
+        if (mountedRef.current && !controller.signal.aborted && res && res.warmingUp !== true) set(res);
+        return res;
+      };
       const [ovRes, ledgerRes] = await Promise.all([
-        api.getOverview({ signal: controller.signal }),
-        api.getLedgerBatches({}, { signal: controller.signal })
+        api.getOverview({ signal: controller.signal }).then(show(setOverviewData)),
+        api.getLedgerBatches({}, { signal: controller.signal }).then(show(setLedgerData))
       ]);
 
       if (!mountedRef.current || controller.signal.aborted) return;
@@ -134,8 +126,6 @@ export default function OverviewPage({ onNavigate, notify }) {
         return;
       }
 
-      setOverviewData(ovRes || null);
-      setLedgerData(ledgerRes || null);
       setWarmingUp(false);
       setWarmupAttempt(0);
       setError('');
@@ -196,8 +186,7 @@ export default function OverviewPage({ onNavigate, notify }) {
   const totalSkus = sourcing.totalSkus ?? 0;
   const winnersCount = sourcing.winnersCount ?? 0;
   const avgWinnerMarginPct = sourcing.avgWinnerMarginPct ?? 0;
-  const cnyRateNum = Number(liveFx.cnyToVnd || 3550);
-  const cnyRateLabel = Math.round(cnyRateNum).toLocaleString('vi-VN');
+  const cnyRateLabel = Math.round(Number(liveFx.cnyToVnd || 3550)).toLocaleString('vi-VN');
 
   const inTransitCount = ledgerData?.inTransitCount ?? ledger.inTransitCount ?? 0;
   const customsCount = ledgerData?.customsCount ?? ledger.customsCount ?? 0;
@@ -213,13 +202,12 @@ export default function OverviewPage({ onNavigate, notify }) {
   const totalOrders = orders.totalOrders ?? 0;
   const codHighRiskOrders = orders.codHighRiskOrders ?? 0;
   const pendingOrders = orders.pendingOrders ?? 0;
-  const deliveredOrders = orders.deliveredOrders || 8;
 
   const openTickets = afterSales.openTickets ?? 0;
   const totalTickets = afterSales.totalTickets ?? 0;
   const avgResolutionHours = afterSales.avgResolutionHours ?? 0;
 
-  const totalBatches = ledgerData?.totalBatches ?? ledger.totalBatches ?? batches.length ?? 8;
+  const totalBatches = ledgerData?.totalBatches ?? ledger.totalBatches ?? batches.length;
   const totalNetProfitAfterTaxVnd = ledgerData?.totalNetProfitAfterTaxVnd ?? ledger.totalNetProfitAfterTaxVnd ?? 0;
   const totalLandedCapitalVnd = ledgerData?.totalLandedCapitalVnd ?? ledger.totalLandedCapitalVnd ?? 0;
 
@@ -232,6 +220,9 @@ export default function OverviewPage({ onNavigate, notify }) {
   const steps = useMemo(() => ([
     {
       num: 1,
+      short: 'Tìm nguồn hàng',
+      icon: 'search',
+      note: `${winnersCount} sản phẩm nên làm`,
       title: 'Tìm nguồn hàng 1688 & chọn sản phẩm lãi tốt',
       prev: { text: 'Đây là bước đầu tiên của vòng đời. Chỉ cần bạn có vốn nhập thử và biết mình định bán ngành hàng nào.' },
       todo: [
@@ -246,6 +237,9 @@ export default function OverviewPage({ onNavigate, notify }) {
     },
     {
       num: 2,
+      short: 'Định giá, đăng bán',
+      icon: 'tag',
+      note: `1 tệ = ${cnyRateLabel} đ`,
       title: 'Tính giá bán, phí sàn & đăng bán lên TikTok/Shopee',
       prev: { from: 1, text: 'Từ Bước 1 bạn mang sang: sản phẩm đã chọn và giá nhập (tệ). Cần chuẩn bị: tỷ giá, phí ship TQ-VN và phí sàn.' },
       todo: [
@@ -260,6 +254,9 @@ export default function OverviewPage({ onNavigate, notify }) {
     },
     {
       num: 3,
+      short: 'Nhận đơn',
+      icon: 'shoppingBag',
+      note: `${pendingOrders} đơn chờ xử lý`,
       title: 'Nhận đơn hàng & lọc đơn bom COD',
       prev: { from: 2, text: 'Từ Bước 2 bạn nhận về: các sản phẩm đã đăng bán. Cần chuẩn bị: danh sách khách bị cấm (blacklist) và quy tắc xác nhận đơn.' },
       todo: [
@@ -275,6 +272,9 @@ export default function OverviewPage({ onNavigate, notify }) {
     },
     {
       num: 4,
+      short: 'Giao hàng',
+      icon: 'package',
+      note: `${inTransitCount + customsCount} lô đang về`,
       title: 'Nhập kho, đóng gói & giao cho vận chuyển',
       prev: { from: 3, text: 'Từ Bước 3 bạn nhận về: đơn đã xác nhận. Cần chuẩn bị: hàng từ xưởng đã về kho VN (hoặc lập đơn nhập hàng mới).' },
       todo: [
@@ -290,6 +290,9 @@ export default function OverviewPage({ onNavigate, notify }) {
     },
     {
       num: 5,
+      short: 'Chăm sóc khách',
+      icon: 'users',
+      note: `${openTickets} phiếu cần xử lý`,
       title: 'Làm video/KOC & chăm sóc sau bán (đổi trả, khiếu nại)',
       prev: { from: 4, text: 'Từ Bước 4 bạn nhận về: hàng đã giao khách. Cần chuẩn bị: ảnh/video sản phẩm và danh sách KOC muốn thuê.' },
       todo: [
@@ -306,6 +309,9 @@ export default function OverviewPage({ onNavigate, notify }) {
     },
     {
       num: 6,
+      short: 'Tính lãi',
+      icon: 'wallet',
+      note: `Lãi ${fmtMoney(totalNetProfitAfterTaxVnd)}`,
       title: 'Đối soát dòng tiền, xuất hóa đơn điện tử & tính lãi ròng',
       prev: { from: 5, text: 'Từ Bước 5 bạn nhận về: các đơn đã chốt. Cần chuẩn bị: sao kê ngân hàng và báo cáo tiền sàn trả về.' },
       todo: [
@@ -348,539 +354,232 @@ export default function OverviewPage({ onNavigate, notify }) {
     };
   }, [steps, cnyRateLabel]);
 
+  // null while its source has not answered yet, so a wait never looks like a real 0
+  const channel = crossFilters.find((x) => x.dimension === 'channel')?.value || '';
+  const drill = (query) => () => { setDrillQuery(query); setDrillOpen(true); };
+  const figures = [
+    { label: 'Biên lãi trung bình', value: overviewData && `${Number(avgWinnerMarginPct).toLocaleString('vi-VN')}%`, sub: `${winnersCount}/${totalSkus} sản phẩm nên làm`, onClick: drill({ metric: 'margin', dimension: 'sku', value: '', channel }) },
+    { label: 'Đơn hàng', value: overviewData && Number(totalOrders).toLocaleString('vi-VN'), sub: `${codHighRiskOrders} đơn dễ bị bom hàng`, onClick: drill({ metric: 'cod_return', dimension: 'channel', value: channel }) },
+    { label: 'Sản phẩm trong kho', value: (ledgerData || overviewData) && Number(totalStockAvailable).toLocaleString('vi-VN'), sub: `${lowStockAlertsCount} lô sắp hết`, onClick: drill({ metric: 'stock', dimension: 'warehouse', value: '' }) },
+    { label: 'Doanh số từ KOC', value: overviewData && fmtMoney(totalGmvVnd), sub: `${totalCampaigns} chiến dịch`, onClick: drill({ metric: 'koc_gmv', dimension: 'koc', value: '' }) }
+  ];
+  const waiting = error ? 'Chưa tải được số liệu' : 'Đang tải số liệu';
+
   return (
     <div className="ov-wrap">
       <style>{`
-        .ov-wrap { display: flex; flex-direction: column; gap: 16px; max-width: 100%; }
-        .ov-steps { display: flex; flex-direction: column; gap: 18px; }
-        .ov-step { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; scroll-margin-top: 70px; }
-        .ov-step-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
-        .ov-step-num { width: 34px; height: 34px; border-radius: 50%; background: #00703c; color: #fff; font-weight: 800; font-size: 16px; display: grid; place-items: center; flex-shrink: 0; }
-        .ov-step-title { font-size: 16px; font-weight: 800; color: #0e223d; line-height: 1.35; margin: 0; min-width: 0; flex: 1; }
-        .ov-step-alert { background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
-        .ov-step-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-items: stretch; }
-        .ov-box { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; background: #fff; min-width: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; line-height: 1.55; color: #334155; }
-        .ov-box-label { font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; color: #64748b; }
-        .ov-box.main { border-color: #00703c; border-width: 1.5px; }
-        .ov-box.main .ov-box-label { color: #00703c; }
-        .ov-box ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; color: #0e223d; }
-        .ov-stat { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; font-size: 12.8px; font-weight: 600; color: #0e223d; }
-        .ov-arrow { display: grid; place-items: center; color: #00703c; font-size: 20px; font-weight: 800; }
-        .ov-cta { background: #00703c; color: #fff; border: none; border-radius: 8px; padding: 10px 14px; font-family: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; text-align: center; }
+        .vsky-main { isolation: isolate; overflow-x: clip; }
+        .content-body { overflow-x: visible; }
+        .content-body > .ov-wrap { animation: none; }
+        .ov-wrap { --ink: #0b3b25; --soft: #45564f; --line: #dfe9e4; }
+        body:has(.ov-wrap) { --vc-fab-label: none; --vc-fab-padding: 0; }
+        .ov-wrap { display: grid; gap: 88px; width: 100%; max-width: 1180px; margin: 0 auto; padding-bottom: 96px; font-size: 16px; line-height: 1.65; color: #1d2b26; }
+        .ov-wrap > * { min-width: 0; }
+        .ov-wrap h2 { margin: 0; font-size: clamp(22px, 2.4vw, 30px); font-weight: 600; line-height: 1.3; color: var(--ink); text-wrap: balance; }
+        .ov-wrap p { margin: 0; }
+        .ov-hero { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 500px); align-items: center; gap: 32px 56px; padding: 40px 0 0; }
+        .ov-hero-bg { inset: -140px calc(50% - 50vw) -120px; background: linear-gradient(180deg, #e2f4ec, #f2faf6 60%, transparent); -webkit-mask: linear-gradient(#000 70%, transparent); mask: linear-gradient(#000 70%, transparent); }
+        .ov-hero h1 { margin: 0; font-size: clamp(32px, 4.3vw, 56px); font-weight: 700; line-height: 1.18; color: var(--ink); text-wrap: balance; }
+        .ov-hero h1 span { display: inline-block; }
+        html[data-vc-micro="on"] .ov-hero h1 span { animation: vm-rise 0.6s cubic-bezier(0.2, 0.8, 0.3, 1) both; animation-delay: calc(var(--i) * 45ms); }
+        .ov-hero p { max-width: 48ch; margin: 20px 0 32px; font-size: 18px; color: var(--soft); }
+        .ov-hero-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; }
+        .ov-cta { min-height: 52px; padding: 0 30px; border: 0; border-radius: 999px; background: #00703c; color: #fff; font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; }
         .ov-cta:hover { background: #005a30; }
-        .ov-link { background: #fff; color: #00703c; border: 1px solid #00703c; border-radius: 8px; padding: 8px 12px; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; text-align: center; }
-        .ov-link:hover { background: #f0fdf4; }
-        .ov-next-btn { margin-top: auto; }
-        .ov-flow { display: flex; align-items: stretch; gap: 6px; flex-wrap: wrap; }
-        .ov-flow-btn { flex: 1 1 140px; min-height: 44px; display: flex; flex-direction: column; gap: 2px; text-align: left; background: #fff; border: 1.5px solid #00703c; border-radius: 10px; padding: 8px 12px; font-family: inherit; font-size: 12.5px; color: #0e223d; cursor: pointer; }
-        .ov-flow-btn b { color: #00703c; font-size: 12px; text-transform: uppercase; }
-        .ov-flow-btn:hover { background: #f0fdf4; }
-        .ov-flow-arrow { align-self: center; color: #00703c; font-size: 22px; font-weight: 800; }
-        .ov-batch-strip { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 16px; }
-        .ov-batch-pills { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
-        .ov-batch-pill { border: 1px solid #e2e8f0; background: #f8fafc; color: #0e223d; border-radius: 8px; padding: 5px 9px; font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
-        .ov-batch-pill:hover { border-color: #00703c; background: #f0fdf4; }
-        .ov-batch-pill.tone-danger { background: var(--err-bg); border-color: var(--err-border); color: var(--err); }
-        .ov-batch-pill.tone-warning { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn); }
-        .ov-batch-pill.tone-success { background: var(--ok-bg); border-color: var(--ok-border); color: var(--ok); }
-        .ov-batch-pill.tone-primary { background: var(--info-bg); border-color: var(--info-border); color: var(--info); }
-        @media (max-width: 1100px) {
-          .ov-step-cols { grid-template-columns: 1fr; gap: 6px; }
-          .ov-arrow { transform: rotate(90deg); height: 22px; }
+        .ov-link { padding: 8px 0; border: 0; background: transparent; color: #00703c; font: inherit; font-size: 16px; font-weight: 500; text-align: left; cursor: pointer; }
+        .ov-link:hover { text-decoration: underline; text-underline-offset: 5px; }
+        .ov-wrap :is(.ov-cta, .ov-link, .ov-figure):focus-visible { outline: 3px solid #e8833a; outline-offset: 4px; }
+        .ov-ticker { display: grid; gap: 16px; margin-top: -32px; }
+        .ov-figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px 40px; }
+        .ov-figure { display: grid; gap: 6px; padding: 0; border: 0; background: none; font: inherit; text-align: left; color: var(--soft); cursor: pointer; }
+        .ov-figure strong { font-size: clamp(24px, 2.7vw, 36px); font-weight: 600; line-height: 1.25; color: var(--ink); white-space: nowrap; transition: color 0.25s; }
+        .ov-figure:hover strong { color: #00804a; }
+        .ov-figure .ov-wait { height: 36px; width: 70%; border-radius: 8px; background: #e0eee8; }
+        .ov-steps { position: relative; display: grid; gap: 56px; margin-top: 40px; }
+        .ov-steps::before, .ov-steps::after { content: ''; position: absolute; top: 28px; bottom: 60px; left: 27px; width: 2px; background: var(--line); }
+        .ov-steps::after { background: linear-gradient(#00804a, #2fae7a); transform-origin: top; }
+        @supports (animation-timeline: view()) {
+          html[data-vc-micro="on"] .ov-steps::after { animation: ov-grow linear both; animation-timeline: view(); animation-range: entry 60% exit 10%; }
+          @keyframes ov-grow { from { transform: scaleY(0); } }
+        }
+        .ov-step { position: relative; z-index: 1; display: grid; grid-template-columns: 56px minmax(0, 1fr) minmax(0, 1fr); gap: 12px 40px; scroll-margin-top: 90px; }
+        .ov-step-icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: #e2f4ec; color: #00703c; box-shadow: 0 0 0 8px #fcfdfc; }
+        .ov-wrap .ov-step h3 { margin: 0 0 8px; font-size: 20px; font-weight: 600; line-height: 1.4; color: var(--ink); }
+        .ov-step ul { display: grid; gap: 10px; margin: 0; padding-left: 18px; color: var(--soft); }
+        .ov-stat { color: var(--soft); }
+        .ov-alert { color: #9a4a12; font-weight: 500; }
+        .ov-step-links, .ov-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 28px; }
+        .ov-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 72px 80px; align-items: start; }
+        .ov-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 24px; margin-bottom: 12px; }
+        .ov-rows { margin: 0; padding: 0; list-style: none; }
+        .ov-rows li { padding: 18px 0; border-top: 1px solid var(--line); }
+        .ov-rows strong { display: block; font-weight: 600; line-height: 1.5; color: var(--ink); }
+        .ov-rows small { font-size: 14px; color: #5b6a64; }
+        .ov-batches { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 40px; }
+        .ov-batches button { width: 100%; padding: 0; border: 0; background: none; font: inherit; text-align: left; color: inherit; cursor: pointer; }
+        .ov-batches button:hover strong { color: #00804a; }
+        .ov-bar { display: block; height: 4px; margin-top: 10px; border-radius: 2px; background: var(--line); }
+        .ov-bar span { display: block; height: 100%; border-radius: 2px; background: #2fae7a; }
+        .ov-late { color: #b42318; }
+        .ov-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; color: #9a4a12; }
+        @media (max-width: 960px) {
+          .ov-wrap { gap: 64px; }
+          .ov-hero { grid-template-columns: minmax(0, 1fr); padding-top: 16px; }
+          .ov-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 20px; }
+          .ov-figure strong { font-size: clamp(20px, 5.6vw, 32px); }
+          .ov-pair { grid-template-columns: minmax(0, 1fr); }
+          .ov-step { grid-template-columns: 56px minmax(0, 1fr); gap: 12px 20px; }
+          .ov-step ul { grid-column: 2; }
         }
       `}</style>
+      <VinaCursor />
 
-      {/* Executive Header */}
-      <div className="view-header" style={{ marginBottom: 0 }}>
+      <header className="ov-hero">
+        <VinaFlowBackground className="ov-hero-bg" />
         <div>
-          <h1 className="view-title">
-            <Icon name="gitBranch" size={21} />
-            <span>Luồng Vận Hành Dropshipping Trung Quốc → Việt Nam (6 Bước)</span>
-            <span className="badge primary">
-              <span className="dot-live" />
-              <span>Làm lần lượt từ Bước 1 đến Bước 6</span>
-            </span>
-          </h1>
-          <p className="view-subtitle">Mỗi bước cho biết: bước trước đó là gì, việc cần làm ở bước này, và bước tiếp theo. Bấm nút xanh để mở đúng màn hình thao tác.</p>
-        </div>
-
-        <div className="row" style={{ gap: 7, flexWrap: 'wrap' }}>
-          <div
-            className="fx-live-pill"
-            title={liveFx.source || 'Tỷ giá CNY/VND tham chiếu'}
-            style={{ padding: '5px 11px', fontSize: 12 }}
-          >
-            <Icon name="trendingUp" size={14} />
-            <span>CNY/VND:</span>
-            <strong className="mono tnum">{cnyRateLabel}đ</strong>
-            <span className={`badge ${liveFx.isLive ? 'success' : 'secondary'}`} style={{ padding: '1px 6px', fontSize: 10 }}>
-              {liveFx.isLive ? 'LIVE' : 'Chuẩn'}
-            </span>
+          <h1 aria-label={HEADLINE}>{HEADLINE.split(' ').map((w, i) => <React.Fragment key={i}><span aria-hidden="true" style={{ '--i': i }}>{w}</span>{' '}</React.Fragment>)}</h1>
+          <p>Từ tìm nguồn 1688, tính giá, nhận đơn, giao hàng đến tính lãi ròng. Làm lần lượt, mỗi bước mở đúng màn hình cần dùng.</p>
+          <div className="ov-hero-cta">
+            <button type="button" className="ov-cta vm-shine" data-magnet onClick={steps[0].onOpen}>Tìm nguồn hàng</button>
+            <button type="button" className="ov-link" onClick={() => scrollToStep(1)}>Xem cả 6 bước ↓</button>
           </div>
-
-          <button
-            type="button"
-            className="btn ghost sm"
-            onClick={() => setTt78ModalOpen(true)}
-            title="Xem kiểm định 12 tiêu chí TT78 2.1.0, chữ ký XAdES-BES & JSON đẩy Cổng Hilo CQT"
-          >
-            <Icon name="shieldCheck" size={14} />
-            <span>XML TT78 / Hilo</span>
-          </button>
-
-          <SaveViewPopover
-            screenKey="overview"
-            reportKey="revenue-pnl"
-            currentFilters={{ channel: crossFilters.find((x) => x.dimension === 'channel')?.value || 'Tất cả' }}
-            crossFilters={crossFilters}
-            onApplyView={(v) => setCrossFilters(Array.isArray(v?.crossFilters) ? v.crossFilters : [])}
-            notify={notify}
-          />
-
-          <button
-            type="button"
-            className="btn ghost sm"
-            onClick={() => setShareOpen(true)}
-          >
-            <Icon name="lock" size={14} />
-            <span>Chia sẻ Snapshot</span>
-          </button>
-
-          <button
-            type="button"
-            className="btn ghost sm"
-            onClick={() => loadControlTower({ warmupTry: 1, transientTry: 0, manual: true })}
-            disabled={loading}
-          >
-            <Icon name="refresh" size={14} />
-            <span>{loading ? 'Đang tải...' : 'Làm mới'}</span>
-          </button>
         </div>
+        <VinaCompass
+          label="La bàn 6 bước bán hàng"
+          items={steps.map((st) => ({ label: st.short, note: overviewData ? st.note : waiting, icon: <Icon name={st.icon} size={24} />, onClick: () => scrollToStep(st.num) }))}
+        />
+      </header>
+
+      <div className="ov-ticker">
+        <VinaMarquee
+          label="Tin thị trường mới"
+          items={overviewData ? [`Tỷ giá ${liveFx.isLive ? 'hôm nay' : 'tham chiếu'}: 1 tệ = ${cnyRateLabel} đ`, ...marketAlerts.map((a) => a.title)] : []}
+        />
+        <div className="vm-led" />
+        {warmingUp && (
+          <p className="ov-notice" role="status">
+            Hệ thống đang nạp dữ liệu, tự thử lại sau 2,5 giây ({warmupAttempt}/{MAX_WARMUP_ATTEMPTS}).
+            <button type="button" className="ov-link" onClick={() => loadControlTower({ manual: true })}>Thử ngay</button>
+          </p>
+        )}
+        {error && !warmingUp && (
+          <p className="ov-notice" role="alert">
+            {error}
+            <button type="button" className="ov-link" onClick={() => loadControlTower({ manual: true })}>Tải lại</button>
+          </p>
+        )}
       </div>
 
-      <CrossFilterBreadcrumb
-        filters={crossFilters}
-        onRemove={(cf) => setCrossFilters((prev) => prev.filter((x) => !(x.dimension === cf.dimension && x.value === cf.value)))}
-        onClearAll={() => setCrossFilters([])}
-      />
-
-      {/* Interactive Executive BI KPI Strip (Bấm thẻ để Drill-down) */}
-      <div className="kpi-grid" style={{ marginBottom: 0 }}>
-        <button
-          type="button"
-          className="kpi"
-          style={{ textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit' }}
-          onClick={() => {
-            setDrillQuery({ metric: 'margin', dimension: 'sku', value: '', channel: crossFilters.find((x) => x.dimension === 'channel')?.value || '' });
-            setDrillOpen(true);
-          }}
-        >
-          <div className="kpi-top">
-            <span className="kpi-label">Biên lãi SKU 1688</span>
-            <span className="kpi-icon tone-ok"><Icon name="trendingUp" size={16} /></span>
-          </div>
-          <div className="kpi-val">{avgWinnerMarginPct}%</div>
-          <div className="kpi-sub"><span>{winnersCount}/{totalSkus} SKU Nên làm · Bấm soi chi tiết</span></div>
-        </button>
-
-        <button
-          type="button"
-          className="kpi"
-          style={{ textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit' }}
-          onClick={() => {
-            setDrillQuery({ metric: 'cod_return', dimension: 'channel', value: crossFilters.find((x) => x.dimension === 'channel')?.value || '' });
-            setDrillOpen(true);
-          }}
-        >
-          <div className="kpi-top">
-            <span className="kpi-label">Đơn hàng &amp; Rủi ro COD</span>
-            <span className={`kpi-icon ${codHighRiskOrders > 0 ? 'tone-warn' : 'tone-ok'}`}><Icon name="shoppingBag" size={16} /></span>
-          </div>
-          <div className="kpi-val">{totalOrders} đơn</div>
-          <div className="kpi-sub"><span>{codHighRiskOrders} đơn rủi ro COD cao · Bấm soi đơn</span></div>
-        </button>
-
-        <button
-          type="button"
-          className="kpi"
-          style={{ textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit' }}
-          onClick={() => {
-            setDrillQuery({ metric: 'stock', dimension: 'warehouse', value: '' });
-            setDrillOpen(true);
-          }}
-        >
-          <div className="kpi-top">
-            <span className="kpi-label">Tồn kho Khả dụng</span>
-            <span className="kpi-icon tone-info"><Icon name="package" size={16} /></span>
-          </div>
-          <div className="kpi-val">{Number(totalStockAvailable).toLocaleString('vi-VN')}</div>
-          <div className="kpi-sub"><span>{lowStockAlertsCount} lô sắp cạn tồn · Bấm xem kho</span></div>
-        </button>
-
-        <button
-          type="button"
-          className="kpi"
-          style={{ textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit' }}
-          onClick={() => {
-            setDrillQuery({ metric: 'koc_gmv', dimension: 'koc', value: '' });
-            setDrillOpen(true);
-          }}
-        >
-          <div className="kpi-top">
-            <span className="kpi-label">Doanh số KOC / Affiliate</span>
-            <span className="kpi-icon tone-ok"><Icon name="star" size={16} /></span>
-          </div>
-          <div className="kpi-val">{fmtMoney(totalGmvVnd)}</div>
-          <div className="kpi-sub"><span>{totalCampaigns} chiến dịch KOC · Bấm soi ROI</span></div>
-        </button>
-      </div>
-
-      {/* Warmup Banner */}
-      {warmingUp && (
-        <div
-          className="card"
-          style={{
-            background: 'var(--warn-bg)',
-            borderColor: 'var(--warn-border)',
-            color: 'var(--warn)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-            padding: '10px 14px',
-            marginBottom: 0
-          }}
-        >
-          <div className="row" style={{ gap: 9 }}>
-            <Icon name="clock" size={17} />
-            <div>
-              <strong>Hệ thống đang khởi tạo &amp; nạp dữ liệu luồng vận hành DropshipOpsVN...</strong>
-              <span className="muted" style={{ marginLeft: 8, color: 'var(--warn)' }}>
-                Tự động đồng bộ lại sau 2,5 giây ({warmupAttempt}/{MAX_WARMUP_ATTEMPTS})
-              </span>
-            </div>
-          </div>
-          <button
-            type="button"
-            className="btn ghost xs"
-            onClick={() => loadControlTower({ warmupTry: 1, transientTry: 0, manual: true })}
-          >
-            Thử ngay
-          </button>
-        </div>
-      )}
-
-      {/* Error Banner */}
-      {error && !warmingUp && (
-        <div
-          className="card"
-          role="alert"
-          style={{
-            background: 'var(--err-bg)',
-            borderColor: 'var(--err-border)',
-            color: 'var(--err)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-            padding: '10px 14px',
-            marginBottom: 0
-          }}
-        >
-          <span className="row" style={{ gap: 8 }}>
-            <Icon name="alertTriangle" size={16} />
-            <span>{error}</span>
-          </span>
-          <button
-            type="button"
-            className="btn ghost xs"
-            onClick={() => loadControlTower({ warmupTry: 1, transientTry: 0, manual: true })}
-          >
-            Tải lại
-          </button>
-        </div>
-      )}
-
-      {/* Lưu đồ 6 bước tuyến tính */}
-      <nav className="ov-flow" aria-label="Luồng 6 bước">
-        {steps.map((s, i) => (
-          <React.Fragment key={s.num}>
-            {i > 0 && <span className="ov-flow-arrow" aria-hidden="true">→</span>}
-            <button type="button" className="ov-flow-btn" onClick={s.onOpen} title={s.title}>
-              <b>Bước {s.num}</b>
-              <span>{s.title}</span>
+      <section className="vm-reveal" aria-label="Số liệu chính">
+        <CrossFilterBreadcrumb
+          filters={crossFilters}
+          onRemove={(cf) => setCrossFilters((prev) => prev.filter((x) => !(x.dimension === cf.dimension && x.value === cf.value)))}
+          onClearAll={() => setCrossFilters([])}
+        />
+        <div className="ov-figures">
+          {figures.map((f) => (
+            <button key={f.label} type="button" className="ov-figure" onClick={f.onClick} title="Bấm để xem chi tiết">
+              <span>{f.label}</span>
+              {f.value ? <strong>{f.value}</strong> : <span className="ov-wait" />}
+              <span>{f.value ? f.sub : waiting}</span>
             </button>
-          </React.Fragment>
-        ))}
-      </nav>
-
-      <div className="ov-steps">
-        {steps.map((s) => (
-          <section key={s.num} id={`ov-step-${s.num}`} className="ov-step" aria-label={`Bước ${s.num}`}>
-            <div className="ov-step-head">
-              <span className="ov-step-num">{s.num}</span>
-              <h2 className="ov-step-title">Bước {s.num}: {s.title}</h2>
-              {s.alert && <span className="ov-step-alert">{s.alert}</span>}
-            </div>
-
-            <div className="ov-step-cols">
-              <div className="ov-box main">
-                <span className="ov-box-label">Việc cần làm ở bước này</span>
-                <ul>{s.todo.map((t) => <li key={t}>{t}</li>)}</ul>
-                <div className="ov-stat">{loading && !overviewData ? 'Đang tải số liệu...' : s.stat}</div>
-                <button type="button" className="ov-cta" onClick={s.onOpen}>
-                  {s.cta} →
-                </button>
-                {s.secondary && (
-                  <button type="button" className="ov-link" onClick={s.secondary.onClick}>
-                    {s.secondary.label}
-                  </button>
-                )}
-              </div>
-            </div>
-          </section>
-        ))}
-      </div>
-
-      {/* Live Shipment Batch Pipeline Strip */}
-      <section className="ov-batch-strip">
-        <div className="row" style={{ justifyContent: 'space-between', gap: 10 }}>
-          <div className="row" style={{ gap: 8 }}>
-            <Icon name="package" size={16} />
-            <strong style={{ fontSize: 13 }}>
-              Theo dõi nhanh {batches.length || totalBatches} Lô hàng theo từng trạm (Xuất xưởng ➔ Cập cảng ➔ Kho ➔ HĐĐT)
-            </strong>
-          </div>
-          <button
-            type="button"
-            className="btn ghost xs"
-            onClick={() => go('orders-fulfill', 'warehouse-gps', { ledgerSubTab: 'overview' })}
-          >
-            <span>Mở Sổ cái &amp; Bản đồ GPS</span>
-            <Icon name="arrowRight" size={13} />
-          </button>
-        </div>
-
-        <div className="ov-batch-pills">
-          {batches.length === 0 ? (
-            <span className="muted" style={{ fontSize: 12 }}>
-              {loading ? 'Đang tải trạng thái các lô hàng...' : 'Chưa có lô hàng nào được đồng bộ.'}
-            </span>
-          ) : (
-            batches.map((b) => {
-              const stageLabel = resolveBatchStationLabel(b);
-              const tone = batchPillTone(b);
-              return (
-                <button
-                  key={b.id || b.batchCode}
-                  type="button"
-                  className={`ov-batch-pill tone-${tone}`}
-                  title={`${b.productName || b.batchCode} · ${b.currentLocationName || b.destinationWarehouse || ''}`}
-                  onClick={() => go('orders-fulfill', 'warehouse-gps', { ledgerSubTab: 'overview', batchId: b.id })}
-                >
-                  <span className="mono" style={{ fontWeight: 700 }}>{b.batchCode}</span>
-                  <span>·</span>
-                  <span className="tnum">Bước {b.currentStage}/7</span>
-                  <span>·</span>
-                  <span>{stageLabel}</span>
-                </button>
-              );
-            })
-          )}
+          ))}
         </div>
       </section>
 
-      {/* Bottom 2-Column Manager Action Feed */}
-      <div className="dash-grid-2" style={{ alignItems: 'start' }}>
-        {/* Left: Market Alerts */}
-        <section className="card" style={{ marginBottom: 0 }}>
-          <div className="card-header">
-            <h2 className="card-title">
-              <Icon name="globe" size={17} />
-              <span>Tín hiệu Thị trường &amp; Tin TMĐT Live</span>
-              <span className="badge primary tnum">{marketAlerts.length}</span>
-            </h2>
-            <button
-              type="button"
-              className="btn ghost xs"
-              onClick={() => go('sourcing', 'scanner')}
-            >
-              <span>Mở Trình Quét Live</span>
-              <Icon name="arrowRight" size={13} />
-            </button>
-          </div>
+      <section>
+        <h2>6 bước, từ xưởng đến tiền về</h2>
+        <div className="ov-steps">
+          {steps.map((s) => (
+            <article key={s.num} id={`ov-step-${s.num}`} className="ov-step vm-reveal" aria-label={`Bước ${s.num}`}>
+              <span className="ov-step-icon"><Icon name={s.icon} size={24} /></span>
+              <div>
+                <h3>{s.num}. {s.title}</h3>
+                <p className="ov-stat">{overviewData ? s.stat : waiting}</p>
+                {s.alert && <p className="ov-alert">{s.alert}</p>}
+                <div className="ov-step-links">
+                  <button type="button" className="ov-link" onClick={s.onOpen}>{s.cta} →</button>
+                  {s.secondary && <button type="button" className="ov-link" onClick={s.secondary.onClick}>{s.secondary.label} →</button>}
+                </div>
+              </div>
+              <ul>{s.todo.map((t) => <li key={t}>{t}</li>)}</ul>
+            </article>
+          ))}
+        </div>
+      </section>
 
-          {loading && marketAlerts.length === 0 ? (
-            <div className="muted" style={{ padding: '14px 4px' }}>
-              Đang tải tín hiệu thị trường TMĐT...
-            </div>
-          ) : marketAlerts.length === 0 ? (
-            <div className="muted" style={{ padding: '14px 4px' }}>
-              Chưa có tín hiệu thị trường mới. Nhấn &ldquo;Mở Trình Quét Live&rdquo; để quét tin tức &amp; tỷ giá ngay.
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {marketAlerts.map((alert) => {
-                const href = safeHttpUrl(alert.articleUrl);
-                return (
-                  <article
-                    key={alert.id || alert.title}
-                    style={{
-                      border: '1px solid var(--border)',
-                      borderRadius: 'var(--radius)',
-                      padding: '10px 12px',
-                      background: 'var(--surface-subtle)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 6
-                    }}
-                  >
-                    <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
-                      <div className="row" style={{ gap: 6 }}>
-                        <span className={`badge ${impactBadgeClass(alert.impactLevel)}`}>
-                          Tác động: {alert.impactLevel || 'Trung bình'}
-                        </span>
-                        <span className="badge secondary">
-                          {alert.signalCategory || 'Thị trường TMĐT'}
-                        </span>
-                        {alert.isLiveFeed && <span className="badge success">RSS Live</span>}
-                      </div>
-                      <span className="muted tnum" style={{ fontSize: 11.5 }}>
-                        {alert.sourceName || 'Google News VN'} · {fmtDate(alert.publishedAtUtc)}
-                      </span>
-                    </div>
+      <section className="vm-reveal">
+        <header className="ov-head">
+          <h2>Lô hàng đang ở đâu</h2>
+          <button type="button" className="ov-link" onClick={() => go('orders-fulfill', 'warehouse-gps', { ledgerSubTab: 'overview' })}>Mở bản đồ lô hàng →</button>
+        </header>
+        {batches.length === 0 && <p className="ov-stat">{ledgerData ? 'Chưa có lô hàng nào.' : waiting}</p>}
+        <ul className="ov-rows ov-batches">
+          {batches.map((b) => (
+            <li key={b.id || b.batchCode}>
+              <button type="button" onClick={() => go('orders-fulfill', 'warehouse-gps', { ledgerSubTab: 'overview', batchId: b.id })}>
+                <strong>{b.productName || b.batchCode}</strong>
+                <small className={b.slaStatus === 'Quá hạn' ? 'ov-late' : undefined}>{b.batchCode} · {resolveBatchStationLabel(b)}</small>
+                <span className="ov-bar"><span style={{ width: `${(Math.min(7, Number(b.currentStage) || 0) / 7) * 100}%` }} /></span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
 
-                    <div style={{ fontWeight: 700, fontSize: 13.2, color: 'var(--text)', lineHeight: 1.4 }}>
-                      {alert.title}
-                    </div>
-
-                    {alert.actionHint && (
-                      <div
-                        style={{
-                          fontSize: 12,
-                          color: 'var(--brand-hover)',
-                          background: 'var(--brand-soft)',
-                          border: '1px solid var(--brand-border)',
-                          borderRadius: 7,
-                          padding: '5px 9px'
-                        }}
-                      >
-                        <strong>Khuyến nghị:</strong> {alert.actionHint}
-                      </div>
-                    )}
-
-                    <div className="row" style={{ justifyContent: 'space-between', marginTop: 2 }}>
-                      {href ? (
-                        <a
-                          href={href}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="btn ghost xs"
-                        >
-                          <Icon name="externalLink" size={12} />
-                          <span>Đọc nguồn tin gốc</span>
-                        </a>
-                      ) : (
-                        <span className="muted" style={{ fontSize: 11.5 }}>Nguồn tổng hợp nội bộ</span>
-                      )}
-                      <button
-                        type="button"
-                        className="btn gray xs"
-                        onClick={() => go('sourcing', 'scanner')}
-                      >
-                        <span>Phân tích ảnh hưởng SKU</span>
-                        <Icon name="arrowRight" size={12} />
-                      </button>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
+      <div className="ov-pair vm-reveal">
+        <section>
+          <header className="ov-head">
+            <h2>Tin thị trường</h2>
+            <button type="button" className="ov-link" onClick={() => go('sourcing', 'scanner')}>Quét tin mới →</button>
+          </header>
+          {marketAlerts.length === 0 && <p className="ov-stat">{overviewData ? 'Chưa có tin mới.' : waiting}</p>}
+          <ul className="ov-rows">
+            {marketAlerts.map((alert) => {
+              const href = safeHttpUrl(alert.articleUrl);
+              return (
+                <li key={alert.id || alert.title}>
+                  <strong>{alert.title}</strong>
+                  <small>{alert.sourceName || 'Nguồn tổng hợp'} · {fmtDate(alert.publishedAtUtc)} · Tác động {String(alert.impactLevel || 'trung bình').toLowerCase()}</small>
+                  {alert.actionHint && <p className="ov-stat">{alert.actionHint}</p>}
+                  {href && <a className="ov-link" href={href} target="_blank" rel="noopener noreferrer">Đọc bài gốc →</a>}
+                </li>
+              );
+            })}
+          </ul>
         </section>
 
-        {/* Right: Low Stock Alerts & PO */}
-        <section className="card" style={{ marginBottom: 0 }}>
-          <div className="card-header">
-            <h2 className="card-title">
-              <Icon name="alertTriangle" size={17} />
-              <span>Cảnh báo Tồn kho Thấp &amp; Lập PO</span>
-              <span className={`badge ${lowStockAlerts.length > 0 ? 'warning' : 'success'} tnum`}>
-                {lowStockAlerts.length}
-              </span>
-            </h2>
-            <button
-              type="button"
-              className="btn ghost xs"
-              onClick={() => go('orders-fulfill', 'warehouse-gps', { ledgerSubTab: 'warehouse' })}
-            >
-              <span>Mở Kho MiniWMS</span>
-              <Icon name="arrowRight" size={13} />
-            </button>
-          </div>
-
-          {lowStockAlerts.length === 0 ? (
-            <div
-              className="row"
-              style={{
-                padding: '10px 12px',
-                borderRadius: 8,
-                background: 'var(--ok-bg)',
-                border: '1px solid var(--ok-border)',
-                color: 'var(--ok)',
-                fontWeight: 600,
-                fontSize: 12.5
-              }}
-            >
-              <Icon name="checkCircle" size={16} />
-              <span>Tất cả lô hàng tại kho đều trên ngưỡng an toàn (&gt; 60 sản phẩm).</span>
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {lowStockAlerts.map((item) => (
-                <div key={item.id || item.batchCode} className="launch-item">
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div className="row" style={{ gap: 6 }}>
-                      <span className="mono badge warning">{item.batchCode}</span>
-                      <span className="mono muted" style={{ fontSize: 11.5 }}>{item.skuCode}</span>
-                    </div>
-                    <div
-                      style={{
-                        fontWeight: 700,
-                        fontSize: 13,
-                        marginTop: 3,
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap'
-                      }}
-                      title={item.productName}
-                    >
-                      {item.productName}
-                    </div>
-                    <div className="muted" style={{ fontSize: 11.5 }}>
-                      Kho: {item.destinationWarehouse || 'Kho VN'} · SLA: {item.slaStatus || 'Cần chú ý'}
-                    </div>
-                  </div>
-
-                  <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                    <div className="mono tnum" style={{ fontWeight: 800, fontSize: 16, color: 'var(--warn)' }}>
-                      {item.stockAvailable} sp
-                    </div>
-                    <button
-                      type="button"
-                      className="btn ghost xs"
-                      style={{ marginTop: 4 }}
-                      onClick={() => go('orders-fulfill', 'warehouse-gps', { ledgerSubTab: 'warehouse', batchId: item.id })}
-                    >
-                      Lập PO
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+        <section>
+          <header className="ov-head">
+            <h2>Hàng sắp hết</h2>
+            <button type="button" className="ov-link" onClick={() => go('orders-fulfill', 'warehouse-gps', { ledgerSubTab: 'warehouse' })}>Mở kho →</button>
+          </header>
+          {lowStockAlerts.length === 0 && <p className="ov-stat">{overviewData ? 'Mọi lô hàng đều còn đủ (trên 60 sản phẩm).' : waiting}</p>}
+          <ul className="ov-rows">
+            {lowStockAlerts.map((item) => (
+              <li key={item.id || item.batchCode}>
+                <strong>{item.productName}</strong>
+                <small>Còn {item.stockAvailable} sản phẩm · {item.destinationWarehouse || 'Kho VN'} · {item.batchCode}</small>
+                <div><button type="button" className="ov-link" onClick={() => go('orders-fulfill', 'warehouse-gps', { ledgerSubTab: 'warehouse', batchId: item.id })}>Lập đơn nhập thêm →</button></div>
+              </li>
+            ))}
+          </ul>
         </section>
       </div>
+
+      <section className="ov-tools" aria-label="Công cụ">
+        <button type="button" className="ov-link" onClick={() => setTt78ModalOpen(true)}>Xem mẫu hóa đơn điện tử</button>
+        <button type="button" className="ov-link" onClick={() => setShareOpen(true)}>Chia sẻ báo cáo</button>
+        <button type="button" className="ov-link" onClick={() => loadControlTower({ manual: true })} disabled={loading}>{loading ? 'Đang tải...' : 'Làm mới số liệu'}</button>
+        <SaveViewPopover
+          screenKey="overview"
+          reportKey="revenue-pnl"
+          currentFilters={{ channel: channel || 'Tất cả' }}
+          crossFilters={crossFilters}
+          onApplyView={(v) => setCrossFilters(Array.isArray(v?.crossFilters) ? v.crossFilters : [])}
+          notify={notify}
+        />
+      </section>
 
       <Tt78XmlPreviewModal
         open={tt78ModalOpen}

@@ -620,14 +620,14 @@ function AppShell() {
               <VinaLanguageSwitcher />
               <button
                 type="button"
-                className="vsky-ops-btn"
+                className="vsky-ops-btn ops-hide-xs"
                 onClick={() => setPulseHeaderModalOpen(true)}
                 title="Đăng ký nhận Báo cáo Pulse định kỳ & Cảnh báo Ngưỡng BI"
               >
                 <Bell size={14} strokeWidth={1.85} aria-hidden="true" />
                 <span className="ops-hide-xs">Pulse BI</span>
               </button>
-              <span className="vsky-ops-pill" title="Cổng mở công khai — không cần đăng nhập">
+              <span className="vsky-ops-pill ops-hide-xs" title="Cổng mở công khai — không cần đăng nhập">
                 <Globe size={14} strokeWidth={1.85} aria-hidden="true" />
                 <span className="ops-hide-xs">100% Public</span>
               </span>
@@ -665,7 +665,7 @@ function AppShell() {
               <SubbarExports activeTab={activeTab} subView={subView} onOpenTt78={handleOpenTopbarTt78} notify={notify} />
               <span className={`badge ${health.dbConnected && health.dbReady !== false ? 'primary' : 'warning'}`}>
                 <span className="dot-live" />
-                <span>{health.dbConnected && health.dbReady !== false ? 'DB Connected' : 'DB Warmup'} ({health.provider})</span>
+                <span>{health.dbConnected && health.dbReady !== false ? 'Dữ liệu sẵn sàng' : 'Đang nạp dữ liệu'}</span>
               </span>
               <button type="button" className="btn ghost xs" onClick={refreshHealthAndCatalog}>
                 <Icon name="refresh" size={13} />
