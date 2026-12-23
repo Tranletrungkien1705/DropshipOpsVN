@@ -1333,10 +1333,10 @@ public class ShipmentLedgerService : IShipmentLedgerService
                         : $"HKD{now:yy}-{batch.Id:D8}";
                 }
                 batch.InvoiceStatus = isCorp
-                    ? "Đã ký số & Cấp mã CQT"
+                    ? "Nháp, chờ ký số và gửi CQT"
                     : regime == "INDIVIDUAL_EXEMPT_1B"
                         ? "Hóa đơn cá nhân (<= 1 tỷ miễn thuế)"
-                        : "Đã phát hành HĐĐT Máy tính tiền (NĐ 70/2025)";
+                        : "Nháp HĐĐT máy tính tiền, chờ phát hành";
             }
 
             if (!string.IsNullOrWhiteSpace(req?.CurrentLocationName))

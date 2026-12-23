@@ -367,7 +367,7 @@ export default function OverviewPage({ onNavigate, notify }) {
   const waiting = error ? 'Chưa tải được số liệu' : 'Đang tải số liệu';
 
   return (
-    <div className="ov-wrap">
+    <div className="ov-wrap" data-dash="tran-man">
       <style>{`
         .vsky-main { isolation: isolate; overflow-x: clip; }
         .content-body { overflow-x: visible; }

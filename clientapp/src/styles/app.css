@@ -1,7 +1,8 @@
 @import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 :root {
-  --brand: #00703c;
+  --vc-brand: #016d3c;
+  --brand: #016d3c;
   --brand-hover: #005a30;
   --brand-soft: #ecfdf5;
   --brand-border: #a7f3d0;
@@ -159,7 +160,7 @@ body {
 .view-subtitle { margin: 3px 0 0; font-size: 12.8px; color: var(--text-muted); }
 
 /* ── Cards, KPIs, Grids ──────────────────────────────────────────────────── */
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-xs); padding: 16px 18px; margin-bottom: 16px; }
+.card { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-xs); padding: 16px 18px; margin-bottom: 16px; }
 .card-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid #f1f5f9; }
 .card-title { margin: 0; font-size: 15px; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 8px; }
 .muted { color: var(--text-muted); font-size: 12.5px; }

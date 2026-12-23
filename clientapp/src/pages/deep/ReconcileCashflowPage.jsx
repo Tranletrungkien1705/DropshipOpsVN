@@ -310,7 +310,7 @@ export default function ReconcileCashflowPage({ notify }) {
         </div>
 
         <div className="kpi-grid" style={{ marginTop: 14, marginBottom: 0 }}>
-          <KpiCard label="Cash-in-Bank khả dụng" value={fmtMoney(cs.cashInBankVnd || 0)} sub="TK 111/112 thực có" iconName="wallet" tone="ok" />
+          <KpiCard label="Dòng tiền ngân hàng ròng" value={fmtMoney(cs.cashInBankVnd || 0)} sub="Chưa gồm số dư đầu kỳ" iconName="wallet" tone="ok" />
           <KpiCard label="Pending Sàn + COD" value={fmtMoney((cs.pendingPlatformVnd || 0) + (cs.pendingCodVnd || 0))} sub="Ví sàn & ĐVVC thu hộ" iconName="clock" tone="info" />
           <KpiCard label="Phạt lệch cân ĐVVC" value={fmtMoney(rs.totalWeightPenaltyVnd || 0)} sub={`${rs.weightPenaltyCount ?? 0} phiên lệch kg`} iconName="alertTriangle" tone="warn" />
           <KpiCard label="Vốn lưu động ròng" value={fmtMoney(cs.netWorkingCapitalVnd || 0)} sub={cs.runwayAlert ? 'Runway âm trong 30 ngày!' : 'Runway 30 ngày an toàn'} iconName="trendingUp" tone={cs.runwayAlert ? 'warn' : 'ok'} />

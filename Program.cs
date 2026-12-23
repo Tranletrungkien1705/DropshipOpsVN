@@ -214,7 +214,9 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("RequireAuth", globalAuthPolicy);
 });
 
-builder.Services.AddControllers();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddControllers().AddJsonOptions(o =>
+    o.JsonSerializerOptions.TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver { Modifiers = { PublicPrivacy.MaskJson } });
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddCors(opt =>

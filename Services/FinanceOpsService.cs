@@ -131,12 +131,13 @@ public sealed class FinanceOpsService
 
         foreach (var l in listings)
         {
-            l.LandedCostVnd = Math.Round(l.LandedCostVnd * fxMultiplier, 0, MidpointRounding.AwayFromZero);
-            l.PlatformFeePct = Math.Max(0m, l.PlatformFeePct + feeAdd);
+            // Giá vốn và phí sàn gốc giữ nguyên: kịch bản chỉ đổi lãi dự kiến, chạy lại không cộng dồn.
+            var landedCost = Math.Round(l.LandedCostVnd * fxMultiplier, 0, MidpointRounding.AwayFromZero);
+            var platformFee = Math.Max(0m, l.PlatformFeePct + feeAdd);
             var recalculated = DeepOpsSeeder.BuildListing(
                 l.ListingCode, l.SkuCode, l.ProductName, l.ChannelName, l.StoreName, l.ChannelTitle,
-                l.AvailableStock, l.StockBufferQty, l.SalePriceVnd, l.LandedCostVnd,
-                l.PlatformFeePct, l.AdsCpaVnd, l.AdsPaused, l.ComboApplied, now);
+                l.AvailableStock, l.StockBufferQty, l.SalePriceVnd, landedCost,
+                platformFee, l.AdsCpaVnd, l.AdsPaused, l.ComboApplied, now);
 
             l.PushableStock = recalculated.PushableStock;
             l.ProjectedNetProfitVnd = recalculated.ProjectedNetProfitVnd;
@@ -155,7 +156,7 @@ public sealed class FinanceOpsService
                     SkuCode = l.SkuCode,
                     ChannelName = l.ChannelName,
                     Severity = l.GuardZone,
-                    TriggerReason = $"Quét Margin Guard: Biên ròng {l.ProjectedNetMarginPct:0.1}% (FX {req.CnyRateShockPct:+0.0;-0.0;0}%, Phí {feeAdd:+0.0;-0.0;0}%)",
+                    TriggerReason = $"Quét Margin Guard: Biên ròng {l.ProjectedNetMarginPct:0.0}% (FX {req.CnyRateShockPct:+0.0;-0.0;0}%, Phí {feeAdd:+0.0;-0.0;0}%)",
                     CurrentMarginPct = l.ProjectedNetMarginPct,
                     CurrentProfitVnd = l.ProjectedNetProfitVnd,
                     SuggestedAction = l.GuardZone == "RED"
@@ -179,6 +180,7 @@ public sealed class FinanceOpsService
     {
         var alert = await db.MarginGuardAlerts.FirstOrDefaultAsync(x => x.Id == alertId, ct);
         if (alert == null) return (false, $"Không tìm thấy cảnh báo Margin Guard #{alertId}.", null);
+        if (alert.Status != "OPEN") return (false, $"Cảnh báo #{alertId} đã được xử lý.", null);
 
         var listing = await db.ChannelListings.FirstOrDefaultAsync(x => x.ListingCode == alert.ListingCode, ct);
         if (listing == null) return (false, $"Không tìm thấy listing '{alert.ListingCode}'.", null);
@@ -187,6 +189,7 @@ public sealed class FinanceOpsService
         var normAction = actionType.Trim().ToUpperInvariant();
         if (normAction.Contains("COMBO"))
         {
+            if (listing.ComboApplied) return (false, $"Listing '{listing.ListingCode}' đã áp combo rồi.", null);
             listing.ComboApplied = true;
             listing.SalePriceVnd = Math.Max(249000m, listing.SalePriceVnd * 3m);
             listing.LandedCostVnd = Math.Round(listing.LandedCostVnd * 2.15m, 0);
@@ -307,6 +310,10 @@ public sealed class FinanceOpsService
     {
         var batch = await db.SettlementBatches.FirstOrDefaultAsync(x => x.Id == batchId, ct);
         if (batch == null) return (false, $"Không tìm thấy phiên đối soát #{batchId}.", null);
+        if (await db.CarrierDisputeTickets.AnyAsync(x => x.SettlementBatchCode == batch.BatchCode && (x.Status == "OPEN" || x.Status == "SUBMITTED"), ct))
+        {
+            return (false, $"Phiên {batch.BatchCode} đang có khiếu nại chưa đóng.", null);
+        }
 
         var now = DateTime.UtcNow;
         var claim = Math.Max(batch.WeightPenaltyVnd, Math.Abs(batch.DiscrepancyVnd));
@@ -350,7 +357,8 @@ public sealed class FinanceOpsService
         var kocs = await db.KocCampaigns.AsNoTracking().ToListAsync(ct);
         var invoices = await db.EInvoiceDocuments.AsNoTracking().ToListAsync(ct);
 
-        var bankCash = 148_500_000m + settlements.Sum(s => s.BankCreditedVnd) - rmbPaid.Sum(r => r.AmountCny * r.LockedRateVnd + r.ServiceFeeVnd);
+        // shortcut: chưa có chỗ nhập số dư đầu kỳ nên đây là dòng tiền ròng đã ghi nhận; thêm khi có màn nhập số dư.
+        var bankCash = settlements.Sum(s => s.BankCreditedVnd) - rmbPaid.Sum(r => r.AmountCny * r.LockedRateVnd + r.ServiceFeeVnd);
         var pendingPlatform = rescueOrders
             .Where(o => o.OrderState is "Delivered" or "InTransit" && o.Channel is "TikTok Shop" or "Shopee" or "Lazada")
             .Sum(o => o.TotalValueVnd * 0.86m)
@@ -362,18 +370,18 @@ public sealed class FinanceOpsService
             + settlements.Where(s => s.SourceType == "CARRIER_COD" && s.BankCreditedVnd == 0m).Sum(s => s.ExpectedNetPayoutVnd);
 
         var totalPoVnd = pos.Where(p => p.Status != "Completed").Sum(p => p.TotalCny * p.LockedRateVnd);
-        var totalPaidVnd = rmbPaid.Sum(r => r.AmountCny * r.LockedRateVnd);
-        var rmbPayable1688 = Math.Max(18_500_000m, totalPoVnd - totalPaidVnd);
+        var openPoCodes = pos.Where(p => p.Status != "Completed").Select(p => p.PoCode).ToHashSet();
+        var totalPaidVnd = rmbPaid.Where(r => openPoCodes.Contains(r.PoCode)).Sum(r => r.AmountCny * r.LockedRateVnd);
+        var rmbPayable1688 = Math.Max(0m, totalPoVnd - totalPaidVnd);
 
         var kocPayable = kocs.Where(k => k.Status != "Đã thanh toán").Sum(k => k.NetPayoutToKocVnd);
-        if (kocPayable <= 0m) kocPayable = 12_400_000m;
 
         var taxReserve = invoices.Where(i => i.XmlType == "TT78_ORIGINAL").Sum(i => i.VatAmountVnd)
             + kocs.Sum(k => k.AffiliateTax7PctVnd + k.BookingPit10PctVnd);
 
         var jars = new[]
         {
-            new { code = "CASH_BANK", name = "1. Cash-in-Bank (TK 111/112)", amountVnd = Math.Round(bankCash, 0), nature = "Tiền mặt khả dụng", tone = "ok" },
+            new { code = "CASH_BANK", name = "1. Cash-in-Bank (TK 111/112)", amountVnd = Math.Round(bankCash, 0), nature = "Đã về ngân hàng trừ đã trả xưởng, chưa gồm số dư đầu kỳ", tone = "ok" },
             new { code = "PENDING_PLATFORM", name = "2. Pending-Platform (Ví Sàn T+7)", amountVnd = Math.Round(pendingPlatform, 0), nature = "Chờ hết cửa sổ đổi trả", tone = "info" },
             new { code = "PENDING_COD", name = "3. Pending-COD (ĐVVC thu hộ)", amountVnd = Math.Round(pendingCod, 0), nature = "Chờ đối soát chuyển khoản", tone = "info" },
             new { code = "RMB_PAYABLE_1688", name = "4. RMB-Payable-1688 (Công nợ xưởng)", amountVnd = Math.Round(rmbPayable1688, 0), nature = "Phải trả 70% PO / Alipay", tone = "warn" },
@@ -449,19 +457,21 @@ public sealed class FinanceOpsService
             .ToListAsync(ct);
 
         var createdDrafts = 0;
+        var seq = (await db.EInvoiceDocuments.AsNoTracking().Select(x => x.InvoiceNo).ToListAsync(ct))
+            .Select(no => int.TryParse(no, out var n) ? n : 0).DefaultIfEmpty(0).Max();
         foreach (var order in deliveredOrders)
         {
             if (await db.EInvoiceDocuments.AnyAsync(x => x.OrderCode == order.OrderCode, ct)) continue;
             var preTax = Math.Round(order.TotalValueVnd / 1.08m, 0, MidpointRounding.AwayFromZero);
             var vat = order.TotalValueVnd - preTax;
-            var seq = 1030 + await db.EInvoiceDocuments.CountAsync(ct);
+            seq++;
             db.EInvoiceDocuments.Add(new EInvoiceDocument
             {
                 InvoiceNo = seq.ToString("00000000"),
                 SeriesCode = "1C26TYY",
                 OrderCode = order.OrderCode,
                 CustomerName = order.CustomerName,
-                BuyerTaxCode = order.Channel.Contains("B2B", StringComparison.OrdinalIgnoreCase) ? "0317665544" : "0000000000",
+                BuyerTaxCode = order.Channel.Contains("B2B", StringComparison.OrdinalIgnoreCase) ? string.Empty : "0000000000",
                 TotalPreTaxVnd = preTax,
                 VatRatePct = 8m,
                 VatAmountVnd = vat,
@@ -495,10 +505,18 @@ public sealed class FinanceOpsService
         return new { createdDrafts, flagged04Ss, totalQueue = await db.EInvoiceDocuments.CountAsync(ct) };
     }
 
-    public async Task<(bool Ok, string? Error, EInvoiceDocument? Result)> IssueEInvoiceAsync(AppDbContext db, int id, CancellationToken ct)
+    public async Task<(bool Ok, string? Error, EInvoiceDocument? Result)> IssueEInvoiceAsync(AppDbContext db, int id, string? buyerTaxCode, CancellationToken ct)
     {
         var doc = await db.EInvoiceDocuments.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (doc == null) return (false, $"Không tìm thấy hóa đơn #{id}.", null);
+        if (doc.Status != "DRAFT_READY") return (false, $"Hóa đơn {doc.InvoiceNo} đã được phát hành.", null);
+
+        var taxCode = string.IsNullOrWhiteSpace(buyerTaxCode) ? doc.BuyerTaxCode : buyerTaxCode.Trim();
+        if (!System.Text.RegularExpressions.Regex.IsMatch(taxCode, @"^\d{10}(-?\d{3})?$|^\d{12}$"))
+        {
+            return (false, $"Hóa đơn {doc.InvoiceNo} thiếu mã số thuế người mua hợp lệ (10, 12 hoặc 13 số).", null);
+        }
+        doc.BuyerTaxCode = taxCode;
 
         doc.Status = doc.XmlType == "TT78_04SS_ADJUST" ? "ADJUSTED_04SS" : "ISSUED_HILO";
         doc.UpdatedAtUtc = DateTime.UtcNow;
@@ -567,6 +585,11 @@ public sealed class ApplyMarginActionRequest
 public sealed class UpdateDisputeStatusRequest
 {
     public string Status { get; set; } = "SUBMITTED";
+}
+
+public sealed class IssueEInvoiceRequest
+{
+    public string? BuyerTaxCode { get; set; }
 }
 
 public sealed class Adjust04SsRequest

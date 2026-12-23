@@ -119,9 +119,9 @@ public sealed class Tt78HiloXmlService
             InvoiceNumber: invoiceNumber,
             IssueDate: issueDate,
             PaymentMethod: "TM/CK",
-            BuyerName: isB2B ? order.CustomerName : $"Khách lẻ ({order.CustomerName})",
+            BuyerName: isB2B ? PublicPrivacy.Name(order.CustomerName) : $"Khách lẻ ({PublicPrivacy.Name(order.CustomerName)})",
             BuyerTaxCode: isB2B ? "0317665544" : "0000000000",
-            BuyerContactName: order.CustomerName,
+            BuyerContactName: PublicPrivacy.Name(order.CustomerName),
             BuyerAddress: $"{order.Province}, Việt Nam",
             Lines: new[]
             {
@@ -194,9 +194,9 @@ public sealed class Tt78HiloXmlService
                             new XElement("DCTDTu", SellerEmail)
                         ),
                         new XElement("NMua",
-                            new XElement("Ten", string.IsNullOrWhiteSpace(eInvoice.CustomerName) ? "Khách lẻ" : eInvoice.CustomerName),
+                            new XElement("Ten", string.IsNullOrWhiteSpace(eInvoice.CustomerName) ? "Khách lẻ" : PublicPrivacy.Name(eInvoice.CustomerName)),
                             new XElement("MST", string.IsNullOrWhiteSpace(eInvoice.BuyerTaxCode) ? "0000000000" : eInvoice.BuyerTaxCode),
-                            new XElement("HVTNMHang", string.IsNullOrWhiteSpace(eInvoice.CustomerName) ? "Khách lẻ" : eInvoice.CustomerName),
+                            new XElement("HVTNMHang", string.IsNullOrWhiteSpace(eInvoice.CustomerName) ? "Khách lẻ" : PublicPrivacy.Name(eInvoice.CustomerName)),
                             new XElement("DChi", "Việt Nam")
                         ),
                         new XElement("DSHHDVu",

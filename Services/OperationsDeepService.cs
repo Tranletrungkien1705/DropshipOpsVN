@@ -25,6 +25,21 @@ public sealed class OperationsDeepService
         "CarrierClaim", "SupplierChargeback", "ClosedRejected"
     };
 
+    private static readonly string[] ClosedStates = { "Delivered", "PartialReturn", "FullReturn", "Settled", "Cancelled" };
+
+    /// <summary>Đơn đã giao/hoàn/quyết toán/hủy chỉ được đi tiếp theo đường hoàn hàng và quyết toán.</summary>
+    private static bool CanTransition(string from, string to) => from switch
+    {
+        "Cancelled" or "Settled" => false,
+        "Delivered" => to is "PartialReturn" or "FullReturn" or "Settled",
+        "PartialReturn" => to is "FullReturn" or "Settled",
+        "FullReturn" => to == "Settled",
+        _ => true
+    };
+
+    private static string ClosedError(CodRescueTask t) =>
+        $"Đơn '{t.OrderCode}' đang ở trạng thái {t.OrderState}, không thực hiện được thao tác này.";
+
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
     private readonly OrderCodService _codService;
 
@@ -100,7 +115,7 @@ public sealed class OperationsDeepService
         }).ToList();
 
         var rescueQueue = tasks
-            .Where(t => t.OrderState is "DeliveryRescue" or "HoldDeposit" or "Attempt1" or "Attempt3" || t.RescueStatus == "OPEN")
+            .Where(t => t.OrderState is "DeliveryRescue" or "HoldDeposit" or "Attempt1" or "Attempt3" || (t.RescueStatus == "OPEN" && !ClosedStates.Contains(t.OrderState)))
             .OrderByDescending(t => t.RiskScore)
             .ToList();
 
@@ -236,6 +251,7 @@ public sealed class OperationsDeepService
         var task = await db.CodRescueTasks.FirstOrDefaultAsync(x => x.OrderCode == orderCode, ct);
         if (task == null) return (false, $"Không tìm thấy đơn '{orderCode}'.", null);
         if (linesReq == null || linesReq.Count == 0) return (false, "Cần ít nhất 1 dòng hàng.", null);
+        if (ClosedStates.Contains(task.OrderState)) return (false, ClosedError(task), null);
 
         var existing = await db.OrderLines.Where(x => x.OrderCode == orderCode).ToListAsync(ct);
         db.OrderLines.RemoveRange(existing);
@@ -269,6 +285,11 @@ public sealed class OperationsDeepService
 
         db.OrderLines.AddRange(updatedLines);
         task.TotalValueVnd = updatedLines.Sum(x => x.LineTotalVnd);
+        if (task.VietQrDepositRequired && !task.VietQrPaid)
+        {
+            task.VietQrDepositAmountVnd = Math.Round(task.TotalValueVnd * 0.20m, 0, MidpointRounding.AwayFromZero);
+            task.VietQrPayload = VietQrConfig.BuildPayload(await VietQrConfig.GetActiveAsync(db, ct), task.VietQrDepositAmountVnd, task.OrderCode);
+        }
         task.UpdatedAtUtc = now;
         db.OrderStateHistories.Add(new OrderStateHistory
         {
@@ -298,6 +319,11 @@ public sealed class OperationsDeepService
         if (matchedState == null)
         {
             return (false, $"Trạng thái '{targetState}' không nằm trong 15 trạng thái OMS hợp lệ.", null);
+        }
+
+        if (!CanTransition(task.OrderState, matchedState))
+        {
+            return (false, $"Không thể chuyển đơn '{orderCode}' từ {task.OrderState} sang {matchedState}.", null);
         }
 
         var prev = task.OrderState;
@@ -340,8 +366,9 @@ public sealed class OperationsDeepService
     {
         var parent = await db.CodRescueTasks.FirstOrDefaultAsync(x => x.OrderCode == orderCode, ct);
         if (parent == null) return (false, $"Không tìm thấy đơn '{orderCode}'.", null);
+        if (ClosedStates.Contains(parent.OrderState)) return (false, ClosedError(parent), null);
 
-        var lines = await db.OrderLines.Where(x => x.OrderCode == orderCode).OrderBy(x => x.Id).ToListAsync(ct);
+        var lines =await db.OrderLines.Where(x => x.OrderCode == orderCode).OrderBy(x => x.Id).ToListAsync(ct);
         if (lines.Count < 2)
         {
             return (false, "Cần tối thiểu 2 dòng SKU để tách nhánh có sẵn (A) và đặt trước TQ (B).", null);
@@ -365,7 +392,18 @@ public sealed class OperationsDeepService
             l.SplitGroup = "B_PREORDER";
         }
 
-        parent.TotalValueVnd = branchALines.Sum(x => x.LineTotalVnd);
+        // Cọc chia theo giá trị hàng của từng nhánh; phần đã trả đi theo cả hai nhánh.
+        var valueA = branchALines.Sum(x => x.LineTotalVnd);
+        var valueB = branchBLines.Sum(x => x.LineTotalVnd);
+        var depositB = valueA + valueB > 0m
+            ? Math.Round(parent.VietQrDepositAmountVnd * valueB / (valueA + valueB), 0, MidpointRounding.AwayFromZero)
+            : 0m;
+        var awaitingDeposit = parent.VietQrDepositRequired && !parent.VietQrPaid;
+        var payCfg = awaitingDeposit ? await VietQrConfig.GetActiveAsync(db, ct) : null;
+
+        parent.TotalValueVnd = valueA;
+        parent.VietQrDepositAmountVnd -= depositB;
+        if (awaitingDeposit) parent.VietQrPayload = VietQrConfig.BuildPayload(payCfg, parent.VietQrDepositAmountVnd, orderCode);
         parent.UpdatedAtUtc = now;
 
         var childB = new CodRescueTask
@@ -375,12 +413,14 @@ public sealed class OperationsDeepService
             MaskedPhone = parent.MaskedPhone,
             Channel = parent.Channel,
             Province = parent.Province,
-            TotalValueVnd = branchBLines.Sum(x => x.LineTotalVnd),
+            TotalValueVnd = valueB,
             RiskScore = parent.RiskScore,
-            OrderState = "HoldDeposit",
+            OrderState = awaitingDeposit ? "HoldDeposit" : "Confirmed",
             FailureReason = $"Nhánh B tách từ {orderCode} (chờ lô TQ về)",
             VietQrDepositRequired = parent.VietQrDepositRequired,
-            VietQrDepositAmountVnd = Math.Round(branchBLines.Sum(x => x.LineTotalVnd) * 0.20m, 0),
+            VietQrDepositAmountVnd = depositB,
+            VietQrPaid = parent.VietQrPaid,
+            VietQrPayload = awaitingDeposit ? VietQrConfig.BuildPayload(payCfg, depositB, codeB) : string.Empty,
             RescueAction = "Tách nhánh Pre-order để nhánh A giao ngay",
             RescueStatus = "OPEN",
             ParentSplitOrderCode = orderCode,
@@ -416,6 +456,13 @@ public sealed class OperationsDeepService
         {
             return (false, "Không thể gộp cùng 1 mã đơn.", null);
         }
+        if (ClosedStates.Contains(primary.OrderState)) return (false, ClosedError(primary), null);
+        if (ClosedStates.Contains(secondary.OrderState)) return (false, ClosedError(secondary), null);
+        if (primary.VietQrPaid != secondary.VietQrPaid
+            || (primary.VietQrPaid && primary.VietQrDepositAmountVnd > 0m != secondary.VietQrDepositAmountVnd > 0m))
+        {
+            return (false, "Hai đơn có tình trạng thanh toán khác nhau nên không gộp được. Hãy thu đủ cọc của cả hai đơn trước.", null);
+        }
 
         var now = DateTime.UtcNow;
         var secLines = await db.OrderLines.Where(x => x.OrderCode == secondaryOrderCode).ToListAsync(ct);
@@ -426,6 +473,12 @@ public sealed class OperationsDeepService
         }
 
         primary.TotalValueVnd += secondary.TotalValueVnd;
+        primary.VietQrDepositRequired |= secondary.VietQrDepositRequired;
+        primary.VietQrDepositAmountVnd += secondary.VietQrDepositAmountVnd;
+        if (primary.VietQrDepositRequired && !primary.VietQrPaid)
+        {
+            primary.VietQrPayload = VietQrConfig.BuildPayload(await VietQrConfig.GetActiveAsync(db, ct), primary.VietQrDepositAmountVnd, primary.OrderCode);
+        }
         primary.RescueAction = $"Đã gộp với {secondary.OrderCode} — tiết kiệm 24.000đ ship";
         primary.UpdatedAtUtc = now;
 
@@ -457,38 +510,42 @@ public sealed class OperationsDeepService
         var task = await db.CodRescueTasks.FirstOrDefaultAsync(x => x.OrderCode == orderCode, ct);
         if (task == null) return (false, $"Không tìm thấy đơn '{orderCode}'.", null);
 
+        if (ClosedStates.Contains(task.OrderState)) return (false, ClosedError(task), null);
+        if (task.VietQrPaid) return (false, $"Đơn '{orderCode}' đã thanh toán, không thu cọc lần nữa.", null);
+        var payCfg = await VietQrConfig.GetActiveAsync(db, ct);
+        if (payCfg == null && !markPaid) return (false, VietQrConfig.NotConfiguredNote, null);
+
         var now = DateTime.UtcNow;
         task.VietQrDepositRequired = true;
         if (task.VietQrDepositAmountVnd <= 0m)
         {
             task.VietQrDepositAmountVnd = Math.Round(task.TotalValueVnd * 0.20m, 0, MidpointRounding.AwayFromZero);
         }
-        var payCfg = await VietQrConfig.GetActiveAsync(db, ct);
         task.VietQrPayload = VietQrConfig.BuildPayload(payCfg, task.VietQrDepositAmountVnd, task.OrderCode);
-        if (payCfg == null) task.RescueAction = VietQrConfig.NotConfiguredNote;
+        var beforePicking = task.OrderState is "Draft" or "RiskScored" or "HoldDeposit";
 
         if (markPaid)
         {
             var prev = task.OrderState;
             task.VietQrPaid = true;
-            task.OrderState = "Confirmed";
+            if (beforePicking) task.OrderState = "Confirmed";
             task.RescueStatus = "DEPOSIT_PAID";
-            task.RescueAction = $"Đã nhận cọc 20% VietQR ({task.VietQrDepositAmountVnd:N0}đ) -> Confirmed";
+            task.RescueAction = $"Đã nhận cọc 20% VietQR ({task.VietQrDepositAmountVnd:N0}đ)";
             db.OrderStateHistories.Add(new OrderStateHistory
             {
                 OrderCode = orderCode,
                 FromState = prev,
-                ToState = "Confirmed",
-                ActorRole = "VietQR Webhook",
+                ToState = task.OrderState,
+                ActorRole = "Vận hành xác nhận",
                 Note = task.RescueAction,
                 ChangedAtUtc = now
             });
         }
         else
         {
-            task.OrderState = "HoldDeposit";
-            task.RescueStatus = "ZNS_SENT";
-            task.RescueAction = $"Đã gửi ZNS link cọc 20% VietQR ({task.VietQrDepositAmountVnd:N0}đ)";
+            if (beforePicking || task.OrderState == "Confirmed") task.OrderState = "HoldDeposit";
+            task.RescueStatus = "OPEN";
+            task.RescueAction = $"Đã tạo mã VietQR cọc 20% ({task.VietQrDepositAmountVnd:N0}đ), chờ gửi khách";
         }
 
         task.UpdatedAtUtc = now;
@@ -504,6 +561,11 @@ public sealed class OperationsDeepService
     {
         var task = await db.CodRescueTasks.FirstOrDefaultAsync(x => x.OrderCode == orderCode, ct);
         if (task == null) return (false, $"Không tìm thấy đơn '{orderCode}'.", null);
+
+        if (task.OrderState is not ("InTransit" or "Attempt1" or "DeliveryRescue" or "Attempt3"))
+        {
+            return (false, $"Chỉ giải cứu được đơn đang giao; đơn '{orderCode}' đang ở trạng thái {task.OrderState}.", null);
+        }
 
         var now = DateTime.UtcNow;
         var prev = task.OrderState;
@@ -647,7 +709,7 @@ public sealed class OperationsDeepService
             db.RmbPaymentLedgers.Add(new RmbPaymentLedger
             {
                 PoCode = po.PoCode,
-                TrancheLabel = "Cọc 30% đặt xưởng 1688",
+                TrancheLabel = AutoDepositLabel,
                 PaymentChannel = "Alipay Đại lý",
                 AmountCny = depositCny,
                 SpotRateVnd = po.SpotRateVnd,
@@ -671,6 +733,8 @@ public sealed class OperationsDeepService
         return (true, null, po);
     }
 
+    private const string AutoDepositLabel = "Cọc 30% đặt xưởng 1688";
+
     public async Task<(bool Ok, string? Error, RmbPaymentLedger? Result)> RecordRmbPaymentAsync(
         AppDbContext db,
         int poId,
@@ -679,10 +743,18 @@ public sealed class OperationsDeepService
     {
         var po = await db.PurchaseOrders.FirstOrDefaultAsync(x => x.Id == poId, ct);
         if (po == null) return (false, $"Không tìm thấy PO #{poId}.", null);
+        if (po.Status is "Draft" or "PendingOwnerApproval") return (false, $"PO {po.PoCode} chưa được duyệt nên chưa thanh toán được.", null);
+        var payments = await db.RmbPaymentLedgers.AsNoTracking().Where(x => x.PoCode == po.PoCode).Select(x => new { x.TrancheLabel, x.AmountCny }).ToListAsync(ct);
+        var paidCny = payments.Sum(x => x.AmountCny);
+        var remainingCny = po.TotalCny - paidCny;
+        if (remainingCny <= 0m) return (false, $"PO {po.PoCode} đã thanh toán đủ {po.TotalCny:N2} CNY.", null);
 
         var spot = req.SpotRateVnd > 0m ? req.SpotRateVnd : po.SpotRateVnd;
         var locked = req.LockedRateVnd > 0m ? req.LockedRateVnd : po.LockedRateVnd;
-        var amountCny = req.AmountCny > 0m ? req.AmountCny : Math.Round(po.TotalCny * 0.70m, 2);
+        var amountCny = req.AmountCny > 0m ? req.AmountCny : Math.Min(remainingCny, Math.Round(po.TotalCny * 0.70m, 2));
+        // shortcut: cọc 30% tự ghi không tính vào trần, vì luồng sẵn có cho trả trọn PO sau bước đặt xưởng; siết theo phần còn lại khi chủ shop chốt cách ghi cọc.
+        var manualLeftCny = po.TotalCny - payments.Where(x => x.TrancheLabel != AutoDepositLabel).Sum(x => x.AmountCny);
+        if (amountCny > manualLeftCny) return (false, $"Số tiền {amountCny:N2} CNY vượt mức còn được trả {manualLeftCny:N2} CNY của PO {po.PoCode}.", null);
         var variance = Math.Round(amountCny * (locked - spot), 0, MidpointRounding.AwayFromZero);
 
         var ledger = new RmbPaymentLedger
@@ -709,6 +781,7 @@ public sealed class OperationsDeepService
     {
         var po = await db.PurchaseOrders.FirstOrDefaultAsync(x => x.PoCode == req.PoCode.Trim().ToUpperInvariant(), ct);
         if (po == null) return (false, $"Không tìm thấy PO '{req.PoCode}'.", null);
+        if (po.Status is "Draft" or "PendingOwnerApproval" or "Completed") return (false, $"PO {po.PoCode} đang ở trạng thái {po.Status}, không gom kiện được.", null);
 
         var now = DateTime.UtcNow;
         var volWeight = Math.Round((req.LengthCm * req.WidthCm * req.HeightCm) / 6000m, 3, MidpointRounding.AwayFromZero);
@@ -825,10 +898,27 @@ public sealed class OperationsDeepService
         var wave = await db.PickingWaves.FirstOrDefaultAsync(x => x.Id == waveId, ct);
         if (wave == null) return (false, $"Không tìm thấy Wave #{waveId}.", null);
 
+        var scanned = (req.SkuCode ?? string.Empty).Trim().ToUpperInvariant();
+        if (scanned.Length == 0) return (false, "Chưa có mã quét. Hãy quét mã SKU hoặc mã đơn.", null);
+        var waveOrders = wave.OrderCodesCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(x => x.ToUpperInvariant()).ToList();
+        if (!waveOrders.Contains(scanned))
+        {
+            var waveLines = await db.OrderLines.AsNoTracking().Where(x => waveOrders.Contains(x.OrderCode)).ToListAsync(ct);
+            if (!waveLines.Any(l => l.SkuCode == scanned || l.ComboBomJson.Contains($"\"{scanned}\"", StringComparison.OrdinalIgnoreCase)))
+            {
+                return (false, $"Mã '{scanned}' không thuộc đơn nào trong {wave.WaveCode}.", null);
+            }
+        }
+
         var now = DateTime.UtcNow;
         var addUnits = Math.Max(1, req.ScannedUnitsIncrement);
-        wave.ScannedUnits = Math.Min(wave.TotalUnits, wave.ScannedUnits + addUnits);
-        wave.LastScannedSku = string.IsNullOrWhiteSpace(req.SkuCode) ? "OFF-LIGHTBAR-PRO" : req.SkuCode.Trim().ToUpperInvariant();
+        if (addUnits > wave.TotalUnits - wave.ScannedUnits)
+        {
+            return (false, $"{wave.WaveCode} chỉ còn {wave.TotalUnits - wave.ScannedUnits} sản phẩm cần quét.", null);
+        }
+        wave.ScannedUnits += addUnits;
+        wave.LastScannedSku = scanned;
         wave.Nd43SubLabelCount += addUnits;
         wave.ScanToPackStatus = wave.ScannedUnits >= wave.TotalUnits ? "VERIFIED" : "IN_PROGRESS";
         wave.Status = wave.ScanToPackStatus == "VERIFIED" ? "PACKED" : "PICKING";

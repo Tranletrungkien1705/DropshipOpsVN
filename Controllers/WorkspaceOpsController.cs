@@ -109,6 +109,49 @@ public class WorkspaceOpsController : ControllerBase
         return Ok(new { onboarding = item, shopName = item.ShopName, entityType = item.EntityType, taxRegime2026 = item.TaxRegime2026, consent = consentRecord });
     }
 
+    [Authorize]
+    [HttpGet("payment-account")]
+    public async Task<IActionResult> GetPaymentAccount(CancellationToken ct)
+    {
+        if (!_readyState.IsReady) return StatusCode(503, new { message = "DB đang khởi tạo." });
+        var cfg = await VietQrConfig.GetActiveAsync(_db, ct);
+        return Ok(new { bankCode = cfg?.BankCode ?? "", accountNumber = cfg?.AccountNumber ?? "", accountName = cfg?.AccountName ?? "" });
+    }
+
+    [Authorize]
+    [HttpPut("payment-account")]
+    [EnableRateLimiting("public-write")]
+    public async Task<IActionResult> SavePaymentAccount([FromBody] SavePaymentAccountRequest req, CancellationToken ct)
+    {
+        if (!_readyState.IsReady) return StatusCode(503, new { message = "DB đang khởi tạo." });
+        var bank = (req.BankCode ?? "").Trim().ToUpperInvariant();
+        var number = (req.AccountNumber ?? "").Replace(" ", "");
+        var name = (req.AccountName ?? "").Trim();
+        if (bank.Length is < 2 or > 20 || number.Length is < 6 or > 24 || !number.All(char.IsAsciiLetterOrDigit) || name.Length is 0 or > 120)
+        {
+            return BadRequest(new { message = "Cần đủ mã ngân hàng, số tài khoản (6 đến 24 ký tự chữ và số) và tên chủ tài khoản." });
+        }
+
+        var cfg = await _db.OrgPaymentSettings.Where(x => x.IsActive).OrderBy(x => x.Id).FirstOrDefaultAsync(ct);
+        if (cfg == null) _db.OrgPaymentSettings.Add(cfg = new OrgPaymentSetting());
+        cfg.BankCode = bank;
+        cfg.AccountNumber = number;
+        cfg.AccountName = name;
+        cfg.UpdatedAtUtc = DateTime.UtcNow;
+        _db.WorkspaceAuditLogs.Add(new WorkspaceAuditLog
+        {
+            ActorName = User.FindFirst("email")?.Value ?? User.Identity?.Name ?? "Người dùng",
+            RoleName = "Chủ Shop",
+            ActionType = "PAYMENT_ACCOUNT_UPDATED",
+            EntityRef = bank,
+            DetailSummary = $"Đổi tài khoản nhận cọc sang {bank}, số cuối {number[^4..]}",
+            Severity = "HIGH",
+            CreatedAtUtc = DateTime.UtcNow
+        });
+        await _db.SaveChangesAsync(ct);
+        return Ok(new { bankCode = bank, accountNumber = number, accountName = name });
+    }
+
     [HttpGet("roles")]
     public async Task<IActionResult> GetRolesAndAudit(CancellationToken ct)
     {
@@ -253,13 +296,13 @@ public class WorkspaceOpsController : ControllerBase
             summary = $"Quét DB OMS: phát hiện {risky.Count} đơn cần cọc VietQR / giải cứu giao hàng.";
             foreach (var r in risky.Take(2))
             {
-                var alertCode = $"EX-{rule.RuleCode}-{r.OrderCode}-{now:mmss}";
+                var alertCode = $"EX-{rule.RuleCode}-{r.OrderCode}";
                 generated.Add(new ExceptionInboxItem
                 {
                     AlertCode = alertCode,
                     Category = "OMS",
                     Severity = r.OrderState == "DeliveryRescue" ? "CRITICAL" : "HIGH",
-                    Title = $"[{rule.RuleCode}] Đơn {r.OrderCode} ({r.OrderState}) - {r.CustomerName}",
+                    Title = $"[{rule.RuleCode}] Đơn {r.OrderCode} ({r.OrderState})",
                     Detail = r.FailureReason,
                     RelatedCode = r.OrderCode,
                     SuggestedAction = r.RescueAction,
@@ -278,10 +321,10 @@ public class WorkspaceOpsController : ControllerBase
             {
                 generated.Add(new ExceptionInboxItem
                 {
-                    AlertCode = $"EX-{rule.RuleCode}-{l.ListingCode}-{now:mmss}",
+                    AlertCode = $"EX-{rule.RuleCode}-{l.ListingCode}",
                     Category = "MARGIN",
                     Severity = l.GuardZone == "RED" ? "CRITICAL" : "HIGH",
-                    Title = $"[{rule.RuleCode}] {l.SkuCode} ({l.ChannelName}) biên {l.ProjectedNetMarginPct:0.1}%",
+                    Title = $"[{rule.RuleCode}] {l.SkuCode} ({l.ChannelName}) biên {l.ProjectedNetMarginPct:0.0}%",
                     Detail = $"Giá bán {l.SalePriceVnd:N0}đ · Vốn {l.LandedCostVnd:N0}đ · CPA {l.AdsCpaVnd:N0}đ",
                     RelatedCode = l.ListingCode,
                     SuggestedAction = "Áp Combo B2B cứu Bẫy Đỏ hoặc Tạm dừng Ads",
@@ -300,7 +343,7 @@ public class WorkspaceOpsController : ControllerBase
             {
                 generated.Add(new ExceptionInboxItem
                 {
-                    AlertCode = $"EX-{rule.RuleCode}-{m.BatchCode}-{now:mmss}",
+                    AlertCode = $"EX-{rule.RuleCode}-{m.BatchCode}",
                     Category = "RECONCILE",
                     Severity = "HIGH",
                     Title = $"[{rule.RuleCode}] Lệch {m.BatchCode}: {m.DiscrepancyVnd:N0}đ ({m.ReconcileStatus})",
@@ -321,7 +364,7 @@ public class WorkspaceOpsController : ControllerBase
             summary = $"Quét hệ thống ({lowBatches} PO, {draftInvoices.Count} HĐĐT chờ xử lý): đã đồng bộ cảnh báo mới.";
             generated.Add(new ExceptionInboxItem
             {
-                AlertCode = $"EX-{rule.RuleCode}-{now:HHmmss}",
+                AlertCode = $"EX-{rule.RuleCode}-{now:yyMMdd}",
                 Category = "TT78",
                 Severity = "MEDIUM",
                 Title = $"[{rule.RuleCode}] Thực thi thành công ({draftInvoices.Count} HĐĐT chờ duyệt)",
@@ -333,10 +376,17 @@ public class WorkspaceOpsController : ControllerBase
             });
         }
 
-        if (generated.Count > 0)
+        // Chạy lại cùng một luật: vấn đề cũ được mở lại, không tạo trùng mã cảnh báo.
+        var codes = generated.Select(x => x.AlertCode).ToList();
+        var known = await _db.ExceptionInboxItems.Where(x => codes.Contains(x.AlertCode)).ToListAsync(ct);
+        foreach (var old in known)
         {
-            _db.ExceptionInboxItems.AddRange(generated);
+            old.Status = "OPEN";
+            old.CreatedAtUtc = now;
+            generated.RemoveAll(x => x.AlertCode == old.AlertCode);
         }
+        _db.ExceptionInboxItems.AddRange(generated);
+        generated.AddRange(known);
 
         rule.RunCount += 1;
         rule.LastRunSummary = summary;
@@ -400,6 +450,13 @@ public sealed class SaveOnboardingRequest
     public string? Role { get; set; }
     public bool ConsentProfileAndLogin { get; set; }
     public bool ConsentPreferencesAndAiHistory { get; set; }
+}
+
+public sealed class SavePaymentAccountRequest
+{
+    public string? BankCode { get; set; }
+    public string? AccountNumber { get; set; }
+    public string? AccountName { get; set; }
 }
 
 public sealed class UpsertShopMemberRequest

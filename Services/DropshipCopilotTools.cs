@@ -220,7 +220,7 @@ public sealed class SearchHighMargin1688SkusTool(
             $"{x.FactoryPriceCny:N1}¥",
             $"{x.LandedCostRetailVnd:N0}đ",
             $"{x.TargetSalePriceVnd:N0}đ",
-            $"{x.NetMarginPct:0.1}% ({x.NetProfitVnd:N0}đ)",
+            $"{x.NetMarginPct:0.0}% ({x.NetProfitVnd:N0}đ)",
             x.Verdict
         ]).ToList();
 
@@ -233,7 +233,7 @@ public sealed class SearchHighMargin1688SkusTool(
         var best = top.FirstOrDefault();
         var summary = best is null
             ? "Chưa có dữ liệu SKU phù hợp trong hệ thống."
-            : $"Đã quét {offers.Count} SKU 1688/VN (lọc {winnerCount} SKU biên ròng >=15%, trung bình {avgWinnerMargin:0.1}%). Top #1: {best.SkuCode} ({best.ProductName}) đạt biên ròng {best.NetMarginPct:0.1}% ({best.NetProfitVnd:N0}đ/đơn).";
+            : $"Đã quét {offers.Count} SKU 1688/VN (lọc {winnerCount} SKU biên ròng >=15%, trung bình {avgWinnerMargin:0.0}%). Top #1: {best.SkuCode} ({best.ProductName}) đạt biên ròng {best.NetMarginPct:0.0}% ({best.NetProfitVnd:N0}đ/đơn).";
 
         return new CopilotToolResult(
             Summary: summary,
@@ -377,15 +377,15 @@ public sealed class CalculateOrderProfitAndTax2026Tool(
         [
             ["Giá bán niêm yết", $"{salePrice:N0}đ", matchedOffer is not null ? $"Theo SKU {matchedOffer.SkuCode}" : "Theo tham số nhập"],
             ["Giá vốn về kho (Landed)", $"{landedCost:N0}đ", $"Hệ số giá x{(landedCost > 0 ? salePrice / landedCost : 0):0.2}"],
-            ["Phí sàn + Thanh toán + Hạ tầng", $"{(salePrice * (econ.CommissionPct + econ.PaymentFeePct) + econ.FixedOrderFeeVnd):N0}đ", $"{(econ.CommissionPct + econ.PaymentFeePct) * 100:0.1}% + {econ.FixedOrderFeeVnd:N0}đ/đơn"],
+            ["Phí sàn + Thanh toán + Hạ tầng", $"{(salePrice * (econ.CommissionPct + econ.PaymentFeePct) + econ.FixedOrderFeeVnd):N0}đ", $"{(econ.CommissionPct + econ.PaymentFeePct) * 100:0.0}% + {econ.FixedOrderFeeVnd:N0}đ/đơn"],
             ["Ads / KOC + Đóng gói", $"{(salePrice * econ.AdsPct + econ.PackagingVnd):N0}đ", $"Ads {econ.AdsPct * 100:0.0}% + Đóng gói {econ.PackagingVnd:N0}đ"],
             ["Dự phòng rủi ro hoàn COD", $"{returnLoss:N0}đ", $"Tỷ lệ hoàn {returnRate:0.0}% ({channelLabel})"],
             ["Thuế 2026 ước tính", $"{taxVnd:N0}đ", taxLabel],
-            ["LÃI RÒNG SAU THUẾ", $"{netAfterTax:N0}đ", $"Biên ròng {afterTaxMargin:0.1}%"]
+            ["LÃI RÒNG SAU THUẾ", $"{netAfterTax:N0}đ", $"Biên ròng {afterTaxMargin:0.0}%"]
         ];
 
         return new CopilotToolResult(
-            Summary: $"Phân tích đơn hàng kênh {channelLabel} (Giá bán {salePrice:N0}đ, Giá vốn {landedCost:N0}đ, hoàn COD {returnRate:0}%): Phí sàn/Ads {platformAndAds:N0}đ, hoàn {returnLoss:N0}đ, thuế 2026 {taxVnd:N0}đ → Lãi ròng sau thuế {netAfterTax:N0}đ/đơn ({afterTaxMargin:0.1}%).",
+            Summary: $"Phân tích đơn hàng kênh {channelLabel} (Giá bán {salePrice:N0}đ, Giá vốn {landedCost:N0}đ, hoàn COD {returnRate:0}%): Phí sàn/Ads {platformAndAds:N0}đ, hoàn {returnLoss:N0}đ, thuế 2026 {taxVnd:N0}đ → Lãi ròng sau thuế {netAfterTax:N0}đ/đơn ({afterTaxMargin:0.0}%).",
             Table: new CopilotTableData(
                 Title: $"Unit Economics & Thuế 2026 ({channelLabel})",
                 Columns: ["Khoản mục", "Số tiền / Tỷ lệ", "Diễn giải 2026"],
@@ -456,7 +456,7 @@ public sealed class ListHighRiskCodOrdersTool(IServiceScopeFactory scopeFactory)
         var rows = highRisk.Select(o => (IReadOnlyList<string>)
         [
             o.OrderCode,
-            $"{o.CustomerName} ({o.MaskedPhone})",
+            $"{PublicPrivacy.Name(o.CustomerName)} ({o.MaskedPhone})",
             o.Channel,
             o.Province,
             $"{o.TotalValueVnd:N0}đ",

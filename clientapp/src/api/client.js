@@ -351,7 +351,9 @@ export const api = {
   getCashflow6Jars: () => request('/api/v1/finance-ops/cashflow-6jars'),
   getTt78Queue: () => request('/api/v1/finance-ops/tt78-queue'),
   runTt78AutoQueue: () => request('/api/v1/finance-ops/tt78-auto-queue', { method: 'POST' }),
-  issueTt78Document: (id) => request(`/api/v1/finance-ops/tt78/${id}/issue`, { method: 'POST' }),
+  issueTt78Document: (id, buyerTaxCode) => request(`/api/v1/finance-ops/tt78/${id}/issue`, { method: 'POST', body: JSON.stringify({ buyerTaxCode }) }),
+  getPaymentAccount: () => request('/api/v1/workspace/payment-account'),
+  savePaymentAccount: (body) => request('/api/v1/workspace/payment-account', { method: 'PUT', body: JSON.stringify(body) }),
   preview04SsXml: (id, reason = '') =>
     request(`/api/v1/finance-ops/tt78/${id}/04ss-preview${toQs({ reason })}`),
   download04SsXmlUrl: (id, reason = '') =>

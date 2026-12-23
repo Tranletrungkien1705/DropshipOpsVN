@@ -624,7 +624,7 @@ public sealed class BiGovernanceService
             {
                 ["orderCode"] = o.OrderCode,
                 ["channel"] = o.Channel,
-                ["customerName"] = o.CustomerName,
+                ["customerName"] = PublicPrivacy.Name(o.CustomerName),
                 ["province"] = o.Province,
                 ["skuCode"] = o.SkuCode,
                 ["carrierName"] = o.CarrierName,

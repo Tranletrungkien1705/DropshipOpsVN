@@ -195,7 +195,7 @@ export default function OmsDeepWorkspacePage({ notify }) {
   async function handleVietQr(orderCode, markPaid) {
     try {
       await api.vietQrDeposit(orderCode, { markPaid });
-      notify?.(markPaid ? `Đã xác nhận cọc 20% VietQR cho ${orderCode}.` : `Đã gửi ZNS link cọc 20% VietQR cho ${orderCode}.`, 'ok');
+      notify?.(markPaid ? `Đã xác nhận cọc 20% VietQR cho ${orderCode}.` : `Đã tạo mã VietQR cọc 20% cho ${orderCode}, chờ gửi khách.`, 'ok');
       await load();
     } catch (err) {
       notify?.(err.message, 'err');
@@ -570,7 +570,7 @@ export default function OmsDeepWorkspacePage({ notify }) {
                         <Icon name="zap" size={14} /> Thực hiện Giải cứu &amp; Đẩy InTransit
                       </button>
                       <button type="button" className="btn ghost sm" onClick={() => handleVietQr(activeOrder.orderCode, false)}>
-                        Gửi ZNS VietQR 20%
+                        Tạo mã VietQR cọc 20%
                       </button>
                       <button type="button" className="btn ghost sm" onClick={() => handleVietQr(activeOrder.orderCode, true)}>
                         Xác nhận đã cọc 20%
@@ -710,7 +710,7 @@ export default function OmsDeepWorkspacePage({ notify }) {
                 <button type="button" className="btn ghost xs" onClick={() => openOrderDetail(r, 'timeline')}>Xem chi tiết</button>
                 {r.vietQrDepositRequired && !r.vietQrPaid && (
                   <>
-                    <button type="button" className="btn ghost xs" onClick={() => handleVietQr(r.orderCode, false)}>Gửi VietQR {fmtMoney(r.vietQrDepositAmountVnd)}</button>
+                    <button type="button" className="btn ghost xs" onClick={() => handleVietQr(r.orderCode, false)}>Tạo VietQR {fmtMoney(r.vietQrDepositAmountVnd)}</button>
                     <button type="button" className="btn primary xs" onClick={() => handleVietQr(r.orderCode, true)}>Xác nhận cọc 20%</button>
                   </>
                 )}

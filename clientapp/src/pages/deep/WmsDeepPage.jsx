@@ -13,7 +13,7 @@ export default function WmsDeepPage({ notify }) {
   const [selectedWaveId, setSelectedWaveId] = useState(null);
   const [selectedQcId, setSelectedQcId] = useState(null);
 
-  const [scanInput, setScanInput] = useState('OFF-LIGHTBAR-PRO');
+  const [scanInput, setScanInput] = useState('');
   const [scanQty, setScanQty] = useState(1);
   const [scanLogs, setScanLogs] = useState([]);
 
@@ -61,7 +61,7 @@ export default function WmsDeepPage({ notify }) {
   const openWaveWorkbench = useCallback((wave) => {
     if (!wave) return;
     setSelectedWaveId(wave.id);
-    setScanInput(wave.lastScannedSku || 'OFF-LIGHTBAR-PRO');
+    setScanInput('');
     setScanQty(1);
     setViewMode('detail-wave');
   }, []);
@@ -94,7 +94,7 @@ export default function WmsDeepPage({ notify }) {
 
   async function handleScan(wave, customSku = null, customQty = 1) {
     try {
-      const skuToScan = (customSku || scanInput || 'OFF-LIGHTBAR-PRO').trim().toUpperCase();
+      const skuToScan = (customSku || scanInput).trim().toUpperCase();
       const inc = Math.max(1, Number(customQty) || 1);
       const updated = await api.verifyScanToPack(wave.id, {
         skuCode: skuToScan,
@@ -129,7 +129,7 @@ export default function WmsDeepPage({ notify }) {
       const rows = targetOrders.map((ord, idx) => [
         `${wave.qrSealBatch}-${String(idx + 1).padStart(2, '0')}`,
         ord,
-        wave.lastScannedSku || 'OFF-LIGHTBAR-PRO',
+        wave.lastScannedSku || 'Chưa quét',
         'Trung Quốc (Made in China) · NK: CÔNG TY TNHH TMĐT DROPSHIPOPSVN',
         'Đáp ứng NĐ 43/2017 & NĐ 111/2021 · Quét QR /verify bảo hành 12 tháng'
       ]);
@@ -412,8 +412,8 @@ export default function WmsDeepPage({ notify }) {
                 </button>
               </div>
               <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                <span className="muted" style={{ fontSize: 12 }}>Quét nhanh SKU mẫu:</span>
-                {['OFF-LIGHTBAR-PRO', 'TECH-HUB-USB4', 'CARE-EMS-NECK'].map((sku) => (
+                <span className="muted" style={{ fontSize: 12 }}>Quét nhanh theo đơn:</span>
+                {waveOrders.map((sku) => (
                   <button
                     key={sku}
                     type="button"
@@ -666,7 +666,7 @@ export default function WmsDeepPage({ notify }) {
                   <td>
                     <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
                       <button type="button" className="btn ghost xs" onClick={() => openWaveWorkbench(w)}>Mở bàn Scan</button>
-                      <button type="button" className="btn primary xs" disabled={w.scanToPackStatus === 'VERIFIED'} onClick={() => handleScan(w, w.lastScannedSku || 'OFF-LIGHTBAR-PRO', 1)}>
+                      <button type="button" className="btn primary xs" disabled={w.scanToPackStatus === 'VERIFIED'} onClick={() => handleScan(w, String(w.orderCodesCsv || '').split(',')[0], 1)}>
                         Quét (+1)
                       </button>
                     </div>

@@ -23,7 +23,8 @@ export default function WorkspaceGovernancePage({ notify }) {
     consentProfileAndLogin: false,
     consentPreferencesAndAiHistory: false
   });
-  const [showConsentError, setShowConsentError] = useState(false);
+  const [payAccount, setPayAccount] = useState({ bankCode: '', accountNumber: '', accountName: '' });
+  const [showConsentError,setShowConsentError] = useState(false);
   const [rolesData, setRolesData] = useState({ standardRoles: [], members: [], auditLogs: [] });
   const [rulesData, setRulesData] = useState({ summary: {}, rules: [], inbox: [] });
   const [memberForm, setMemberForm] = useState({
@@ -70,6 +71,21 @@ export default function WorkspaceGovernancePage({ notify }) {
       await api.saveWorkspaceOnboarding(onboarding);
       notify?.('Đã lưu cấu hình Onboarding 3 phút, Pháp nhân Thuế 2026 & Đồng thuận NĐ 13/2023.', 'ok');
       await load();
+    } catch (err) {
+      notify?.(err.message, 'err');
+    }
+  }
+
+  // Khách chưa đăng nhập không đọc được số tài khoản (401): để trống ô, không báo lỗi.
+  useEffect(() => {
+    if (subTab === 'onboarding') api.getPaymentAccount().then(setPayAccount).catch((err) => console.info('[VinaCore]', err.message));
+  }, [subTab]);
+
+  async function handleSavePayAccount(e) {
+    e.preventDefault();
+    try {
+      setPayAccount(await api.savePaymentAccount(payAccount));
+      notify?.('Đã lưu tài khoản nhận cọc.', 'ok');
     } catch (err) {
       notify?.(err.message, 'err');
     }
@@ -280,6 +296,20 @@ export default function WorkspaceGovernancePage({ notify }) {
             </div>
             <div className="row" style={{ gridColumn: '1 / -1', justifyContent: 'flex-end' }}>
               <button type="submit" className="btn primary" disabled={!onboarding.consentProfileAndLogin}>Lưu cấu hình Workspace</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {subTab === 'onboarding' && (
+        <div className="card">
+          <h3 style={{ margin: '0 0 12px', fontSize: 15 }}>Tài khoản nhận cọc VietQR</h3>
+          <form onSubmit={handleSavePayAccount} className="form-grid">
+            <label className="field"><span>Mã ngân hàng</span><input className="input" required maxLength={20} placeholder="VCB" value={payAccount.bankCode} onChange={(e) => setPayAccount({ ...payAccount, bankCode: e.target.value })} /></label>
+            <label className="field"><span>Số tài khoản</span><input className="input" required maxLength={24} value={payAccount.accountNumber} onChange={(e) => setPayAccount({ ...payAccount, accountNumber: e.target.value })} /></label>
+            <label className="field"><span>Chủ tài khoản</span><input className="input" required maxLength={120} value={payAccount.accountName} onChange={(e) => setPayAccount({ ...payAccount, accountName: e.target.value })} /></label>
+            <div className="row" style={{ gridColumn: '1 / -1', justifyContent: 'flex-end' }}>
+              <button type="submit" className="btn primary">Lưu tài khoản</button>
             </div>
           </form>
         </div>

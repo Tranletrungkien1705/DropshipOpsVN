@@ -606,7 +606,7 @@ public sealed class DropshipExportService
         {
             ws.Cell(row, 1).Value = o.OrderCode;
             ws.Cell(row, 2).Value = o.Channel;
-            ws.Cell(row, 3).Value = o.CustomerName;
+            ws.Cell(row, 3).Value = PublicPrivacy.Name(o.CustomerName);
             ws.Cell(row, 4).Value = o.MaskedPhone;
             ws.Cell(row, 5).Value = o.Province;
             ws.Cell(row, 6).Value = o.SkuCode;
@@ -846,7 +846,7 @@ public sealed class DropshipExportService
         {
             ws.Cell(row, 1).Value = tk.TicketCode;
             ws.Cell(row, 2).Value = tk.OrderCode;
-            ws.Cell(row, 3).Value = tk.CustomerName;
+            ws.Cell(row, 3).Value = PublicPrivacy.Name(tk.CustomerName);
             ws.Cell(row, 4).Value = tk.SkuCode;
             ws.Cell(row, 5).Value = tk.IssueType;
             ws.Cell(row, 6).Value = tk.Priority;
@@ -1471,7 +1471,7 @@ public sealed class DropshipExportService
                     new[] { "Mã đơn", "Khách hàng", "Kênh", "Tỉnh/TP", "Giá trị", "Risk", "Trạng thái 15", "Cọc VietQR", "Hành động giải cứu" },
                     tasks.Select(t => new[]
                     {
-                        t.OrderCode, t.CustomerName, t.Channel, t.Province, FmtVnd(t.TotalValueVnd),
+                        t.OrderCode, PublicPrivacy.Name(t.CustomerName), t.Channel, t.Province, FmtVnd(t.TotalValueVnd),
                         $"{t.RiskScore}đ", t.OrderState, t.VietQrDepositRequired ? FmtVnd(t.VietQrDepositAmountVnd) : "Không", t.RescueAction
                     }).ToList());
             }
@@ -1538,7 +1538,7 @@ public sealed class DropshipExportService
                     new[] { "Mã RMA", "Đơn hàng", "SKU", "Khách hàng", "Trạng thái RMA", "Hạng QC", "Đơn đổi mới", "Hoàn tiền" },
                     rmas.Select(r => new[]
                     {
-                        r.RmaCode, r.OrderCode, r.SkuCode, r.CustomerName, r.State, r.QcGrade, r.ReplacementOrderCode, FmtVnd(r.RefundAmountVnd)
+                        r.RmaCode, r.OrderCode, r.SkuCode, PublicPrivacy.Name(r.CustomerName), r.State, r.QcGrade, r.ReplacementOrderCode, FmtVnd(r.RefundAmountVnd)
                     }).ToList());
             }
             case "listings":
@@ -1560,7 +1560,7 @@ public sealed class DropshipExportService
                     listings.Select(l => new[]
                     {
                         l.ListingCode, l.SkuCode, l.ChannelName, l.PushableStock.ToString(),
-                        FmtVnd(l.SalePriceVnd), FmtVnd(l.LandedCostVnd), FmtVnd(l.AdsCpaVnd), $"{l.ProjectedNetMarginPct:0.1}%", l.GuardZone
+                        FmtVnd(l.SalePriceVnd), FmtVnd(l.LandedCostVnd), FmtVnd(l.AdsCpaVnd), $"{l.ProjectedNetMarginPct:0.0}%", l.GuardZone
                     }).ToList());
             }
             case "reconciliation":
@@ -1601,7 +1601,7 @@ public sealed class DropshipExportService
                     new[] { "Số HĐ", "Ký hiệu", "Mã đơn", "Khách hàng", "MST", "Trước thuế", "VAT", "Tổng thanh toán", "Trạng thái" },
                     docs.Select(d => new[]
                     {
-                        d.InvoiceNo, d.SeriesCode, d.OrderCode, d.CustomerName, d.BuyerTaxCode,
+                        d.InvoiceNo, d.SeriesCode, d.OrderCode, PublicPrivacy.Name(d.CustomerName), d.BuyerTaxCode,
                         FmtVnd(d.TotalPreTaxVnd), FmtVnd(d.VatAmountVnd), FmtVnd(d.TotalAmountVnd), $"{d.Status} ({d.XmlType})"
                     }).ToList());
             }

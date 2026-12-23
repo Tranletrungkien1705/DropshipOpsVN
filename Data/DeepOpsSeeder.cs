@@ -466,8 +466,8 @@ public static class DeepOpsSeeder
                     ChannelName = l.ChannelName,
                     Severity = l.GuardZone,
                     TriggerReason = l.GuardZone == "RED"
-                        ? $"Biên ròng tụt xuống {l.ProjectedNetMarginPct:0.1}% (<5%) do CPA Ads + Phí sàn 2026"
-                        : $"Biên ròng ở vùng cảnh báo {l.ProjectedNetMarginPct:0.1}% (5–15%)",
+                        ? $"Biên ròng tụt xuống {l.ProjectedNetMarginPct:0.0}% (<5%) do CPA Ads + Phí sàn 2026"
+                        : $"Biên ròng ở vùng cảnh báo {l.ProjectedNetMarginPct:0.0}% (5–15%)",
                     CurrentMarginPct = l.ProjectedNetMarginPct,
                     CurrentProfitVnd = l.ProjectedNetProfitVnd,
                     SuggestedAction = l.GuardZone == "RED"

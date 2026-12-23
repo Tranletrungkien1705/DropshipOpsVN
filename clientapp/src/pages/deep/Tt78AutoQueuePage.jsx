@@ -18,6 +18,7 @@ export default function Tt78AutoQueuePage({ notify }) {
   const [xmlError, setXmlError] = useState('');
   const [adjustReasonInput, setAdjustReasonInput] = useState('');
   const [pdfOpening, setPdfOpening] = useState(false);
+  const [buyerTaxInput, setBuyerTaxInput] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -55,6 +56,7 @@ export default function Tt78AutoQueuePage({ notify }) {
     if (!doc) return;
     setSelectedDocId(doc.id);
     setDetailTab(tab);
+    setBuyerTaxInput('');
     setAdjustReasonInput(doc.adjustmentReason || `Điều chỉnh giảm hoàn trễ đơn ${doc.orderCode}`);
     setViewMode('detail-doc');
     loadXmlForDoc(doc, '');
@@ -70,10 +72,17 @@ export default function Tt78AutoQueuePage({ notify }) {
     }
   }
 
-  async function handleIssue(id) {
+  async function handleIssue(doc) {
+    const taxCode = viewMode === 'detail-doc' ? buyerTaxInput.trim() : '';
+    if (!doc.buyerTaxCode && !taxCode) {
+      if (viewMode !== 'detail-doc') openDocDetail(doc);
+      notify?.(`Nhập mã số thuế người mua của HĐ ${doc.invoiceNo} rồi phát hành.`, 'err');
+      return;
+    }
     try {
-      await api.issueTt78Document(id);
-      notify?.('Đã phát hành hóa đơn điện tử lên cổng Hilo CQT.', 'ok');
+      await api.issueTt78Document(doc.id, taxCode);
+      setBuyerTaxInput('');
+      notify?.('Đã chốt số hóa đơn. App chưa gửi sang cổng thuế, cần gửi trên phần mềm hóa đơn.', 'ok');
       await load();
     } catch (err) {
       notify?.(err.message, 'err');
@@ -184,9 +193,12 @@ export default function Tt78AutoQueuePage({ notify }) {
           onBack={() => setViewMode('list')}
           actions={(
             <>
+              {activeDoc.status === 'DRAFT_READY' && !activeDoc.buyerTaxCode && (
+                <input className="input" style={{ width: 200 }} inputMode="numeric" aria-label="Mã số thuế người mua" placeholder="Mã số thuế người mua" value={buyerTaxInput} onChange={(e) => setBuyerTaxInput(e.target.value)} />
+              )}
               {activeDoc.status === 'DRAFT_READY' && (
-                <button type="button" className="btn primary sm" onClick={() => handleIssue(activeDoc.id)}>
-                  <Icon name="send" size={14} /> Phát hành Hilo CQT
+                <button type="button" className="btn primary sm" onClick={() => handleIssue(activeDoc)}>
+                  <Icon name="send" size={14} /> Chốt số hóa đơn
                 </button>
               )}
               <button type="button" className="btn ghost sm" disabled={pdfOpening} onClick={() => handleOpenA4PdfPreview(activeDoc)}>
@@ -384,7 +396,7 @@ export default function Tt78AutoQueuePage({ notify }) {
         <div className="kpi-grid" style={{ marginTop: 14, marginBottom: 0 }}>
           <KpiCard label="Tổng HĐĐT trong hàng đợi" value={s.totalDocuments ?? 0} sub="Ký hiệu 1C26TYY" iconName="stickyNote" />
           <KpiCard label="Chờ phát hành (Draft)" value={s.draftReadyCount ?? 0} sub="Đủ điều kiện Delivered+7d" iconName="clock" tone="warn" />
-          <KpiCard label="Đã cấp mã Hilo" value={s.issuedCount ?? 0} sub="XAdES-BES 2.1.0" iconName="shieldCheck" tone="ok" />
+          <KpiCard label="Đã chốt số" value={s.issuedCount ?? 0} sub="XAdES-BES 2.1.0" iconName="shieldCheck" tone="ok" />
           <KpiCard label="Hồ sơ 04/SS hoàn trễ" value={s.adjusted04SsCount ?? 0} sub="Điều chỉnh giảm VAT" iconName="alertTriangle" tone="warn" />
         </div>
       </div>
@@ -427,7 +439,7 @@ export default function Tt78AutoQueuePage({ notify }) {
                     <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
                       <button type="button" className="btn ghost xs" onClick={() => openDocDetail(doc, 'overview')}>Xem chi tiết</button>
                       {doc.status === 'DRAFT_READY' && (
-                        <button type="button" className="btn primary xs" onClick={() => handleIssue(doc.id)}>Phát hành</button>
+                        <button type="button" className="btn primary xs" onClick={() => handleIssue(doc)}>Chốt số</button>
                       )}
                       <button type="button" className="btn ghost xs" onClick={() => openDocDetail(doc, 'xml')}>XML</button>
                       <button type="button" className="btn ghost xs" onClick={() => handleOpenA4PdfPreview(doc)}>PDF A4</button>

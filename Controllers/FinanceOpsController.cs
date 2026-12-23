@@ -122,11 +122,11 @@ public class FinanceOpsController : ControllerBase
     [Authorize]
     [HttpPost("tt78/{id:int}/issue")]
     [EnableRateLimiting("public-write")]
-    public async Task<IActionResult> IssueTt78(int id, CancellationToken ct)
+    public async Task<IActionResult> IssueTt78(int id, [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] IssueEInvoiceRequest? req, CancellationToken ct)
     {
         if (!_readyState.IsReady) return StatusCode(503, new { message = "DB đang khởi tạo." });
-        var (ok, err, res) = await _svc.IssueEInvoiceAsync(_db, id, ct);
-        return ok ? Ok(res) : NotFound(new { message = err });
+        var (ok, err, res) = await _svc.IssueEInvoiceAsync(_db, id, req?.BuyerTaxCode, ct);
+        return ok ? Ok(res) : BadRequest(new { message = err });
     }
 
     [HttpGet("tt78/{id:int}/04ss.xml")]

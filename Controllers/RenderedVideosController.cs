@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using DropshipOpsVN.Data;
 using DropshipOpsVN.Models;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -38,9 +39,20 @@ public class RenderedVideosController : ControllerBase
     private readonly AppDbContext _db;
     private readonly IWebHostEnvironment _env;
     private readonly DatabaseReadyState _readyState;
+    private readonly IDataProtector _protector;
 
-    public RenderedVideosController(AppDbContext db, IWebHostEnvironment env, DatabaseReadyState readyState)
+    // Khách không đăng nhập vẫn xóa được video của chính mình: danh sách video đã tải lên nằm trong cookie có chữ ký.
+    private const string OwnerCookie = "dropship_my_videos";
+
+    private List<string> OwnedVideoIds()
     {
+        try { return _protector.Unprotect(Request.Cookies[OwnerCookie] ?? string.Empty).Split(',').ToList(); }
+        catch (System.Security.Cryptography.CryptographicException) { return new List<string>(); }
+    }
+
+    public RenderedVideosController(AppDbContext db, IWebHostEnvironment env, DatabaseReadyState readyState, IDataProtectionProvider protection)
+    {
+        _protector = protection.CreateProtector(OwnerCookie);
         _db = db;
         _env = env;
         _readyState = readyState;
@@ -180,11 +192,11 @@ public class RenderedVideosController : ControllerBase
             createdBy = Clip(req?.CreatedBy, 100, authActor);
         }
 
-        // Xác thực sơ bộ phần đầu tệp EBML/WebM (0x1A 0x45 0xDF 0xA3) hoặc video/webm hợp lệ
+        // Xác thực phần đầu tệp EBML/WebM (0x1A 0x45 0xDF 0xA3); kiểu MIME do trình duyệt gửi không đáng tin
         var hasWebmMagic = videoBytes.Length >= 4 &&
                            videoBytes[0] == 0x1A && videoBytes[1] == 0x45 &&
                            videoBytes[2] == 0xDF && videoBytes[3] == 0xA3;
-        if (!hasWebmMagic && !mimeType.StartsWith("video/webm", StringComparison.OrdinalIgnoreCase))
+        if (!hasWebmMagic)
         {
             return BadRequest(new { message = "Chỉ chấp nhận tệp video định dạng .webm hợp lệ." });
         }
@@ -223,6 +235,12 @@ public class RenderedVideosController : ControllerBase
         _db.RenderedVideoAssets.Add(entity);
         await _db.SaveChangesAsync(ct);
 
+        var owned = OwnedVideoIds();
+        owned.Add(entity.Id.ToString());
+        Response.Cookies.Append(OwnerCookie, _protector.Protect(string.Join(',', owned.TakeLast(100))), new CookieOptions
+        {
+            HttpOnly = true, Secure = Request.IsHttps, SameSite = SameSiteMode.Lax, MaxAge = TimeSpan.FromDays(90)
+        });
         return StatusCode(StatusCodes.Status201Created, entity);
     }
 
@@ -240,6 +258,10 @@ public class RenderedVideosController : ControllerBase
         if (asset == null)
         {
             return NotFound(new { message = $"Không tìm thấy video #{id}." });
+        }
+        if (User.Identity?.IsAuthenticated != true && !OwnedVideoIds().Contains(id.ToString()))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn chỉ xóa được video do chính mình tải lên từ trình duyệt này." });
         }
 
         var fileName = Path.GetFileName(asset.VideoUrl);
