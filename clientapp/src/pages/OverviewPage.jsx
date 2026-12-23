@@ -8,7 +8,8 @@ import CrossFilterBreadcrumb from '../components/bi/CrossFilterBreadcrumb';
 import SaveViewPopover from '../components/bi/SaveViewPopover';
 import { api, fmtDate, fmtMoney } from '../api/client';
 import { safeHttpUrl } from '../utils/safety';
-import { useVinaPageExport, VinaCompass, VinaCursor, VinaFlowBackground, VinaMarquee } from '../vinacore-ui';
+import { useVinaPageExport, VinaCursor, VinaMarquee } from '../vinacore-ui';
+import PortHero from '../scene/PortHero';
 
 const HEADLINE = 'Bán hàng Trung Quốc về Việt Nam, gọn trong 6 bước';
 const MAX_WARMUP_ATTEMPTS = 24;
@@ -377,19 +378,30 @@ export default function OverviewPage({ onNavigate, notify }) {
         .ov-wrap > * { min-width: 0; }
         .ov-wrap h2 { margin: 0; font-size: clamp(22px, 2.4vw, 30px); font-weight: 600; line-height: 1.3; color: var(--ink); text-wrap: balance; }
         .ov-wrap p { margin: 0; }
-        .ov-hero { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 500px); align-items: center; gap: 32px 56px; padding: 40px 0 0; }
-        .ov-hero-bg { inset: -140px calc(50% - 50vw) -120px; background: linear-gradient(180deg, #e2f4ec, #f2faf6 60%, transparent); -webkit-mask: linear-gradient(#000 70%, transparent); mask: linear-gradient(#000 70%, transparent); }
-        .ov-hero h1 { margin: 0; font-size: clamp(32px, 4.3vw, 56px); font-weight: 700; line-height: 1.18; color: var(--ink); text-wrap: balance; }
+        .ov-hero { position: relative; display: grid; align-items: center; width: 100vw; margin: 0 calc(50% - 50vw); min-height: min(860px, calc(100vh - 117px)); padding: 32px max(24px, calc(50vw - 590px)); color: #f3f6f4; background: #101a22; overflow: hidden; }
+        .ov-hero-text { position: relative; max-width: 470px; pointer-events: none; }
+        .ov-hero-text button { pointer-events: auto; }
+        .ph-scene, .ph-scene > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+        .ph-scene img { object-fit: cover; }
+        .ph-scene canvas { opacity: 0; transition: opacity 0.9s; }
+        .ph-scene.is-ready canvas { opacity: 1; }
+        .ph-shade { pointer-events: none; background: linear-gradient(90deg, rgba(8, 16, 24, 0.86), rgba(8, 16, 24, 0.62) 30%, transparent 58%), linear-gradient(transparent 82%, rgba(8, 16, 24, 0.6)); }
+        .ph-stops { position: absolute; left: max(24px, calc(50vw - 590px)); top: 16px; }
+        .ph-stops button { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+        .ph-stops button:focus-visible { width: auto; height: auto; padding: 10px 18px; clip-path: none; border: 0; border-radius: 8px; background: #fff; color: #0b3b25; font: inherit; }
+        .ov-wrap .ph-now { position: absolute; right: max(24px, calc(50vw - 590px)); bottom: 20px; max-width: none; margin: 0; font-size: 16px; color: #e6ece9; text-shadow: 0 1px 6px #000; pointer-events: none; }
+        .ov-wrap .ov-hero h1 { margin: 0; font-size: clamp(32px, 4.3vw, 56px); font-weight: 700; line-height: 1.18; color: #fff; text-wrap: balance; }
         .ov-hero h1 span { display: inline-block; }
-        html[data-vc-micro="on"] .ov-hero h1 span { animation: vm-rise 0.6s cubic-bezier(0.2, 0.8, 0.3, 1) both; animation-delay: calc(var(--i) * 45ms); }
-        .ov-hero p { max-width: 48ch; margin: 20px 0 32px; font-size: 18px; color: var(--soft); }
+        html[data-vm="on"] .ov-hero h1 span { animation: vm-rise 0.6s cubic-bezier(0.2, 0.8, 0.3, 1) both !important; animation-delay: calc(var(--i) * 45ms); }
+        .ov-hero p { max-width: 48ch; margin: 20px 0 32px; font-size: 18px; color: #d9e2de; }
+        .ov-hero .ov-link { color: #fff; }
         .ov-hero-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; }
         .ov-cta { min-height: 52px; padding: 0 30px; border: 0; border-radius: 999px; background: #00703c; color: #fff; font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; }
         .ov-cta:hover { background: #005a30; }
         .ov-link { padding: 8px 0; border: 0; background: transparent; color: #00703c; font: inherit; font-size: 16px; font-weight: 500; text-align: left; cursor: pointer; }
         .ov-link:hover { text-decoration: underline; text-underline-offset: 5px; }
         .ov-wrap :is(.ov-cta, .ov-link, .ov-figure):focus-visible { outline: 3px solid #e8833a; outline-offset: 4px; }
-        .ov-ticker { display: grid; gap: 16px; margin-top: -32px; }
+        .ov-ticker { display: grid; gap: 16px; margin-top: -56px; }
         .ov-figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px 40px; }
         .ov-figure { display: grid; gap: 6px; padding: 0; border: 0; background: none; font: inherit; text-align: left; color: var(--soft); cursor: pointer; }
         .ov-figure strong { font-size: clamp(24px, 2.7vw, 36px); font-weight: 600; line-height: 1.25; color: var(--ink); white-space: nowrap; transition: color 0.25s; }
@@ -399,7 +411,7 @@ export default function OverviewPage({ onNavigate, notify }) {
         .ov-steps::before, .ov-steps::after { content: ''; position: absolute; top: 28px; bottom: 60px; left: 27px; width: 2px; background: var(--line); }
         .ov-steps::after { background: linear-gradient(#00804a, #2fae7a); transform-origin: top; }
         @supports (animation-timeline: view()) {
-          html[data-vc-micro="on"] .ov-steps::after { animation: ov-grow linear both; animation-timeline: view(); animation-range: entry 60% exit 10%; }
+          html[data-vm="on"] .ov-steps::after { animation: ov-grow linear both !important; animation-timeline: view() !important; animation-range: entry 60% exit 10% !important; }
           @keyframes ov-grow { from { transform: scaleY(0); } }
         }
         .ov-step { position: relative; z-index: 1; display: grid; grid-template-columns: 56px minmax(0, 1fr) minmax(0, 1fr); gap: 12px 40px; scroll-margin-top: 90px; }
@@ -422,9 +434,15 @@ export default function OverviewPage({ onNavigate, notify }) {
         .ov-bar span { display: block; height: 100%; border-radius: 2px; background: #2fae7a; }
         .ov-late { color: #b42318; }
         .ov-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; color: #9a4a12; }
+        @media (min-width: 961px) and (max-height: 700px) {
+          .ov-wrap .ov-hero h1 { font-size: 40px; }
+          .ov-hero p { margin: 14px 0 22px; }
+        }
         @media (max-width: 960px) {
           .ov-wrap { gap: 64px; }
-          .ov-hero { grid-template-columns: minmax(0, 1fr); padding-top: 16px; }
+          .ov-hero { align-items: start; min-height: 800px; padding-top: 32px; }
+          .ph-shade { background: linear-gradient(rgba(8, 16, 24, 0.84), rgba(8, 16, 24, 0.6) 42%, transparent 60%); }
+          .ov-wrap .ph-now { display: none; }
           .ov-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 20px; }
           .ov-figure strong { font-size: clamp(20px, 5.6vw, 32px); }
           .ov-pair { grid-template-columns: minmax(0, 1fr); }
@@ -435,8 +453,11 @@ export default function OverviewPage({ onNavigate, notify }) {
       <VinaCursor />
 
       <header className="ov-hero">
-        <VinaFlowBackground className="ov-hero-bg" />
-        <div>
+        <PortHero
+          steps={steps.map((st) => ({ label: st.short, note: overviewData ? st.note : waiting }))}
+          onPick={(i) => scrollToStep(steps[i].num)}
+        />
+        <div className="ov-hero-text">
           <h1 aria-label={HEADLINE}>{HEADLINE.split(' ').map((w, i) => <React.Fragment key={i}><span aria-hidden="true" style={{ '--i': i }}>{w}</span>{' '}</React.Fragment>)}</h1>
           <p>Từ tìm nguồn 1688, tính giá, nhận đơn, giao hàng đến tính lãi ròng. Làm lần lượt, mỗi bước mở đúng màn hình cần dùng.</p>
           <div className="ov-hero-cta">
@@ -444,10 +465,6 @@ export default function OverviewPage({ onNavigate, notify }) {
             <button type="button" className="ov-link" onClick={() => scrollToStep(1)}>Xem cả 6 bước ↓</button>
           </div>
         </div>
-        <VinaCompass
-          label="La bàn 6 bước bán hàng"
-          items={steps.map((st) => ({ label: st.short, note: overviewData ? st.note : waiting, icon: <Icon name={st.icon} size={24} />, onClick: () => scrollToStep(st.num) }))}
-        />
       </header>
 
       <div className="ov-ticker">

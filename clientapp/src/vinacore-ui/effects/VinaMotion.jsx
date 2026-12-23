@@ -1,22 +1,30 @@
 // VinaMotion: hand-written motion layer, no dependency.
 // One shared frame loop drives everything that follows the mouse; it only writes transform/opacity
-// and sleeps when nothing moves. html[data-vc-micro="off"] (user switch or OS reduced motion) turns it all off.
+// and sleeps when nothing moves. html[data-vm]: on | soft (OS asks for less motion: no 3D tilt) | off (user switch).
 import React, { useEffect, useRef, useState } from 'react';
+import { useVinaI18n } from '../i18n/VinaI18nProvider.jsx';
+import { getEffectsConfig, setEffectsConfig, subscribeEffectsConfig } from './vinaEffectsStore.js';
 import './vinaMotion.css';
 
-const enabled = () => document.documentElement.getAttribute('data-vc-micro') !== 'off';
+const level = () => document.documentElement.getAttribute('data-vm');
+const enabled = () => level() !== 'off';
+const isFlat = () => level() !== 'on' || document.documentElement.hasAttribute('data-vm-lite');
 const mouse = { x: 0, y: 0, at: 0, target: null };
 const parts = new Set();
 let raf = 0;
 let last = 0;
-let pace = 16;
+let pace = 0;
+let best = 50;
+let seen = 0;
 
 function frame(now) {
   const gap = now - last;
   const dt = Math.min(3, Math.max(0.2, gap / 16.7));
   // a machine that keeps missing frames loses the decoration, not the needle, ring or text
-  pace += (Math.min(gap, 50) - pace) * 0.02; // average frame time; capped so one hiccup (page load, hidden tab) does not count as a slow machine
-  if (pace > 20.5) document.documentElement.setAttribute('data-vm-lite', 'on');
+  seen += 1;
+  pace += (Math.min(gap, 50) - pace) / Math.min(seen, 50); // average frame time; capped so one hiccup (page load, hidden tab) does not count as a slow machine
+  if (seen > 60) best = Math.min(best * 1.0002, pace); // what this screen can do: a 30Hz remote desktop is steady, not weak
+  if (seen > 90 && (pace > 36 || (pace > 20.5 && pace > best * 1.4))) document.documentElement.setAttribute('data-vm-lite', 'on');
   last = now;
   let busy = false;
   for (const part of parts) busy = part(now, dt) || busy;
@@ -68,7 +76,7 @@ function usePart(ref, part) {
     });
     seen.observe(el);
     const attr = new MutationObserver(wake);
-    attr.observe(document.documentElement, { attributes: true, attributeFilter: ['data-vc-micro'] });
+    attr.observe(document.documentElement, { attributes: true, attributeFilter: ['data-vm'] });
     return () => { seen.disconnect(); attr.disconnect(); parts.delete(run); };
   }, [ref]);
 }
@@ -97,7 +105,25 @@ export function VinaCursor() {
     }
     return Math.abs(mouse.x - c.x) + Math.abs(mouse.y - c.y) > 0.2 || Math.abs(k - c.k) > 0.01;
   });
-  return <div ref={ref} className="vm-cursor" aria-hidden="true" />;
+  return <><div ref={ref} className="vm-cursor" aria-hidden="true" /><AskFullMotion /></>;
+}
+
+const ASKED = 'vc_motion_asked';
+/** Remote Desktop reports "less motion" for everybody, so offer the full effects instead of silently dropping them. */
+function AskFullMotion() {
+  const { t } = useVinaI18n();
+  const [cfg, setCfg] = useState(getEffectsConfig);
+  const [asked, setAsked] = useState(() => { try { return localStorage.getItem(ASKED) === '1'; } catch { return false; } });
+  useEffect(() => subscribeEffectsConfig(setCfg), []);
+  if (asked || !cfg.microEnabled || !cfg.reducedMotion) return null;
+  const done = () => { setAsked(true); try { localStorage.setItem(ASKED, '1'); } catch { /* private mode: ask again next time */ } };
+  return (
+    <div className="vm-ask" role="group" aria-label={t('effects.ask', 'Windows đang giảm chuyển động')}>
+      <span>{t('effects.ask', 'Windows đang giảm chuyển động')}</span>
+      <button type="button" className="vm-ask-yes" onClick={() => { done(); setEffectsConfig({ microEnabled: true }); }}>{t('effects.ask_yes', 'Bật đủ hiệu ứng')}</button>
+      <button type="button" onClick={done}>{t('effects.ask_no', 'Để vậy')}</button>
+    </div>
+  );
 }
 
 /** Drifting colour behind the content plus a dot grid that lights up around the mouse. Parent needs position: relative. */
@@ -194,7 +220,7 @@ export function VinaCompass({ items, label }) {
     const dx = mouse.x - r.left - r.width / 2;
     const dy = mouse.y - r.top - r.height / 2;
     const live = mouse.at && now - mouse.at < 3500;
-    const flat = document.documentElement.hasAttribute('data-vm-lite');
+    const flat = isFlat();
     let goal = Math.floor(now / 2600) % items.length * slice;
     if (c.hold !== null) goal = c.hold * slice;
     else if (live && Math.hypot(dx, dy) > 12) goal = Math.atan2(dy, dx) * 57.2958 + 90;
@@ -259,6 +285,31 @@ export function VinaCompass({ items, label }) {
   );
 }
 
+/**
+ * 3D scene that leans towards the mouse (sways gently on its own when there is none).
+ * Children get depth from their own translateZ; an element with [data-glare] slides the other way like a reflection.
+ */
+export function VinaTilt({ className = '', children }) {
+  const root = useRef(null);
+  const plate = useRef(null);
+  const s = useRef({ rx: 0, ry: 0, glare: null });
+  usePart(root, (now, dt) => {
+    const c = s.current;
+    const r = boxOf(root.current, c, now);
+    const live = mouse.at && now - mouse.at < 3500;
+    const lim = (v) => Math.max(-1, Math.min(1, v));
+    const tx = live ? lim((mouse.x - r.left - r.width / 2) / 620) : 0.5 * Math.sin(now / 2300);
+    const ty = live ? lim((mouse.y - r.top - r.height / 2) / 420) : 0.4 * Math.cos(now / 2900);
+    c.rx += (-ty * 14 - c.rx) * ease(live ? 0.09 : 0.03, dt);
+    c.ry += (tx * 20 - c.ry) * ease(live ? 0.09 : 0.03, dt);
+    put(plate.current, isFlat() ? 'none' : `rotateX(${c.rx.toFixed(1)}deg) rotateY(${c.ry.toFixed(1)}deg)`);
+    c.glare ||= root.current.querySelector('[data-glare]');
+    if (c.glare) put(c.glare, `translate3d(${(-c.ry * 3).toFixed(1)}%, ${(c.rx * 3).toFixed(1)}%, 0)`);
+    return true;
+  });
+  return <div ref={root} className={`vm-tilt ${className}`}><div ref={plate} className="vm-plate">{children}</div></div>;
+}
+
 /** Text that runs on its own; pauses on hover and keyboard focus. */
 export function VinaMarquee({ items, label }) {
   if (!items.length) return null;
@@ -268,7 +319,7 @@ export function VinaMarquee({ items, label }) {
   );
   return (
     <div className="vm-marquee" role="group" aria-label={label} tabIndex={0}>
-      <div style={{ animationDuration: `${Math.max(24, chars * 0.16)}s` }}>{row(false)}{row(true)}</div>
+      <div style={{ '--vm-lap': `${Math.max(24, chars * 0.16)}s` }}>{row(false)}{row(true)}</div>
     </div>
   );
 }

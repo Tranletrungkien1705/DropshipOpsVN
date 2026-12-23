@@ -46,6 +46,7 @@ export default defineConfig({
             if (p.includes('/node_modules/leaflet/')) return 'vendor-maps';
             if (p.includes('/node_modules/@microsoft/signalr/')) return 'vendor-signalr';
             if (p.includes('vinacore-ui-kit') || p.includes('@vinacore/ui-kit')) return 'vendor-vinacore-ui';
+            if (p.includes('/node_modules/three/')) return 'vendor-three';
             return 'vendor-misc';
           }
           if (p.includes('/vinacore-ui/')) return 'vendor-vinacore-ui';
