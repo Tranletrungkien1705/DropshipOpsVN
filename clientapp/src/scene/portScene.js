@@ -8,6 +8,7 @@ import {
   SRGBColorSpace, TextureLoader, Vector2, Vector3, WebGLCubeRenderTarget, WebGLRenderer,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { Water } from 'three/examples/jsm/objects/Water.js';
 import concreteUrl from './concrete_diff.jpg'; // Poly Haven concrete_floor_worn_001, CC0
 import concreteNormalUrl from './concrete_nor_gl.jpg';
@@ -159,7 +160,9 @@ function craneGeometry() { // ship-to-shore gantry, sea side is -z
   add('#a7b0b1', 8, 4.4, 9, 0, 37, 20); add('#2c5d4a', 8.1, 0.7, 9.1, 0, 38, 20);
   for (let i = 0; i < 9; i++) add(D, 0.9, 0.12, 1.3, 9.9, 3 + i * 3.2, i % 2 ? 1 : -1); // stair landings
   for (let i = 0; i < 8; i++) add(D, 0.1, 3.8, 0.1, 10.2, 4.6 + i * 3.2, 0, 0, i % 2 ? 0.6 : -0.6);
-  return mergeGeometries(p);
+  const g = mergeGeometries(p); const at = g.attributes.position; const n = g.attributes.normal; const uv = g.attributes.uv;
+  for (let i = 0; i < at.count; i++) { const flat = Math.abs(n.getY(i)) > 0.7; uv.setXY(i, (Math.abs(n.getX(i)) > 0.7 ? at.getZ(i) : at.getX(i)) / 8, (flat ? at.getZ(i) : at.getY(i)) / 8); }
+  return g;
 }
 
 function hullGeometry(len, beam, height) { // lofted, flared bow, colours by height
@@ -308,17 +311,28 @@ export function createPortScene(canvas, { labels, onHover, onPick, onReady, onLo
   const contact = (parent, w, d, z = 0) => { const m = new Mesh(new PlaneGeometry(w, d).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: soft, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); m.position.set(0, 0.012, z); parent.add(m); };
   contact(rack, 17, 9.5, -1.2);
 
+  const steelwork = paint(1024, 1024, (g, w, h) => {
+    g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); dirt(g, w, h, 1.5); g.strokeStyle = 'rgba(20,24,26,.42)'; g.lineWidth = 3;
+    for (let k = 0; k < 1024; k += 256) { g.strokeRect(k, -4, 256, h + 8); g.strokeRect(-4, k, w + 8, 256); g.fillStyle = 'rgba(30,30,30,.5)'; for (let b = 14; b < 1024; b += 32) { g.beginPath(); g.arc(k + 12, b, 3, 0, 7); g.arc(b, k + 12, 3, 0, 7); g.fill(); } }
+  }, { repeat: [1, 1] });
+  const craneMat = new MeshStandardMaterial({ vertexColors: true, map: steelwork, roughness: 0.58, metalness: 0.3 });
+
   // cranes; the first one keeps working
-  const cg = craneGeometry(); const cranes = [[62, -9.2], [104, -9.2], [150, -9.2], [205, -9.2]].map(([x, z]) => { const m = new Mesh(cg, metal); m.position.set(x, 0, z); m.castShadow = true; scene.add(m); return m; });
+  const cg = craneGeometry(); const cranes = [[62, -9.2], [104, -9.2], [150, -9.2], [205, -9.2]].map(([x, z]) => { const m = new Mesh(cg, craneMat); m.position.set(x, 0, z); m.castShadow = true; scene.add(m); return m; });
   const trolley = new Group(); trolley.add(new Mesh(mergeGeometries([tint(box(5, 1.6, 4, 0, 32, 0), '#d8932a'), tint(box(2.2, 2.4, 2.2, 3.4, 30.2, 0), '#dfe5e6')]), metal));
   const cables = new Mesh(mergeGeometries([[-2, -0.8], [2, -0.8], [-2, 0.8], [2, 0.8]].map(([x, z]) => box(0.07, 1, 0.07, x, -0.5, z))), new MeshBasicMaterial({ color: '#15191c' })); cables.position.y = 31.4;
   const load = new Mesh(g40, new MeshStandardMaterial({ ...steel, map: wear, color: '#c9622a' })); const spreader = new Mesh(tint(box(12.2, 0.5, 2.3, 0, 2.9, 0), '#d8932a'), metal); load.add(spreader); load.rotation.y = 0;
   trolley.add(cables, load); trolley.position.x = 62; scene.add(trolley);
 
   // truck on the quay road
-  const truck = new Group(); const tp = [tint(box(2.3, 2.7, 2.4, 8.1, 1.95, 0), '#e6e8e6'), tint(box(0.1, 1, 2.1, 9.28, 2.5, 0), '#0b1216'), tint(box(1.3, 0.8, 2.42, 8.3, 2.5, 0), '#0b1216'), tint(box(14.5, 0.35, 1.1, 1.2, 1, 0), '#22282b')];
+  const truck = new Group(); const soften = (w, h, d, x, y, z, rad, hex) => tint(new RoundedBoxGeometry(w, h, d, 3, rad).translate(x, y, z), hex);
+  const tp = [soften(2.2, 2.5, 2.46, 8.1, 2.15, 0, 0.2, '#b9402c'), soften(1.7, 0.6, 2.2, 7.8, 3.55, 0, 0.24, '#a83826'), soften(0.5, 0.62, 2.5, 9.15, 0.72, 0, 0.12, '#2a2f32'), // cab, roof fairing, bumper
+    soften(0.1, 0.95, 2.14, 9.2, 2.72, 0, 0.04, '#0a1014'), soften(1.05, 0.72, 2.5, 8.35, 2.7, 0, 0.05, '#0a1014'), soften(0.12, 0.16, 2.3, 9.3, 3.3, 0, 0.05, '#2a2f32'), // glass, visor
+    tint(box(14.5, 0.35, 1.1, 1.2, 1, 0), '#22282b'), tint(box(1.4, 0.7, 2.3, 5.9, 0.95, 0), '#7d878a')];
+  for (let k = 0; k < 5; k++) tp.push(tint(box(0.06, 0.07, 1.5, 9.22, 1.25 + k * 0.17, 0), '#cfd5d6')); // grille
+  for (const z of [-1, 1]) tp.push(soften(0.16, 0.62, 0.22, 8.95, 2.6, z * 1.48, 0.05, '#15191b'), tint(box(0.06, 0.05, 0.3, 8.95, 2.95, z * 1.32), '#15191b'), soften(0.08, 0.24, 0.46, 9.4, 0.8, z * 0.88, 0.03, '#fff3d8'), tint(new CylinderGeometry(0.07, 0.07, 1.9, 10).translate(6.8, 3, z * 0.95), '#c3cacb'));
   for (const x of [8, 4.6, 3.4, -3.6, -4.8]) for (const z of [-1.05, 1.05]) tp.push(tint(new CylinderGeometry(0.5, 0.5, 0.34, 18).rotateX(Math.PI / 2).translate(x, 0.5, z), '#101315'));
-  const truckBody = new Mesh(mergeGeometries(tp), metal); const truckBox = new Mesh(g40, new MeshStandardMaterial({ ...steel, map: wear, color: '#16706d' })); truckBox.position.set(0.4, 1.2, 0); truck.add(truckBody, truckBox); contact(truck, 22, 5); truck.position.z = -2.6; truck.rotation.y = Math.PI; scene.add(truck);
+  const truckBody = new Mesh(mergeGeometries(tp.map((g) => (g.index ? g.toNonIndexed() : g))), metal); const truckBox = new Mesh(g40, new MeshStandardMaterial({ ...steel, map: wear, color: '#16706d' })); truckBox.position.set(0.4, 1.2, 0); truck.add(truckBody, truckBox); contact(truck, 22, 5); truck.position.z = -2.6; truck.rotation.y = Math.PI; scene.add(truck);
 
   // lamps and glow
   const glowMap = paint(128, 128, (g) => { const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.12, 'rgba(255,240,215,.75)'); r.addColorStop(0.4, 'rgba(255,205,140,.16)'); r.addColorStop(1, 'rgba(255,190,120,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); });
@@ -326,7 +340,7 @@ export function createPortScene(canvas, { labels, onHover, onPick, onReady, onLo
   const fixed = { position: [], color: [], size: [] }; // lamps that never move: one draw call for all of them
   const bulb = (x, y, z, size, color = '#ffd9a6', at = { x: 0, z: 0 }) => { fixed.position.push(x + at.x, y, z + at.z); new Color(color).toArray(fixed.color, fixed.color.length); fixed.size.push(size); };
   for (const c of cranes.map((m) => m.position)) { for (const z of [-34, -18, -4, 12]) for (const x of [-3, 3]) bulb(x, 32.3, z, 3.4, '#fff0d4', c); bulb(0, 53, 1, 3, '#ff4b36', c); for (const x of [-9, 9]) bulb(x, 13, 18, 3.2, '#ffe2b4', c); }
-  lamp(-59, 40.5, 0, 5, '#ffe9c8', ship); lamp(-67, 49.4, 0, 3, '#ff4b36', ship); lamp(9.4, 1.4, 0.8, 2.6, '#fff4dc', truck); lamp(9.4, 1.4, -0.8, 2.6, '#fff4dc', truck);
+  lamp(-59, 40.5, 0, 5, '#ffe9c8', ship); lamp(-67, 49.4, 0, 3, '#ff4b36', ship); lamp(9.6, 0.8, 0.88, 1.9, '#fff4dc', truck); lamp(9.6, 0.8, -0.88, 1.9, '#fff4dc', truck);
   for (let i = 0; i < 46; i++) bulb(150 + i * 17 + rnd() * 10, 1 + rnd() * 9, -760 + i * 5 + rnd() * 40, 5 + rnd() * 5, pick(['#ffcf94', '#ffb36b', '#d9ecff']));
   const bulbs = new BufferGeometry(); for (const [k, n] of [['position', 3], ['color', 3], ['size', 1]]) bulbs.setAttribute(k, new BufferAttribute(new Float32Array(fixed[k]), n));
   const bulbMat = new ShaderMaterial({ uniforms: { map: { value: glowMap }, h: { value: 800 } }, transparent: true, depthWrite: false, blending: AdditiveBlending,

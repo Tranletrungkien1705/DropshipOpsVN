@@ -597,9 +597,7 @@ tbody tr.row-clickable:hover { background: var(--brand-soft); }
   user-select: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
-}
+
 
 /* ── Dedicated 2-Column Hub Layout (Master Data 10 & BI Reports 8) ──────── */
 .hub-workspace {

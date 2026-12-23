@@ -39,7 +39,7 @@ export default function PortHero({ steps, onPick }) {
       <div className="ph-stops" role="group" aria-label="6 bước bán hàng">
         {steps.map((s, i) => <button key={s.label} type="button" onFocus={() => focus(i)} onBlur={() => focus(-1)} onClick={() => onPick(i)}>{`Bước ${i + 1}: ${s.label}`}</button>)}
       </div>
-      <p className="ph-now" aria-live="polite">{now ? <><strong>{`Bước ${on + 1}. ${now.label}`}</strong> {now.note}</> : 'Rê chuột vào container để xem từng bước'}</p>
+      <p className="ph-now" aria-live="polite">{now && <><strong>{`Bước ${on + 1}. ${now.label}`}</strong> {now.note}</>}</p>
     </>
   );
 }

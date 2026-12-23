@@ -8,7 +8,7 @@ import CrossFilterBreadcrumb from '../components/bi/CrossFilterBreadcrumb';
 import SaveViewPopover from '../components/bi/SaveViewPopover';
 import { api, fmtDate, fmtMoney } from '../api/client';
 import { safeHttpUrl } from '../utils/safety';
-import { useVinaPageExport, VinaCursor, VinaMarquee } from '../vinacore-ui';
+import { useVinaPageExport, VinaMarquee } from '../vinacore-ui';
 import PortHero from '../scene/PortHero';
 
 const HEADLINE = 'Bán hàng Trung Quốc về Việt Nam, gọn trong 6 bước';
@@ -450,7 +450,6 @@ export default function OverviewPage({ onNavigate, notify }) {
           .ov-step ul { grid-column: 2; }
         }
       `}</style>
-      <VinaCursor />
 
       <header className="ov-hero">
         <PortHero
