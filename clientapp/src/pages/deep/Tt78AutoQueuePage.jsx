@@ -5,6 +5,8 @@ import { DeepFullPageHeader, isInteractiveClick } from '../../components/DeepFul
 import { api, downloadBinaryFile, fmtDate, fmtMoney } from '../../api/client';
 import { openVinaPdfPreview, useVinaPageExport } from '../../vinacore-ui';
 
+const ISSUE_STATUS = { DRAFT_READY: 'Chờ phát hành', ISSUED_HILO: 'Đã chốt số', ADJUSTED_04SS: 'Đã lập điều chỉnh' };
+
 export default function Tt78AutoQueuePage({ notify }) {
   const [data, setData] = useState({ summary: {}, items: [] });
 
@@ -181,11 +183,11 @@ export default function Tt78AutoQueuePage({ notify }) {
             <>
               <span className="badge primary">TT78/2021/TT-BTC · PBan 2.1.0</span>
               <span className={`badge ${activeDoc.status === 'ISSUED_HILO' ? 'success' : (activeDoc.xmlType === 'TT78_04SS_ADJUST' ? 'danger' : 'warning')}`}>
-                {activeDoc.status} · {activeDoc.xmlType}
+                {ISSUE_STATUS[activeDoc.status] || activeDoc.status} · {activeDoc.xmlType}
               </span>
               {xmlPreview && (
                 <span className={`badge ${xmlPreview.signatureVerified ? 'success' : 'danger'}`}>
-                  XAdES-BES {xmlPreview.signatureVerified ? `Verified (${passedChecks}/${totalChecks})` : 'Chưa hợp lệ'}
+                  {xmlPreview.signatureVerified ? `Chữ ký thử, chưa phải chứng thư của shop (${passedChecks}/${totalChecks})` : 'Chữ ký chưa hợp lệ'}
                 </span>
               )}
             </>
@@ -431,7 +433,7 @@ export default function Tt78AutoQueuePage({ notify }) {
                   <td className="muted" style={{ fontSize: 12 }}><div>{fmtDate(doc.deliveredAtUtc)}</div><div>→ {fmtDate(doc.eligibleIssueAtUtc)}</div></td>
                   <td>
                     <span className={`badge ${doc.status === 'ISSUED_HILO' ? 'success' : (doc.xmlType === 'TT78_04SS_ADJUST' ? 'danger' : 'warning')}`}>
-                      {doc.status}
+                      {ISSUE_STATUS[doc.status] || doc.status}
                     </span>
                     <div className="muted" style={{ fontSize: 11 }}>{doc.xmlType}</div>
                   </td>

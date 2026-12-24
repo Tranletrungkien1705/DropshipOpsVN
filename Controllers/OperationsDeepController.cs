@@ -240,11 +240,12 @@ public class OperationsDeepController : ControllerBase
 
     [AllowAnonymous]
     [HttpPost("api/v1/public/verify/{code}/activate")]
-    [EnableRateLimiting("public-write")]
+    [EnableRateLimiting("warranty-activate")]
     public async Task<IActionResult> ActivateQrCode(string code, [FromBody] ActivateWarrantyRequest req, CancellationToken ct)
     {
         if (!_readyState.IsReady) return StatusCode(503, new { message = "DB đang khởi tạo." });
         var (ok, err, res) = await _svc.ActivatePublicWarrantyAsync(_db, code, req.Phone, ct);
-        return ok ? Ok(res) : NotFound(new { message = err });
+        if (ok) return Ok(res);
+        return err!.StartsWith("Không tìm thấy", StringComparison.Ordinal) ? NotFound(new { message = err }) : BadRequest(new { message = err });
     }
 }

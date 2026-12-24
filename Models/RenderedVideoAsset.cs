@@ -40,5 +40,8 @@ public class RenderedVideoAsset
     [MaxLength(100)]
     public string CreatedBy { get; set; } = "Video Studio 9:16";
 
+    /// <summary>Nguồn ghi cho video do người chưa đăng nhập tải lên.</summary>
+    public const string GuestCreator = "Khách xem web";
+
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 }

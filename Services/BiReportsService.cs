@@ -254,7 +254,7 @@ public sealed class BiReportsService
             MatchChannel(o.Channel, filter.Channel) &&
             MatchCategory(skuCategoryMap.GetValueOrDefault(o.SkuCode), filter.Category) &&
             MatchDate(o.CreatedAtUtc, filter) &&
-            MatchQuery(filter.Query, o.OrderCode, o.SkuCode, o.ProductName, o.CustomerName, o.Channel, o.Province)).ToList();
+            MatchQuery(filter.Query, o.OrderCode, o.SkuCode, o.ProductName, PublicPrivacy.Name(o.CustomerName), o.Channel, o.Province)).ToList();
 
         var filteredBatches = batches.Where(b =>
             MatchCategory(b.Category, filter.Category) &&
@@ -626,7 +626,7 @@ public sealed class BiReportsService
         var filtered = orders.Where(o =>
             MatchChannel(o.Channel, filter.Channel) &&
             MatchDate(o.CreatedAtUtc, filter) &&
-            MatchQuery(filter.Query, o.OrderCode, o.CarrierName, o.Province, o.CustomerName, o.SkuCode, o.Status)).ToList();
+            MatchQuery(filter.Query, o.OrderCode, o.CarrierName, o.Province, PublicPrivacy.Name(o.CustomerName), o.SkuCode, o.Status)).ToList();
 
         var total = filtered.Count;
         var delivered = filtered.Count(o => o.Status == "Giao thành công");
@@ -736,7 +736,7 @@ public sealed class BiReportsService
         var filteredOrders = orders.Where(o =>
             MatchChannel(o.Channel, filter.Channel) &&
             MatchDate(o.CreatedAtUtc, filter) &&
-            MatchQuery(filter.Query, o.OrderCode, o.Channel, o.CustomerName, o.SkuCode)).ToList();
+            MatchQuery(filter.Query, o.OrderCode, o.Channel, PublicPrivacy.Name(o.CustomerName), o.SkuCode)).ToList();
 
         var cashReceivedVnd = filteredOrders
             .Where(o => o.Status == "Giao thành công" || o.PaymentMethod == "VietQR")
@@ -864,7 +864,7 @@ public sealed class BiReportsService
         var filtered = kocs.Where(k =>
             MatchChannel(k.Platform, filter.Channel) &&
             MatchDate(k.CreatedAtUtc, filter) &&
-            MatchQuery(filter.Query, k.CampaignCode, k.KocName, k.KocHandle, k.SkuCode, k.Platform)).ToList();
+            MatchQuery(filter.Query, k.CampaignCode, PublicPrivacy.Name(k.KocName), k.KocHandle, k.SkuCode, k.Platform)).ToList();
 
         var totalGmv = filtered.Sum(k => k.GmvVnd);
         var totalCost = filtered.Sum(k => k.BookingFeeVnd + k.SampleCostVnd + k.CommissionVnd);
@@ -880,7 +880,7 @@ public sealed class BiReportsService
                 var cost = k.BookingFeeVnd + k.SampleCostVnd + k.CommissionVnd;
                 return new ReportChartPointDto
                 {
-                    Label = k.KocName,
+                    Label = DropshipOpsSeeder.MaskCustomerName(k.KocName),
                     PrimaryValue = Math.Round(k.GmvVnd, 0),
                     SecondaryValue = Math.Round(cost, 0),
                     Pct = cost > 0 ? Math.Round(k.GmvVnd / cost, 2) : 0m
@@ -912,7 +912,7 @@ public sealed class BiReportsService
                 return new Dictionary<string, object?>
                 {
                     ["campaignCode"] = k.CampaignCode,
-                    ["kocName"] = k.KocName,
+                    ["kocName"] = PublicPrivacy.Name(k.KocName),
                     ["kocHandle"] = k.KocHandle,
                     ["platform"] = k.Platform,
                     ["skuCode"] = k.SkuCode,
@@ -1024,7 +1024,7 @@ public sealed class BiReportsService
         }
 
         foreach (var o in orders.Where(o => MatchChannel(o.Channel, filter.Channel) &&
-                                            MatchQuery(filter.Query, o.OrderCode, o.CustomerName, o.SkuCode, o.Channel)))
+                                            MatchQuery(filter.Query, o.OrderCode, PublicPrivacy.Name(o.CustomerName), o.SkuCode, o.Channel)))
         {
             var preTax = Math.Round(o.TotalValueVnd / 1.08m, 0);
             var vat = Math.Round(o.TotalValueVnd - preTax, 0);
@@ -1095,7 +1095,7 @@ public sealed class BiReportsService
         var filtered = tickets.Where(t =>
             MatchCategory(offerMap.GetValueOrDefault(t.SkuCode)?.Category, filter.Category) &&
             MatchDate(t.CreatedAtUtc, filter) &&
-            MatchQuery(filter.Query, t.TicketCode, t.SkuCode, t.ProductName, t.CustomerName, t.IssueType, t.Status)).ToList();
+            MatchQuery(filter.Query, t.TicketCode, t.SkuCode, t.ProductName, PublicPrivacy.Name(t.CustomerName), t.IssueType, t.Status)).ToList();
 
         var totalTickets = filtered.Count;
         var resolved = filtered.Where(t => t.Status == "Đã hoàn tất" || t.Status == "Yêu cầu xưởng đền bù").ToList();

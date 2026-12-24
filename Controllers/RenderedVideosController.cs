@@ -32,6 +32,8 @@ public sealed class UploadRenderedVideoJsonRequest
 public class RenderedVideosController : ControllerBase
 {
     private const long MaxVideoBytes = 32L * 1024 * 1024; // 32MB
+    // shortcut: đếm chung mọi khách theo ngày; cần hạn mức riêng từng khách khi web có nhiều người dùng Video Studio.
+    private const int MaxGuestVideosPerDay = 20;
     private const string ProtectedSeedVideoFile = "christmas-gloves-2026-9x16.webm";
 
     private static readonly Regex SafeSlugRx = new(@"[^a-zA-Z0-9_-]+", RegexOptions.Compiled);
@@ -90,6 +92,14 @@ public class RenderedVideosController : ControllerBase
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable,
                 new { message = "Cơ sở dữ liệu đang khởi tạo, vui lòng thử lại sau vài giây." });
+        }
+
+        var isGuest = User.Identity?.IsAuthenticated != true;
+        var dayAgo = DateTime.UtcNow.AddDays(-1);
+        if (isGuest && await _db.RenderedVideoAssets.CountAsync(x => x.CreatedBy == RenderedVideoAsset.GuestCreator && x.CreatedAtUtc > dayAgo, ct) >= MaxGuestVideosPerDay)
+        {
+            return StatusCode(StatusCodes.Status429TooManyRequests,
+                new { message = "Hôm nay thư viện chung đã nhận đủ video của khách. Bạn vẫn tải được video về máy, hoặc đăng nhập để lưu." });
         }
 
         byte[] videoBytes;
@@ -228,7 +238,7 @@ public class RenderedVideosController : ControllerBase
             VideoUrl = $"/media/videos/{fileName}",
             MimeType = mimeType,
             ScriptSummary = scriptSummary,
-            CreatedBy = createdBy,
+            CreatedBy = isGuest ? RenderedVideoAsset.GuestCreator : createdBy,
             CreatedAtUtc = now
         };
 

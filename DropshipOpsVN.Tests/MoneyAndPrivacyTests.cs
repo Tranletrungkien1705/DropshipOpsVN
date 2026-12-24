@@ -160,4 +160,85 @@ public class MoneyAndPrivacyTests
         form.Add(fake, "file", "fake.webm");
         Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsync("/api/v1/videos/rendered", form)).StatusCode);
     });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task PersonalData_IsMaskedForGuests_InJsonAndExcel(bool signedIn) => RunAsync(signedIn, async c =>
+    {
+        foreach (var (url, secret) in new[]
+        {
+            ("/api/v1/workspace/roles", "Trần Thị Thu Hương"),
+            ("/api/v1/workspace/roles", "Vũ Thị Thanh Mai"),
+            ("/api/v1/bi/pulses", "ops-lead@dropshipopsvn.vn"),
+            ("/api/v1/masters/customers?pageSize=100", "Trần Thị Thảo Vy"),
+            ("/api/v1/masters/suppliers?pageSize=100", "sz_optics_oem"),
+            ("/api/v1/nd117-tax/ledgers", "Trần Quốc Bảo"),
+            ("/api/v1/export/batches/1/tt78-hilo.xml", "Nguyễn Minh Quân"),
+            ("/api/v1/export/masters/customers.xlsx", "Trần Thị Thảo Vy"),
+            ("/api/v1/export/masters/suppliers.xlsx", "sz_optics_oem"),
+        })
+        {
+            var bytes = await c.GetByteArrayAsync(url);
+            var text = url.EndsWith(".xlsx") ? ExcelText(bytes) : url.EndsWith(".xml") ? System.Text.Encoding.UTF8.GetString(bytes) : JsonDocument.Parse(bytes).RootElement.GetRawText();
+            text = System.Text.RegularExpressions.Regex.Unescape(text.Replace("\\\"", "'"));
+            Assert.True(text.Contains(secret) == signedIn, $"{url}: {secret}");
+        }
+
+        // Khách tìm theo tên đầy đủ không được dùng làm cách dò tên.
+        var found = await GetAsync(c, "/api/v1/masters/customers?q=" + Uri.EscapeDataString("Trần Thị Thảo Vy"));
+        Assert.Equal(signedIn ? 1 : 0, found.GetProperty("totalItems").GetInt32());
+    });
+
+    private static string ExcelText(byte[] bytes)
+    {
+        using var wb = new ClosedXML.Excel.XLWorkbook(new MemoryStream(bytes));
+        return string.Join('\n', wb.Worksheets.SelectMany(ws => ws.CellsUsed()).Select(x => x.GetFormattedString().Replace('\\', '/')));
+    }
+
+    [Fact]
+    public Task WarrantyStamp_FirstActivationCannotBeOverwritten_AndNeedsExactCode() => RunAsync(false, async c =>
+    {
+        const string url = "/api/v1/public/verify/QR-LB-2611-001/activate";
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(c, url, new { phone = "0909333444" })).Code);
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(c, url, new { phone = "0909333444" })).Code);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(c, url, new { phone = "0911222333" })).Code);
+
+        var after = await GetAsync(c, "/api/v1/public/verify/QR-LB-2611-001");
+        Assert.Equal("090***444", after.GetProperty("customerPhoneMasked").GetString());
+        var sku = after.GetProperty("skuCode").GetString();
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(c, $"/api/v1/public/verify/{sku}/activate", new { phone = "0911222333" })).Code);
+    });
+
+    [Fact]
+    public Task GuestVideo_IsLabelled_NotShownAsOfficial_AndCapped() => RunAsync(false, async c =>
+    {
+        async Task<HttpResponseMessage> Upload()
+        {
+            using var form = new MultipartFormDataContent();
+            form.Add(new ByteArrayContent([0x1A, 0x45, 0xDF, 0xA3, 1, 2, 3]), "file", "a.webm");
+            form.Add(new StringContent("OFF-LABEL-BT"), "skuCode");
+            form.Add(new StringContent("Chủ Shop"), "createdBy");
+            return await c.PostAsync("/api/v1/videos/rendered", form);
+        }
+
+        var made = new List<int>();
+        try
+        {
+            var first = await Upload();
+            Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+            var video = await first.Content.ReadFromJsonAsync<JsonElement>();
+            made.Add(video.GetProperty("id").GetInt32());
+            Assert.Equal("Khách xem web", video.GetProperty("createdBy").GetString());
+            var page = await GetAsync(c, "/api/v1/public/verify/MS-2026-LB04-041");
+            Assert.NotEqual(video.GetProperty("videoUrl").GetString(), page.GetProperty("videoUrl").GetString());
+
+            for (var i = 1; i < 20; i++) made.Add((await (await Upload()).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32());
+            Assert.Equal(HttpStatusCode.TooManyRequests, (await Upload()).StatusCode);
+        }
+        finally
+        {
+            foreach (var id in made) await c.DeleteAsync($"/api/v1/videos/rendered/{id}");
+        }
+    });
 }

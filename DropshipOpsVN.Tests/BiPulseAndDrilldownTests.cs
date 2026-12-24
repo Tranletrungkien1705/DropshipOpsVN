@@ -93,7 +93,7 @@ public class BiPulseAndDrilldownTests
             var testSendResp = await client.PostAsync($"/api/v1/bi/pulses/{pulseId}/send-test", null);
             Assert.Equal(HttpStatusCode.OK, testSendResp.StatusCode);
             using var digestDoc = JsonDocument.Parse(await testSendResp.Content.ReadAsStringAsync());
-            Assert.True(digestDoc.RootElement.GetProperty("sent").GetBoolean());
+            Assert.False(digestDoc.RootElement.GetProperty("sent").GetBoolean()); // chưa có kênh gửi thật thì không báo đã gửi
             var digest = digestDoc.RootElement.GetProperty("digest");
             Assert.True(digest.GetProperty("kpis").GetArrayLength() >= 1);
             Assert.Contains("EMAIL", digest.GetProperty("summary").GetString() ?? string.Empty);

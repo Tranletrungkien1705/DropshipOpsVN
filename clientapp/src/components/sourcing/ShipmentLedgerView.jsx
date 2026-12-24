@@ -80,7 +80,7 @@ const QUICK_ECOSYSTEM_APPS = [
     cluster: 'Kho vận',
     title: 'Quản lý kho PNK / PXK & Hoàn COD',
     description: 'Đồng bộ nhập kho chính ngạch, xuất đơn đa kênh, hoàn COD nhập lại & điều chuyển HN/HCM.',
-    liveUrl: 'https://miniwms.onrender.com'
+    liveUrl: 'https://miniwms-iegk.onrender.com'
   },
   {
     key: 'miniorigin',
@@ -96,7 +96,7 @@ const QUICK_ECOSYSTEM_APPS = [
     cluster: 'Tem QR',
     title: 'Tem QR Chống giả & Bảo hành điện tử',
     description: 'Cấp phát dải tem QR theo từng lô hàng và cổng tra cứu kích hoạt bảo hành công khai.',
-    liveUrl: 'https://ministamp.onrender.com'
+    liveUrl: 'https://ministamp-adcz.onrender.com'
   },
   {
     key: 'qinvoicelite',
@@ -112,7 +112,7 @@ const QUICK_ECOSYSTEM_APPS = [
     cluster: 'Kế toán kép',
     title: 'Sổ cái TT 200 / TT 133 & VAT 1331',
     description: 'Hạch toán tự động 7 định khoản giá vốn, khấu trừ VAT nhập khẩu và báo cáo P&L theo lô.',
-    liveUrl: 'https://miniaccounting.onrender.com'
+    liveUrl: 'https://miniaccounting-ezw7.onrender.com'
   },
   {
     key: 'minihtc',
@@ -120,7 +120,7 @@ const QUICK_ECOSYSTEM_APPS = [
     cluster: 'Bán hàng lõi',
     title: 'Hệ thống bán hàng lõi 7 phân hệ',
     description: 'Điều phối báo giá B2B, đơn đặt hàng, xuất kho và bàn giao hàng hóa đa chi nhánh.',
-    liveUrl: 'https://minihtc.onrender.com'
+    liveUrl: 'https://minihtc-vbx1.onrender.com'
   },
   {
     key: 'miniservice',
@@ -128,7 +128,7 @@ const QUICK_ECOSYSTEM_APPS = [
     cluster: 'Sau bán RO',
     title: 'Lệnh sửa chữa RO & Bảo hành Hãng',
     description: 'Quản lý lệnh sửa chữa đa dòng RO, kho phụ tùng thay thế và quyết toán bảo hành NPP.',
-    liveUrl: 'https://miniservice-hytf.onrender.com'
+    liveUrl: 'https://miniservice-ev12.onrender.com'
   }
 ];
 

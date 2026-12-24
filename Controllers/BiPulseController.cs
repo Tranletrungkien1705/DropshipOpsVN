@@ -227,7 +227,7 @@ public sealed class BiPulseController : ControllerBase
         var digest = await _gov.BuildAndDispatchPulseAsync(_db, entity, ct);
         return Ok(new
         {
-            sent = true,
+            sent = false, // app chưa nối kênh gửi email/Zalo, chỉ tổng hợp nội dung
             digest
         });
     }

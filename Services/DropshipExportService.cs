@@ -733,7 +733,7 @@ public sealed class DropshipExportService
             var totalTax = k.AffiliateTax7PctVnd + k.BookingPit10PctVnd;
 
             ws.Cell(row, 1).Value = k.CampaignCode;
-            ws.Cell(row, 2).Value = k.KocName;
+            ws.Cell(row, 2).Value = PublicPrivacy.Name(k.KocName);
             ws.Cell(row, 3).Value = k.KocHandle;
             ws.Cell(row, 4).Value = k.Platform;
             ws.Cell(row, 5).Value = k.SkuCode;
@@ -796,7 +796,7 @@ public sealed class DropshipExportService
             campaigns.Select(k => (IReadOnlyList<string>)
             [
                 k.CampaignCode,
-                $"{k.KocName} ({k.KocHandle} · {k.Platform})",
+                $"{PublicPrivacy.Name(k.KocName)} ({k.KocHandle} · {k.Platform})",
                 k.SkuCode,
                 $"{FmtVnd(k.GmvVnd)} ({k.OrdersGenerated} đơn)",
                 $"{FmtVnd(k.BookingFeeVnd)} / HH: {FmtVnd(k.CommissionVnd)}",
@@ -959,7 +959,7 @@ public sealed class DropshipExportService
                 var col = cols[c];
                 var cell = ws.Cell(rowIdx, c + 1);
                 row.TryGetValue(col.Key, out var rawVal);
-                WriteTypedExcelCell(cell, rawVal, col.Type);
+                WriteTypedExcelCell(cell, rawVal is string s ? PublicPrivacy.Field(col.Key, s) : rawVal, col.Type);
             }
             StyleDataRow(ws, rowIdx, cols.Count);
             rowIdx++;
@@ -989,7 +989,7 @@ public sealed class DropshipExportService
         var rows = dataset.Rows.Take(80).Select(row => (IReadOnlyList<string>)visibleCols.Select(c =>
         {
             row.TryGetValue(c.Key, out var raw);
-            return FormatPdfValue(raw, c.Type);
+            return FormatPdfValue(raw is string s ? PublicPrivacy.Field(c.Key, s) : raw, c.Type);
         }).ToArray()).ToList();
 
         pdf.AddTable(headers, weights, rows, rightAlign);
@@ -1595,14 +1595,14 @@ public sealed class DropshipExportService
                     {
                         ("Tổng HĐĐT", docs.Count.ToString(), "Series 1C26TYY"),
                         ("Chờ phát hành", docs.Count(d => d.Status == "DRAFT_READY").ToString(), "Delivered + 7d"),
-                        ("Đã cấp mã Hilo", docs.Count(d => d.Status == "ISSUED_HILO").ToString(), "HĐ gốc"),
+                        ("Đã chốt số (chưa gửi cổng thuế)", docs.Count(d => d.Status == "ISSUED_HILO").ToString(), "HĐ gốc"),
                         ("Hồ sơ 04/SS", docs.Count(d => d.XmlType == "TT78_04SS_ADJUST").ToString(), "Điều chỉnh giảm")
                     },
                     new[] { "Số HĐ", "Ký hiệu", "Mã đơn", "Khách hàng", "MST", "Trước thuế", "VAT", "Tổng thanh toán", "Trạng thái" },
                     docs.Select(d => new[]
                     {
                         d.InvoiceNo, d.SeriesCode, d.OrderCode, PublicPrivacy.Name(d.CustomerName), d.BuyerTaxCode,
-                        FmtVnd(d.TotalPreTaxVnd), FmtVnd(d.VatAmountVnd), FmtVnd(d.TotalAmountVnd), $"{d.Status} ({d.XmlType})"
+                        FmtVnd(d.TotalPreTaxVnd), FmtVnd(d.VatAmountVnd), FmtVnd(d.TotalAmountVnd), $"{d.Status switch { "DRAFT_READY" => "Chờ phát hành", "ISSUED_HILO" => "Đã chốt số", "ADJUSTED_04SS" => "Đã lập điều chỉnh", var x => x }} ({d.XmlType})"
                     }).ToList());
             }
             case "workspace":

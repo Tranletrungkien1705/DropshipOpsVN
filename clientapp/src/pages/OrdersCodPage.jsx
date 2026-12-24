@@ -1116,10 +1116,10 @@ export default function OrdersCodPage({ offers = [], notify }) {
                             className="btn ghost xs"
                             disabled={isBusy}
                             onClick={() => setZnsModalOrder(o)}
-                            title="Xem trước & gửi Email / Zalo ZNS xác nhận đơn"
+                            title="Xem và copy mẫu Email / Zalo ZNS xác nhận đơn"
                           >
                             <Icon name="send" size={11} />
-                            Gửi Mail / ZNS
+                            Mẫu Mail / ZNS
                           </button>
 
                           {canConfirmCod && (
@@ -1266,7 +1266,7 @@ export default function OrdersCodPage({ offers = [], notify }) {
             <div className="modal wide">
               <div className="modal-head">
                 <h2 id="zns-mail-modal-title">
-                  Gửi Mail &amp; Zalo ZNS Xác Nhận Đơn — {znsModalOrder.orderCode}
+                  Mẫu Mail &amp; Zalo ZNS Xác Nhận Đơn — {znsModalOrder.orderCode}
                 </h2>
                 <button
                   type="button"
@@ -1347,13 +1347,13 @@ export default function OrdersCodPage({ offers = [], notify }) {
                     await handleQuickAction(
                       target,
                       { status: 'Đã đóng gói', confirmZns: true },
-                      `Đã gửi Mail/ZNS & chuyển ${target.orderCode} sang Đã đóng gói (ZNS OK).`
+                      `Đã ghi nhận bạn đã nhắn khách, chuyển ${target.orderCode} sang Đã đóng gói. App không tự gửi tin.`
                     );
                     setZnsModalOrder(null);
                   }}
                 >
                   <Icon name="checkCircle" size={15} />
-                  {modalBusy ? 'Đang gửi & cập nhật...' : 'Gửi & Chuyển Đã đóng gói (ZNS OK)'}
+                  {modalBusy ? 'Đang cập nhật...' : 'Tôi đã nhắn khách, chuyển Đã đóng gói'}
                 </button>
               </div>
             </div>
@@ -1875,7 +1875,7 @@ export default function OrdersCodPage({ offers = [], notify }) {
                       onClick={() => setZnsModalOrder(selectedOrder)}
                     >
                       <Icon name="mail" size={14} />
-                      Xem trước &amp; Gửi Mail / Zalo ZNS
+                      Xem mẫu Mail / Zalo ZNS
                     </button>
 
                     {!selectedOrder.znsConfirmed && selectedOrder.status !== 'Hoàn COD' && (

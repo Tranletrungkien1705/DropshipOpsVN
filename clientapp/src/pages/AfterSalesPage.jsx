@@ -31,8 +31,8 @@ const PRIORITIES = ['Cao', 'Trung bình', 'Thấp'];
 const DEFAULT_IMPORTER_NAME = 'Công ty TNHH Thương mại DropshipOpsVN';
 const DEFAULT_IMPORTER_ADDRESS = 'Tầng 5, Khu Công Nghệ Cao, TP. Thủ Đức, TP. Hồ Chí Minh';
 
-const MINISERVICE_URL = safeHttpUrl('https://miniservice-hytf.onrender.com/');
-const MINICSKH_URL = safeHttpUrl('https://minicskh-4pir.onrender.com/');
+const MINISERVICE_URL = safeHttpUrl('https://miniservice-ev12.onrender.com/');
+const MINICSKH_URL = safeHttpUrl('https://minicskh-2afa.onrender.com/');
 
 const MAX_WARMUP_ATTEMPTS = 24;
 const MAX_TRANSIENT_RETRIES = 6;

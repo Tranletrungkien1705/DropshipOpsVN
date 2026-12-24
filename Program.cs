@@ -180,6 +180,17 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0,
                 AutoReplenishment = true
             }));
+    // Mã tem nhìn thấy được trên web, nên chặn việc kích hoạt hàng loạt từ một địa chỉ.
+    options.AddPolicy("warranty-activate", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = isTestingEnv ? 500 : 10,
+                Window = TimeSpan.FromHours(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
 });
 
 // ===== P0 bảo mật: Authentication (MiniSSO JWT RS256 qua JWKS; Bearer header hoặc cookie vc_access_token) + Authorization =====

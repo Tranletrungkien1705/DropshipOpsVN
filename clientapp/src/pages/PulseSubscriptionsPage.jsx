@@ -110,10 +110,10 @@ export default function PulseSubscriptionsPage({ notify }) {
       const res = await api.bi.sendTestPulse(pulseId);
       setActiveDigest(res?.digest || null);
       setDigestDrawerOpen(true);
-      notify?.('Đã tổng hợp và gửi thử bản tin Pulse thành công.', 'ok');
+      notify?.('Đã tổng hợp bản tin. App chưa nối kênh Zalo, email nên chưa gửi cho ai.', 'ok');
       await loadAll();
     } catch (err) {
-      notify?.(err?.message || 'Không gửi thử được bản tin Pulse.', 'err');
+      notify?.(err?.message || 'Không tổng hợp được bản tin Pulse.', 'err');
     } finally {
       setSendingPulseId(null);
     }
@@ -178,7 +178,7 @@ export default function PulseSubscriptionsPage({ notify }) {
             <span>Lịch Gửi Pulse Định Kỳ &amp; Cảnh Báo Ngưỡng BI</span>
           </h1>
           <p className="view-subtitle">
-            Tự động phát bản tin P&amp;L hàng ngày/tuần qua Zalo ZNS, Email &amp; giám sát hoàn COD, tụt biên lãi, cạn tồn SKU theo thời gian thực.
+            Tự động tổng hợp bản tin P&amp;L hàng ngày, hàng tuần để xem trong app (chưa nối kênh gửi Zalo, email) và giám sát hoàn COD, tụt biên lãi, cạn tồn SKU theo thời gian thực.
           </p>
         </div>
 
@@ -285,7 +285,7 @@ export default function PulseSubscriptionsPage({ notify }) {
                   <th>Tần suất</th>
                   <th>Kênh &amp; Người nhận</th>
                   <th>Bản tin gần nhất</th>
-                  <th className="right">Đã gửi</th>
+                  <th className="right">Số lần tổng hợp</th>
                   <th>Trạng thái</th>
                   <th className="right">Thao tác</th>
                 </tr>
@@ -349,7 +349,7 @@ export default function PulseSubscriptionsPage({ notify }) {
                           style={{ marginRight: 4 }}
                         >
                           <Icon name="send" size={12} />
-                          <span>{sendingPulseId === p.id ? 'Đang gửi...' : 'Gửi thử'}</span>
+                          <span>{sendingPulseId === p.id ? 'Đang tổng hợp...' : 'Xem thử'}</span>
                         </button>
                         <button
                           type="button"

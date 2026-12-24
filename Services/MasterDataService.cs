@@ -810,9 +810,9 @@ public sealed class MasterDataService
                 {
                     var term = q.Trim();
                     list = list.Where(x =>
-                        ContainsTerm(x.CustomerCode, term) || ContainsTerm(x.FullName, term) ||
-                        ContainsTerm(x.Phone, term) || ContainsTerm(x.Province, term) ||
-                        ContainsTerm(x.CustomerType, term) || ContainsTerm(x.Notes, term)).ToList();
+                        ContainsTerm(x.CustomerCode, term) || ContainsTerm(PublicPrivacy.Field("fullName", x.FullName), term) ||
+                        ContainsTerm(PublicPrivacy.Field("phone", x.Phone), term) || ContainsTerm(x.Province, term) ||
+                        ContainsTerm(x.CustomerType, term) || ContainsTerm(PublicPrivacy.Field("notes", x.Notes), term)).ToList();
                 }
                 return list.Cast<object>().ToList();
             },
@@ -898,7 +898,7 @@ public sealed class MasterDataService
                 {
                     var term = q.Trim();
                     list = list.Where(x =>
-                        ContainsTerm(x.CreatorCode, term) || ContainsTerm(x.CreatorName, term) ||
+                        ContainsTerm(x.CreatorCode, term) || ContainsTerm(PublicPrivacy.Field("creatorName", x.CreatorName), term) ||
                         ContainsTerm(x.ChannelPlatform, term) || ContainsTerm(x.Handle, term) ||
                         ContainsTerm(x.Status, term)).ToList();
                 }

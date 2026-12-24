@@ -529,7 +529,7 @@ public static class DeepOpsSeeder
                     CustomerName = "Nguyễn Hải Yến", BuyerTaxCode = "0000000000",
                     TotalPreTaxVnd = 508333m, VatRatePct = 8m, VatAmountVnd = 40667m, TotalAmountVnd = 549000m,
                     DeliveredAtUtc = now.AddDays(-11), EligibleIssueAtUtc = now.AddDays(-4),
-                    Status = "ISSUED_HILO", AdjustmentReason = "Phát sinh RMA-2612-01 trả hàng trễ sau khi đã cấp mã CQT",
+                    Status = "ISSUED_HILO", AdjustmentReason = "Phát sinh RMA-2612-01 trả hàng trễ sau khi đã chốt số hóa đơn",
                     OriginalInvoiceNo = "00001018", XmlType = "TT78_04SS_ADJUST", UpdatedAtUtc = now.AddHours(-2)
                 },
                 new EInvoiceDocument

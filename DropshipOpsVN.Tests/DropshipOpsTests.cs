@@ -636,7 +636,7 @@ public class DropshipOpsTests
             Assert.NotNull(label);
             Assert.Equal("OFF-LIGHTBAR-PRO", label!.MaSku);
             Assert.Contains("43/2017", label.LegalComplianceNote);
-            Assert.Contains("ministamp.onrender.com/Verify", label.VerifyUrl);
+            Assert.Contains("ministamp-adcz.onrender.com/Verify", label.VerifyUrl);
             Assert.Contains("NHÃN PHỤ TIẾNG VIỆT", label.PrintableText);
         }
         finally
@@ -1746,7 +1746,7 @@ public class DropshipOpsTests
             var verifyResp = await client.GetAsync("/api/v1/public/verify/QR-LB-2611-001");
             Assert.Equal(HttpStatusCode.OK, verifyResp.StatusCode);
             var verifyJson = await verifyResp.Content.ReadAsStringAsync();
-            Assert.DoesNotContain("ministamp.onrender.com", verifyJson, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("ministamp-adcz.onrender.com", verifyJson, StringComparison.OrdinalIgnoreCase);
             using var verifyDoc = JsonDocument.Parse(verifyJson);
             Assert.True(verifyDoc.RootElement.GetProperty("authentic").GetBoolean());
             Assert.Equal("/verify?code=QR-LB-2611-001", verifyDoc.RootElement.GetProperty("selfContainedVerifyPath").GetString());

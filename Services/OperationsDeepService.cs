@@ -82,7 +82,7 @@ public sealed class OperationsDeepService
             var term = q.Trim();
             filtered = filtered.Where(x =>
                 x.OrderCode.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                x.CustomerName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                PublicPrivacy.Name(x.CustomerName).Contains(term, StringComparison.OrdinalIgnoreCase) ||
                 x.Province.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                 x.Channel.Contains(term, StringComparison.OrdinalIgnoreCase));
         }
@@ -1126,6 +1126,8 @@ public sealed class OperationsDeepService
         var matchedProduct = await db.MasterProducts.AsNoTracking()
             .FirstOrDefaultAsync(p => p.SkuCode.ToUpper() == record.SkuCode.ToUpper(), ct);
         var matchedVideo = await db.RenderedVideoAssets.AsNoTracking()
+            // Video khách tự tải lên không được hiện như video chính hãng trên trang xác thực.
+            .Where(v => v.CreatedBy != RenderedVideoAsset.GuestCreator)
             .OrderByDescending(v => v.SkuCode.ToUpper() == record.SkuCode.ToUpper())
             .ThenByDescending(v => v.CreatedAtUtc)
             .FirstOrDefaultAsync(ct);
@@ -1209,7 +1211,17 @@ public sealed class OperationsDeepService
         var tracked = await db.WarrantyQrRecords.FirstOrDefaultAsync(x => x.Id == resolved.Id, ct);
         if (tracked == null) return (false, $"Không tìm thấy mã tem '{key}'.", null);
 
-        tracked.CustomerPhoneMasked = OrderCodService.MaskPhone(phone);
+        // Trang công khai: chỉ nhận đúng mã trên tem, và người kích hoạt sau không ghi đè được người trước.
+        if (!string.Equals(tracked.QrCode, key, StringComparison.OrdinalIgnoreCase))
+            return (false, "Vui lòng nhập đúng mã in trên tem QR để kích hoạt.", null);
+        var masked = OrderCodService.MaskPhone(phone);
+        if (tracked.ActivatedAtUtc != null)
+            return tracked.CustomerPhoneMasked == masked
+                ? (true, null, await LookupPublicWarrantyQrAsync(db, tracked.QrCode, ct))
+                : (false, "Tem này đã được kích hoạt bảo hành. Nếu bạn là chủ sản phẩm, vui lòng liên hệ CSKH.", null);
+        if (phone.Count(char.IsDigit) is < 9 or > 12) return (false, "Số điện thoại chưa hợp lệ.", null);
+
+        tracked.CustomerPhoneMasked = masked;
         tracked.ActivatedAtUtc = DateTime.UtcNow;
         tracked.ActivationStatus = "ACTIVATED";
         await db.SaveChangesAsync(ct);

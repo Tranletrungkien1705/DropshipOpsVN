@@ -256,8 +256,8 @@ public sealed class BiViewsDrilldownController : ControllerBase
             snap.ExpiresAtUtc,
             snap.ViewCount,
             filters = JsonDocument.Parse(snap.FiltersJson).RootElement.Clone(),
-            summary = JsonDocument.Parse(snap.SummaryJson).RootElement.Clone(),
-            payload = JsonDocument.Parse(snap.PayloadJson).RootElement.Clone()
+            summary = PublicPrivacy.MaskStored(snap.SummaryJson),
+            payload = PublicPrivacy.MaskStored(snap.PayloadJson)
         });
     }
 

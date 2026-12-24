@@ -1,5 +1,6 @@
 using DropshipOpsVN.Data;
 using DropshipOpsVN.Models;
+using DropshipOpsVN.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -102,7 +103,7 @@ public class AfterSalesController : ControllerBase
                 x.TicketCode.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                 x.OrderCode.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                 x.SkuCode.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                x.CustomerName.Contains(term, StringComparison.OrdinalIgnoreCase));
+                PublicPrivacy.Name(x.CustomerName).Contains(term, StringComparison.OrdinalIgnoreCase));
         }
 
         return Ok(new AfterSalesListResponse

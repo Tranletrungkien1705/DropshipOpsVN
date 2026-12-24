@@ -22,15 +22,15 @@ export default function ScheduledDigestDrawer({
       title={digest?.name || 'Bản tin tổng hợp số liệu'}
       subtitle={digest ? `${digest.reportTitle || digest.reportKey} · Kênh gửi: ${digest.deliveryChannel} -> ${digest.recipientTarget}` : ''}
       badge={digest && (
-        <span className="badge success">
+        <span className="badge secondary">
           <Icon name="checkCircle" size={12} />
-          <span>Đã gửi thử</span>
+          <span>Bản xem thử, chưa gửi</span>
         </span>
       )}
       footer={(
         <div className="row" style={{ justifyContent: 'space-between', width: '100%' }}>
           <span className="muted" style={{ fontSize: 12 }}>
-            Thời điểm phát: {fmtDate(digest?.sentAtUtc)}
+            Thời điểm tổng hợp: {fmtDate(digest?.sentAtUtc)}
           </span>
           <div className="row" style={{ gap: 8 }}>
             {onResend && digest?.subscriptionId && (
@@ -41,7 +41,7 @@ export default function ScheduledDigestDrawer({
                 onClick={() => onResend(digest.subscriptionId)}
               >
                 <Icon name="send" size={14} />
-                <span>{resending ? 'Đang gửi lại...' : 'Gửi lại bản tin thử'}</span>
+                <span>{resending ? 'Đang tổng hợp...' : 'Tổng hợp lại'}</span>
               </button>
             )}
             <button type="button" className="btn primary sm" onClick={onClose}>Đóng</button>
@@ -64,7 +64,7 @@ export default function ScheduledDigestDrawer({
               lineHeight: 1.5
             }}
           >
-            <strong>Tóm tắt gửi tới {digest.recipientTarget}:</strong>
+            <strong>Tóm tắt dành cho {digest.recipientTarget}:</strong>
             <div style={{ marginTop: 4 }}>{digest.summary}</div>
           </div>
 

@@ -71,7 +71,7 @@ public sealed class Tt78HiloXmlService
                 ? $"CÔNG TY TNHH PHÂN PHỐI KHO {(string.IsNullOrWhiteSpace(batch.DestinationWarehouse) ? "MIỀN NAM" : batch.DestinationWarehouse.ToUpperInvariant())}"
                 : $"Hộ kinh doanh / Đối tác nhận lô {batch.BatchCode}",
             BuyerTaxCode: isCorp ? "0317558899" : "0108889999",
-            BuyerContactName: "Nguyễn Minh Quân",
+            BuyerContactName: PublicPrivacy.Name("Nguyễn Minh Quân"),
             BuyerAddress: string.IsNullOrWhiteSpace(batch.DestinationWarehouse)
                 ? "Kho Thủ Đức, TP. Hồ Chí Minh"
                 : batch.DestinationWarehouse,

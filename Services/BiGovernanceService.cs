@@ -512,7 +512,7 @@ public sealed class BiGovernanceService
             var filteredKocs = kocs
                 .Where(k =>
                     string.IsNullOrWhiteSpace(val) ||
-                    k.KocName.Contains(val, StringComparison.OrdinalIgnoreCase) ||
+                    PublicPrivacy.Name(k.KocName).Contains(val, StringComparison.OrdinalIgnoreCase) ||
                     k.Platform.Contains(val, StringComparison.OrdinalIgnoreCase) ||
                     k.SkuCode.Contains(val, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(k => k.GmvVnd)
@@ -537,7 +537,7 @@ public sealed class BiGovernanceService
                 .Select(k => new Dictionary<string, object?>
                 {
                     ["campaignCode"] = k.CampaignCode,
-                    ["kocName"] = k.KocName,
+                    ["kocName"] = PublicPrivacy.Name(k.KocName),
                     ["platform"] = k.Platform,
                     ["skuCode"] = k.SkuCode,
                     ["gmvVnd"] = k.GmvVnd,
@@ -575,7 +575,7 @@ public sealed class BiGovernanceService
 
             if (!string.IsNullOrWhiteSpace(query.SearchQuery) &&
                 !o.OrderCode.Contains(query.SearchQuery, StringComparison.OrdinalIgnoreCase) &&
-                !o.CustomerName.Contains(query.SearchQuery, StringComparison.OrdinalIgnoreCase) &&
+                !PublicPrivacy.Name(o.CustomerName).Contains(query.SearchQuery, StringComparison.OrdinalIgnoreCase) &&
                 !o.SkuCode.Contains(query.SearchQuery, StringComparison.OrdinalIgnoreCase) &&
                 !o.ProductName.Contains(query.SearchQuery, StringComparison.OrdinalIgnoreCase))
                 return false;

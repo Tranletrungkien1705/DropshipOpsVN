@@ -119,7 +119,7 @@ export default function SubscribePulseModal({
             <div>
               <h2>{initialPulse?.id ? 'Chỉnh sửa Lịch gửi Pulse BI' : 'Đăng ký Nhận Báo cáo Pulse Định kỳ'}</h2>
               <div className="muted" style={{ fontSize: 11.5 }}>
-                Tự động tổng hợp số liệu từ DB và gửi bản tin qua Zalo ZNS / Email / Webhook / In-App
+                Tự động tổng hợp số liệu từ DB thành bản tin xem trong app. Kênh Zalo ZNS / Email / Webhook chưa được nối
               </div>
             </div>
           </div>

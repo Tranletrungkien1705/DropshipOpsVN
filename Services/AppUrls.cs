@@ -7,7 +7,7 @@ namespace DropshipOpsVN.Services;
 public static class AppUrls
 {
     private const string DefaultPublicBaseUrl = "https://dropshipopsvn.onrender.com";
-    private const string DefaultMiniStampBaseUrl = "https://ministamp.onrender.com";
+    private const string DefaultMiniStampBaseUrl = "https://ministamp-adcz.onrender.com";
 
     private static IConfiguration? _config;
 

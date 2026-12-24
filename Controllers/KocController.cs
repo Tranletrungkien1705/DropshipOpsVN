@@ -1,5 +1,6 @@
 using DropshipOpsVN.Data;
 using DropshipOpsVN.Models;
+using DropshipOpsVN.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -84,7 +85,7 @@ public class KocController : ControllerBase
             var term = q.Trim();
             filtered = filtered.Where(x =>
                 x.CampaignCode.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                x.KocName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                PublicPrivacy.Name(x.KocName).Contains(term, StringComparison.OrdinalIgnoreCase) ||
                 x.KocHandle.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                 x.SkuCode.Contains(term, StringComparison.OrdinalIgnoreCase));
         }

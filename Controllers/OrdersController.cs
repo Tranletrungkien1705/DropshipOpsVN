@@ -105,7 +105,7 @@ public class OrdersController : ControllerBase
             var term = q.Trim();
             filtered = filtered.Where(x =>
                 x.OrderCode.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                x.CustomerName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                PublicPrivacy.Name(x.CustomerName).Contains(term, StringComparison.OrdinalIgnoreCase) ||
                 x.SkuCode.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                 x.ProductName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                 x.Province.Contains(term, StringComparison.OrdinalIgnoreCase));
