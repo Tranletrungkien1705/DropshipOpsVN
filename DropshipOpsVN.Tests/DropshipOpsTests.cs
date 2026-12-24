@@ -1843,6 +1843,9 @@ public class DropshipOpsTests
                 consentPreferencesAndAiHistory = true
             });
             Assert.Equal(HttpStatusCode.OK, obPost.StatusCode);
+            // Đồng thuận thuộc về người đang đăng nhập, không thuộc email tự khai trong đơn thiết lập.
+            Assert.DoesNotContain("public-owner@dropshipopsvn.local", await obPost.Content.ReadAsStringAsync());
+            Assert.Contains("\"hasAcceptedTier1\":true", await client.GetStringAsync("/api/v1/consent/me"));
 
             var rolesGet = await client.GetAsync("/api/v1/workspace/roles");
             Assert.Equal(HttpStatusCode.OK, rolesGet.StatusCode);

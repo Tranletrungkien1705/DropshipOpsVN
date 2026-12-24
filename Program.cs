@@ -231,8 +231,9 @@ var app = builder.Build();
 
 app.UseForwardedHeaders();
 
-static async Task InitializeDatabaseAsync(IServiceProvider services, ILogger logger, DatabaseReadyState readyState)
+static async Task InitializeDatabaseAsync(IServiceProvider services, ILogger logger, DatabaseReadyState readyState, string conn)
 {
+    await using var startupLock = await VinaCore.Core.Data.VinaSafeMigrator.LockStartupAsync(conn, "dropshipops");
     using var scope = services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     var codService = scope.ServiceProvider.GetRequiredService<OrderCodService>();
@@ -256,7 +257,7 @@ if (usePostgres)
             {
                 try
                 {
-                    await InitializeDatabaseAsync(app.Services, app.Logger, readyState);
+                    await InitializeDatabaseAsync(app.Services, app.Logger, readyState, resolvedConn);
                     return;
                 }
                 catch (Exception ex)
@@ -274,7 +275,7 @@ if (usePostgres)
 }
 else
 {
-    await InitializeDatabaseAsync(app.Services, app.Logger, readyState);
+    await InitializeDatabaseAsync(app.Services, app.Logger, readyState, resolvedConn);
 }
 
 if (app.Environment.IsDevelopment() ||

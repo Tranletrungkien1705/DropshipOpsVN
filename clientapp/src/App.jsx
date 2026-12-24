@@ -610,6 +610,7 @@ function AppShell() {
           brandName="DropshipOps VN"
           brandMark="DS"
           showAppSwitcher={false}
+          publicNav
           onBrandClick={() => handleNavigate('overview', 'command-center')}
           groups={skyGroups}
           activeKey={`${activeTab}:${subView}`}

@@ -81,8 +81,9 @@ public class WorkspaceOpsController : ControllerBase
 
         var consentRecord = await _consentStore.AcceptAsync(
             new AcceptConsentRequest(
-                UserId: ownerEmail,
-                Email: ownerEmail,
+                // Đồng thuận ghi cho chính người đang đăng nhập, không cho email tự khai.
+                UserId: User.FindFirst("sub")?.Value ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? ownerEmail,
+                Email: User.FindFirst("email")?.Value ?? User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value ?? ownerEmail,
                 FullName: ownerName,
                 Phone: req.OwnerPhone,
                 Role: string.IsNullOrWhiteSpace(req.Role) ? "OWNER" : req.Role.Trim(),

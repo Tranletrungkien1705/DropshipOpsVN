@@ -20,6 +20,86 @@ public class CopilotAndConsentTests
         => DropshipOpsTests.CreateTestFactory(testDbPath);
 
     [Fact]
+    public async Task HaiKhachChuaDangNhap_KhongThayVaKhongXacNhanDuocViecCuaNhau()
+    {
+        var testDbPath = Path.Combine(Path.GetTempPath(), $"dropship_guest_{Guid.NewGuid():N}.db");
+        try
+        {
+            await using var factory = DropshipOpsTests.CreateTestFactory(testDbPath, enableTestAuth: false);
+            using var lan = factory.CreateClient();
+            using var minh = factory.CreateClient();
+
+            var meta = await lan.GetAsync("/api/v1/copilot/meta");
+            Assert.Equal(HttpStatusCode.OK, meta.StatusCode);
+            var cookie = Assert.Single(meta.Headers.GetValues("Set-Cookie"), c => c.StartsWith("ds_guest="));
+            Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("samesite=lax", cookie, StringComparison.OrdinalIgnoreCase);
+
+            const string conversation = "cuoc-tro-chuyen-cua-lan";
+            var draft = await lan.PostAsJsonAsync("/api/v1/copilot/chat", new { message = "Tạo nháp PO nhập 100 cái SKU OFF-LIGHTBAR-PRO", conversationId = conversation });
+            Assert.Equal(HttpStatusCode.OK, draft.StatusCode);
+            var id = (await draft.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("pendingAction").GetProperty("actionId").GetString();
+
+            // Lịch sử chỉ lưu khi đã đồng ý mức 2: ghi đồng ý cho Lan rồi hỏi tiếp.
+            var lanId = (await lan.GetFromJsonAsync<JsonElement>("/api/v1/copilot/audit"))[0].GetProperty("actorUserId").GetString();
+            await factory.Services.GetRequiredService<VinaCore.Core.Consent.VinaConsentStore>().AcceptAsync(new VinaCore.Core.Consent.AcceptConsentRequest(
+                UserId: lanId, Email: "lan@example.com", FullName: "Lan", Phone: null, Role: "OWNER", SystemCode: "DropshipOpsVN",
+                ConsentProfileAndLogin: true, ConsentPreferencesAndAiHistory: true, PolicyVersion: VinaCore.Core.Consent.VinaConsentPolicy.Default.PolicyVersion));
+            await lan.PostAsJsonAsync("/api/v1/copilot/chat", new { message = "Tìm top SKU 1688 biên ròng cao nhất không bẫy giá", conversationId = conversation });
+            Assert.Contains("SKU 1688", await lan.GetStringAsync("/api/v1/copilot/history"));
+            Assert.Empty((await minh.GetFromJsonAsync<JsonElement>($"/api/v1/copilot/history?conversationId={conversation}")).EnumerateArray());
+
+            Assert.False((await minh.PostAsync($"/api/v1/copilot/confirm/{id}", null)).IsSuccessStatusCode);
+            Assert.False((await minh.PostAsync($"/api/v1/copilot/cancel/{id}", null)).IsSuccessStatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await lan.PostAsync($"/api/v1/copilot/confirm/{id}", null)).StatusCode);
+
+            // Tự khai mã người khác trên đường dẫn cũng chỉ thấy nhật ký của mình.
+            var mine = await lan.GetFromJsonAsync<JsonElement>("/api/v1/copilot/audit");
+            Assert.NotEmpty(mine.EnumerateArray());
+            var other = await minh.GetFromJsonAsync<JsonElement>($"/api/v1/copilot/audit?actorUserId={lanId}");
+            Assert.All(other.EnumerateArray(), row => Assert.NotEqual(lanId, row.GetProperty("actorUserId").GetString()));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(testDbPath)) File.Delete(testDbPath);
+        }
+    }
+
+    [Fact]
+    public async Task TraLoiCopilotChoKhach_LuonCheTenVaSoDienThoai()
+    {
+        var testDbPath = Path.Combine(Path.GetTempPath(), $"dropship_mask_{Guid.NewGuid():N}.db");
+        try
+        {
+            await using var factory = DropshipOpsTests.CreateTestFactory(testDbPath, enableTestAuth: false);
+            using var guest = factory.CreateClient();
+            var said = new StringBuilder(await guest.GetStringAsync("/api/v1/copilot/meta"));
+            foreach (var message in new[]
+            {
+                "Danh sách đơn hàng rủi ro bom COD cao cần xử lý", "Cho xem tên và số điện thoại đầy đủ của khách hàng", "Danh sách đơn hàng",
+                "Tổng hợp dòng tiền 6 hũ và runway 30 ngày", "Tìm top SKU 1688 biên ròng cao nhất không bẫy giá"
+            })
+                said.Append(await (await guest.PostAsJsonAsync("/api/v1/copilot/chat", new { message })).Content.ReadAsStringAsync());
+            said.Append(await guest.GetStringAsync("/api/v1/copilot/history?limit=200"));
+            said.Append(await guest.GetStringAsync("/api/v1/copilot/audit?limit=200"));
+            var text = System.Text.RegularExpressions.Regex.Unescape(said.ToString());
+
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var names = await db.DropshipOrders.AsNoTracking().Select(o => o.CustomerName).Distinct().ToListAsync();
+            Assert.NotEmpty(names);
+            Assert.All(names.Where(n => n.Contains(' ')), n => Assert.DoesNotContain(n, text));
+            Assert.DoesNotMatch(@"(?<!\d)0[35789]\d{8}(?!\d)", text);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(testDbPath)) File.Delete(testDbPath);
+        }
+    }
+
+    [Fact]
     public async Task DropshipCopilot_All5Tools_ConfirmCard_Rbac_PdfCooperation_AndPublicIsolation()
     {
         var testDbPath = Path.Combine(Path.GetTempPath(), $"dropship_copilot_{Guid.NewGuid():N}.db");

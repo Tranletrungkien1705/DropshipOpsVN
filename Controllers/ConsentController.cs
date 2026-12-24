@@ -54,7 +54,7 @@ public sealed class ConsentController : ControllerBase
             return Unauthorized(new { error = "IDENTITY_REQUIRED", message = "Token xác thực không chứa thông tin định danh người dùng." });
         }
 
-        var status = await _store.GetStatusAsync(resolvedUid, resolvedEmail, ct);
+        var status = await _store.GetStatusAsync(resolvedUid ?? resolvedEmail, resolvedEmail, ct, rows: ConsentRows.Account);
         return Ok(status);
     }
 
@@ -81,6 +81,13 @@ public sealed class ConsentController : ControllerBase
 
         var ip = ExtractClientIp(HttpContext);
         var ua = HttpContext.Request.Headers.UserAgent.ToString();
+        if (claimUid is null && claimEmail is null)
+        {
+            // Email chưa xác minh: chỉ ghi lần đầu, không đổi đồng thuận đã có, và trả lời như nhau dù email đã có hay chưa.
+            await _store.AcceptGuestAsync(normalizedReq, ip, ua, ct);
+            return Ok(new { normalizedReq.Email, normalizedReq.FullName, normalizedReq.ConsentProfileAndLogin, normalizedReq.ConsentPreferencesAndAiHistory });
+        }
+
         var saved = await _store.AcceptAsync(normalizedReq, ip, ua, ct);
         return Ok(saved);
     }
@@ -96,7 +103,7 @@ public sealed class ConsentController : ControllerBase
             return Unauthorized(new { error = "IDENTITY_REQUIRED", message = "Token xác thực không chứa thông tin định danh người dùng." });
         }
 
-        var effectiveReq = request with { UserId = resolvedUid, Email = resolvedEmail };
+        var effectiveReq = request with { UserId = resolvedUid ?? resolvedEmail, Email = resolvedEmail };
         var ip = ExtractClientIp(HttpContext);
         var ua = HttpContext.Request.Headers.UserAgent.ToString();
         var updated = await _store.RevokeAsync(effectiveReq, ip, ua, ct);
@@ -119,7 +126,7 @@ public sealed class ConsentController : ControllerBase
             return Unauthorized(new { error = "IDENTITY_REQUIRED", message = "Token xác thực không chứa thông tin định danh người dùng." });
         }
 
-        var package = await _store.ExportAsync(resolvedUid, resolvedEmail, ct);
+        var package = await _store.ExportAsync(resolvedUid ?? resolvedEmail, resolvedEmail, ct);
         if (download == 1)
         {
             var json = JsonSerializer.SerializeToUtf8Bytes(package, new JsonSerializerOptions { WriteIndented = true });

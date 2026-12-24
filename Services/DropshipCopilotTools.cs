@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Security.Claims;
+using System.Text;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using DropshipOpsVN.Data;
@@ -45,11 +47,31 @@ public static partial class DropshipCopilotHelper
         // Không nhận vai trò từ header: người gọi có thể tự khai Admin.
         // DropshipOpsVN là cổng 100% Public tự trị (không gắn SSO nội bộ)
         return new CopilotActorContext(
-            UserId: "public_shop_owner",
+            UserId: GuestId(http),
             Email: null,
             FullName: "Chủ shop Public",
             Roles: ["Owner", "Sourcing", "Operations", "KOC"],
             IpAddress: http.Connection.RemoteIpAddress?.ToString());
+    }
+
+    private const string GuestCookie = "ds_guest";
+
+    /// <summary>
+    /// Mỗi trình duyệt chưa đăng nhập có một mã riêng để không đọc lịch sử, nhật ký hay xác nhận thẻ của khách khác.
+    /// Mã trong cookie là 256 bit ngẫu nhiên; máy chủ chỉ lưu mã băm, nên người đọc được nhật ký không dùng lại được.
+    /// </summary>
+    private static string GuestId(HttpContext http)
+    {
+        var code = http.Request.Cookies[GuestCookie];
+        if (code is not { Length: 64 } || !code.All(char.IsAsciiHexDigit))
+        {
+            code = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+            http.Response.Cookies.Append(GuestCookie, code, new CookieOptions
+            {
+                HttpOnly = true, SameSite = SameSiteMode.Lax, Secure = http.Request.IsHttps, Path = "/", MaxAge = TimeSpan.FromDays(180)
+            });
+        }
+        return "shop-" + Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(code)))[..32].ToLowerInvariant();
     }
 
     public static string? ExtractSkuCode(string? explicitCode, string? query, IEnumerable<string> knownSkus)
